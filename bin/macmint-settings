@@ -912,7 +912,7 @@ class Win(Gtk.Window):
         self.sel_path = self.wall_initial; self._load_token = 0
 
         # big rounded preview
-        self.preview = Gtk.Image(halign=Gtk.Align.CENTER); self.preview.set_size_request(-1, 230)
+        self.preview = Gtk.Image(halign=Gtk.Align.CENTER); self.preview.set_size_request(-1, 150)
         self.preview_name = Gtk.Label(); self.preview_name.get_style_context().add_class("mm-sub")
         pv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=14, margin_bottom=10)
         pv.pack_start(self.preview, False, False, 0); pv.pack_start(self.preview_name, False, False, 0)
@@ -926,10 +926,13 @@ class Win(Gtk.Window):
         self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE, max_children_per_line=30, min_children_per_line=2,
                                 homogeneous=True, row_spacing=4, column_spacing=4, margin=8)
         self.flow.connect("child-activated", self.on_thumb); self.flow.connect("selected-children-changed", self.on_thumb_sel)
-        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=150)
+        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=110)
         sw.add(self.flow)
         thumbs_row = Gtk.Box(); thumbs_row.pack_start(sw, True, True, 0)
-        self.card(box, [self.row("Folder", ar, "Click a picture to preview it on your desktop · Apply keeps it"), thumbs_row])
+        # the album takes all spare height, so the Display settings sit at the bottom and more pictures show
+        acard = self.card(box, [self.row("Folder", ar, "Click a picture to preview it on your desktop · Apply keeps it"), thumbs_row])
+        acard.set_child_packing(thumbs_row, True, True, 0, Gtk.PackType.START)
+        box.set_child_packing(acard, True, True, 0, Gtk.PackType.START)
 
         self.section(box, "Display")
         slide = s.get("slideshow", {})
@@ -953,9 +956,10 @@ class Win(Gtk.Window):
         def sync(*_):
             on = self.get_wmode() == "slide"
             for r in (r_delay, r_shuf):
-                r.set_sensitive(on)
-        btns["slide"].connect("toggled", sync); sync()
+                self.vis(r, on)      # slideshow options only show for the slideshow
+        btns["slide"].connect("toggled", sync)
         self.card(box, [self.row("Mode", seg), r_delay, r_shuf, self.row("Picture fit", self.fit)])
+        sync()
 
         self.album_paths = []
         self.album_combo.connect("changed", lambda c: self.load_album(c.get_active_text() and self.album_paths[c.get_active()]))
@@ -1030,7 +1034,7 @@ class Win(Gtk.Window):
         self.preview_name.set_text(os.path.basename(path))
         def work():
             try:
-                pb = rounded(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 640, 230, True), 12)
+                pb = rounded(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 640, 150, True), 12)
             except Exception:
                 return
             GLib.idle_add(lambda: (self.preview.set_from_pixbuf(pb), False)[1] if self.sel_path == path else False)
