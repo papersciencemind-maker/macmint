@@ -10,6 +10,7 @@ import cairo
 
 HOME = os.path.expanduser("~")
 CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "macmint", "config.json")
+WINCFG = os.path.join(os.path.dirname(CFG), "window.json")
 HERE = os.path.dirname(os.path.realpath(__file__))
 APPLY = os.path.join(HERE, "macmint-apply")
 UPDATE = os.path.join(HERE, "macmint-update")
@@ -363,7 +364,16 @@ def draw_mode(light):
 class Win(Gtk.Window):
     def __init__(self):
         super().__init__(title="MacMint Settings")
-        self.set_default_size(900, 720)
+        w0, h0 = 900, 720
+        try:
+            ws = json.load(open(WINCFG)); w0, h0 = int(ws["w"]), int(ws["h"])
+            scr = Gdk.Screen.get_default(); w0 = max(700, min(w0, scr.get_width())); h0 = max(520, min(h0, scr.get_height()))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        self.set_default_size(w0, h0)
+        self._win_size = (w0, h0)
+        self.connect("configure-event", self._on_configure)
+        self.connect("destroy", lambda *_: self._save_size())
         self.css_prov = Gtk.CssProvider(); self.css_prov.load_from_data(make_css(DEFAULT_ACCENT).encode())
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css_prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
@@ -429,6 +439,19 @@ class Win(Gtk.Window):
         self.sync_out()
 
     # ------------------------------------------------------------------ layout helpers
+    def _on_configure(self, win, ev):
+        if not (self.get_window() and self.get_window().get_state() & (Gdk.WindowState.MAXIMIZED | Gdk.WindowState.FULLSCREEN)):
+            self._win_size = (ev.width, ev.height)
+        return False
+
+    def _save_size(self):
+        """Remember the size you left the window at (overwrites the previous one), so it opens the same next time."""
+        try:
+            os.makedirs(os.path.dirname(WINCFG), exist_ok=True)
+            json.dump({"w": self._win_size[0], "h": self._win_size[1]}, open(WINCFG, "w"))
+        except OSError:
+            pass
+
     def page(self, title):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_start=28, margin_end=28, margin_top=22, margin_bottom=16)
         t = Gtk.Label(label=title, xalign=0); t.get_style_context().add_class("mm-title")
@@ -919,18 +942,27 @@ class Win(Gtk.Window):
         self.card(box, [pv])
 
         self.section(box, "Album")
-        self.album_combo = Gtk.ComboBoxText(); self.album_combo.set_size_request(280, -1)
-        add = Gtk.Button(label="Add album…"); add.get_style_context().add_class("mm-soft")
-        add.connect("clicked", lambda *_: self.add_album())
-        ar = Gtk.Box(spacing=8); ar.add(self.album_combo); ar.add(add)
+        # folders on the left (like Mint's Backgrounds), pictures on the right
+        self.album_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        lsw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=110)
+        lsw.add(self.album_list)
+        add = Gtk.Button(image=Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.MENU), tooltip_text="Add a folder of pictures")
+        rem = Gtk.Button(image=Gtk.Image.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.MENU), tooltip_text="Remove this folder from the list")
+        for bt in (add, rem):
+            bt.get_style_context().add_class("mm-soft")
+        add.connect("clicked", lambda *_: self.add_album()); rem.connect("clicked", lambda *_: self.remove_album())
+        tools = Gtk.Box(spacing=4, margin=6); tools.add(add); tools.add(rem)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); left.set_size_request(190, -1)
+        left.pack_start(lsw, True, True, 0); left.pack_start(Gtk.Separator(), False, False, 0); left.pack_start(tools, False, False, 0)
         self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE, max_children_per_line=30, min_children_per_line=2,
-                                homogeneous=True, row_spacing=4, column_spacing=4, margin=8)
+                                homogeneous=False, row_spacing=6, column_spacing=6, margin=10, valign=Gtk.Align.START)
         self.flow.connect("child-activated", self.on_thumb); self.flow.connect("selected-children-changed", self.on_thumb_sel)
         sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=110)
         sw.add(self.flow)
-        thumbs_row = Gtk.Box(); thumbs_row.pack_start(sw, True, True, 0)
+        thumbs_row = Gtk.Box(); thumbs_row.pack_start(left, False, False, 0); thumbs_row.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
+        thumbs_row.pack_start(sw, True, True, 0)
         # the album takes all spare height, so the Display settings sit at the bottom and more pictures show
-        acard = self.card(box, [self.row("Folder", ar, "Click a picture to preview it on your desktop · Apply keeps it"), thumbs_row])
+        acard = self.card(box, [thumbs_row])
         acard.set_child_packing(thumbs_row, True, True, 0, Gtk.PackType.START)
         box.set_child_packing(acard, True, True, 0, Gtk.PackType.START)
 
@@ -962,18 +994,36 @@ class Win(Gtk.Window):
         sync()
 
         self.album_paths = []
-        self.album_combo.connect("changed", lambda c: self.load_album(c.get_active_text() and self.album_paths[c.get_active()]))
+        self.album_list.connect("row-selected", lambda lb, r: r is not None and self.load_album(r.path))
         self.fill_albums(slide_dir if slide_on and slide_dir else
                          (os.path.dirname(self.wall_initial) if self.wall_initial else None))
         return box
 
     def fill_albums(self, select=None):
-        self.album_combo.remove_all()
+        for r in self.album_list.get_children():
+            self.album_list.remove(r)
         self.album_paths = list(self.albums)
+        pick = None
         for a in self.album_paths:
-            self.album_combo.append_text(os.path.basename(a.rstrip("/")) or a)
-        if self.album_paths:
-            self.album_combo.set_active(self.album_paths.index(select) if select in self.album_paths else 0)
+            row = Gtk.ListBoxRow(); row.path = a; row.set_tooltip_text(a)
+            h = Gtk.Box(spacing=8, margin=6, margin_start=10)
+            h.pack_start(Gtk.Image.new_from_icon_name("folder-symbolic", Gtk.IconSize.MENU), False, False, 0)
+            h.pack_start(Gtk.Label(label=os.path.basename(a.rstrip("/")) or a, xalign=0, ellipsize=Pango.EllipsizeMode.END), True, True, 0)
+            row.add(h); self.album_list.add(row)
+            if a == select or (pick is None and select not in self.album_paths):
+                pick = row
+        self.album_list.show_all()
+        if pick is not None:
+            self.album_list.select_row(pick)
+
+    def remove_album(self):
+        r = self.album_list.get_selected_row()
+        if r is not None and r.path in self.albums:
+            self.albums.remove(r.path)
+            self._load_token += 1
+            for c in self.flow.get_children():
+                self.flow.remove(c)
+            self.fill_albums()
 
     def add_album(self):
         dlg = Gtk.FileChooserDialog(title="Choose a folder of pictures", transient_for=self,
@@ -1004,7 +1054,7 @@ class Win(Gtk.Window):
             for f in files:
                 full = os.path.join(path, f)
                 try:
-                    pb = rounded(GdkPixbuf.Pixbuf.new_from_file_at_scale(full, 150, 84, True), 8)
+                    pb = rounded(self.cover_thumb(full, 150, 92), 8)
                 except Exception:
                     continue
                 if token != self._load_token:
@@ -1012,11 +1062,24 @@ class Win(Gtk.Window):
                 GLib.idle_add(self.add_thumb, token, full, pb)
         threading.Thread(target=work, daemon=True).start()
 
+    @staticmethod
+    def cover_thumb(path, w, h):
+        """A w×h thumbnail that fills the tile (centre-cropped), so tall and wide pictures line up."""
+        info = GdkPixbuf.Pixbuf.get_file_info(path)
+        iw, ih = (info[1], info[2]) if info and info[0] else (w, h)
+        k = max(w / iw, h / ih)
+        sw_, sh_ = max(w, math.ceil(iw * k)), max(h, math.ceil(ih * k))
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, sw_, sh_, False)
+        return pb.new_subpixbuf((pb.get_width() - w) // 2, (pb.get_height() - h) // 2, w, h)
+
     def add_thumb(self, token, full, pb):
         if token != self._load_token:
             return False
         img = Gtk.Image.new_from_pixbuf(pb); img.set_tooltip_text(os.path.basename(full))
-        child = Gtk.FlowBoxChild(); child.add(img); child.path = full
+        cap = Gtk.Label(label=os.path.splitext(os.path.basename(full))[0], ellipsize=Pango.EllipsizeMode.END, max_width_chars=16, width_chars=16)
+        cap.get_style_context().add_class("mm-sub")
+        tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3); tile.add(img); tile.add(cap)
+        child = Gtk.FlowBoxChild(valign=Gtk.Align.START); child.add(tile); child.path = full
         self.flow.add(child); child.show_all()
         if full == self.sel_path:
             self.flow.select_child(child)
