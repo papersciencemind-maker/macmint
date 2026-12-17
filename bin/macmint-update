@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""macmint-update — look for a newer MacMint release on GitHub, tell the user, install it on request.
+
+  macmint-update check [--force]   print JSON about the latest release (cached 6 h)
+  macmint-update notify            desktop notification if a newer version exists (once per version)
+  macmint-update install           download the .deb of the latest release and install it (asks for your password)
+"""
+import json, os, re, subprocess, sys, time, urllib.request
+
+REPO = "papersciencemind-maker/macmint"
+HERE = os.path.dirname(os.path.realpath(__file__))
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", HOME + "/.cache"), "macmint")
+CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "macmint", "config.json")
+TTL = 6 * 3600
+
+
+def current():
+    for p in ("/usr/share/macmint/VERSION", os.path.join(HERE, "VERSION")):
+        try:
+            return open(p).read().strip()
+        except OSError:
+            pass
+    return "0.0.0"
+
+
+def vt(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:4]) or (0,)
+
+
+def check(force=False):
+    os.makedirs(CACHE, exist_ok=True)
+    f = os.path.join(CACHE, "update.json")
+    cur = current()
+    if not force:
+        try:
+            d = json.load(open(f))
+            if time.time() - d.get("ts", 0) < TTL and d.get("current") == cur:
+                return d
+        except Exception:
+            pass
+    d = {"ts": time.time(), "current": cur, "latest": cur, "available": False, "deb_url": "", "page": "", "notes": ""}
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "macmint-update"})
+        rel = json.load(urllib.request.urlopen(req, timeout=10))
+        d["latest"] = rel.get("tag_name", "").lstrip("v") or cur
+        d["page"] = rel.get("html_url", "")
+        d["notes"] = (rel.get("body") or "")[:600]
+        for a in rel.get("assets", []):
+            if re.fullmatch(r"macmint_[\w.+~-]+_all\.deb", a.get("name", "")):
+                d["deb_url"] = a.get("browser_download_url", "")
+        d["available"] = vt(d["latest"]) > vt(cur)
+    except Exception as e:
+        d["error"] = str(e)[:200]
+    json.dump(d, open(f, "w"))
+    return d
+
+
+def auto_on():
+    try:
+        return json.load(open(CFG)).get("auto_update", True)
+    except Exception:
+        return True
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
+    if cmd == "check":
+        print(json.dumps(check("--force" in sys.argv)))
+    elif cmd == "notify":
+        if not auto_on():
+            return
+        d = check()
+        mark = os.path.join(CACHE, "notified")
+        if d["available"] and (not os.path.exists(mark) or open(mark).read().strip() != d["latest"]):
+            subprocess.run(["notify-send", "-i", "macmint", "MacMint update available",
+                            f"Version {d['latest']} is out (you have {d['current']}). Open MacMint Settings → Updates."])
+            open(mark, "w").write(d["latest"])
+    elif cmd == "install":
+        d = check(True)
+        url = d.get("deb_url", "")
+        if not d["available"] or not re.match(r"https://github\.com/" + re.escape(REPO) + r"/releases/download/", url):
+            print("No update to install.", file=sys.stderr); sys.exit(2)
+        path = os.path.join(CACHE, os.path.basename(url))
+        urllib.request.urlretrieve(url, path)
+        sys.exit(subprocess.run(["pkexec", "apt-get", "install", "-y", "--reinstall", path]).returncode)
+    elif cmd == "version":
+        print(current())
+
+
+if __name__ == "__main__":
+    main()

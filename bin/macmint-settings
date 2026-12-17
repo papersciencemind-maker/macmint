@@ -12,8 +12,11 @@ HOME = os.path.expanduser("~")
 CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "macmint", "config.json")
 HERE = os.path.dirname(os.path.realpath(__file__))
 APPLY = os.path.join(HERE, "macmint-apply")
+UPDATE = os.path.join(HERE, "macmint-update")
 if not os.path.exists(APPLY):
     APPLY = shutil.which("macmint-apply") or "/usr/bin/macmint-apply"
+if not os.path.exists(UPDATE):
+    UPDATE = shutil.which("macmint-update") or "/usr/bin/macmint-update"
 
 ACCENT = "#0a84ff"
 
@@ -41,6 +44,9 @@ button.mm-soft {{ border-radius: 8px; padding: 5px 14px; }}
 flowboxchild {{ border-radius: 11px; padding: 3px; }}
 flowboxchild:selected {{ background: {ACCENT}; }}
 .mm-status {{ font-size: 12px; opacity: .7; }}
+.mm-banner {{ background: #0a84ff; color: #fff; border-radius: 10px; padding: 8px 14px; }}
+.mm-banner label {{ color: #fff; font-weight: 600; }}
+.mm-danger {{ background: #ff453a; color: #fff; border-radius: 7px; padding: 4px 14px; border: none; }}
 """
 
 
@@ -173,7 +179,8 @@ class Win(Gtk.Window):
         pages = [("appearance", "Appearance", "applications-graphics-symbolic", 0, self.page_appearance),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
                  ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
-                 ("restore", "Restore", "document-revert-symbolic", 4, self.page_restore)]
+                 ("restore", "Restore", "document-revert-symbolic", 4, self.page_restore),
+                 ("updates", "Updates", "software-update-available-symbolic", 1, self.page_updates)]
         self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         for key, title, ic, color, builder in pages:
             sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -196,12 +203,20 @@ class Win(Gtk.Window):
         foot.pack_start(self.status, True, True, 0)
         foot.pack_end(self.apply_btn, False, False, 0); foot.pack_end(self.spinner, False, False, 0)
         self.status.set_margin_bottom(0)
+        self.banner = Gtk.Box(spacing=10, margin_start=20, margin_end=20, margin_top=12, no_show_all=True)
+        self.banner.get_style_context().add_class("mm-banner")
+        self.banner_lbl = Gtk.Label(xalign=0); self.banner.pack_start(self.banner_lbl, True, True, 0)
+        bb = Gtk.Button(label="View"); bb.get_style_context().add_class("mm-soft")
+        bb.connect("clicked", lambda *_: self.side.select_row(self.side.get_row_at_index(4)))
+        self.banner.pack_end(bb, False, False, 0)
+        right.pack_start(self.banner, False, False, 0)
         right.pack_start(self.stack, True, True, 0); right.pack_start(foot, False, False, 0)
 
         main = Gtk.Box(); main.pack_start(sidebar, False, False, 0); main.pack_start(right, True, True, 0)
         self.add(main)
         self.show_all()
         self.side.select_row(self.side.get_row_at_index(0))
+        self.check_updates(False)
 
     # ------------------------------------------------------------------ layout helpers
     def page(self, title):
@@ -534,6 +549,27 @@ class Win(Gtk.Window):
         b2.connect("clicked", lambda *_: self.on_original())
         self.card(box, [self.row("Undo last apply", b1, "Go back to how things were right before you pressed Apply."),
                         self.row("Back to my original setup", b2, "Panels, themes, fonts and dock exactly as before MacMint.")])
+        self.section(box, "Reset")
+        b3 = Gtk.Button(label="Reset settings"); b3.get_style_context().add_class("mm-danger")
+        b3.connect("clicked", lambda *_: self.on_reset())
+        self.card(box, [self.row("Reset MacMint to defaults", b3,
+                                 "Forget your choices (font, icons, wallpaper, features…) and apply the default macOS look. Your original setup stays saved.")])
+        return box
+
+    def page_updates(self):
+        box = self.page("Updates")
+        self.upd_ver = Gtk.Label(xalign=1); self.upd_msg = Gtk.Label(xalign=0, wrap=True)
+        self.upd_btn = Gtk.Button(label="Check now"); self.upd_btn.get_style_context().add_class("mm-soft")
+        self.upd_btn.connect("clicked", lambda *_: self.check_updates(True))
+        self.inst_btn = Gtk.Button(label="Install update"); self.inst_btn.get_style_context().add_class("mm-primary")
+        self.inst_btn.connect("clicked", lambda *_: self.install_update())
+        self.inst_btn.set_no_show_all(True)
+        bx = Gtk.Box(spacing=8); bx.pack_start(self.inst_btn, False, False, 0); bx.pack_start(self.upd_btn, False, False, 0)
+        self.auto_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.saved.get("auto_update", True))
+        self.card(box, [self.row("MacMint", self.upd_ver, "Installed version"),
+                        self.row("Status", bx, None),
+                        self.row("Tell me when an update is out", self.auto_sw, "A notification at login, at most once per version.")])
+        self.upd_msg.set_margin_start(4); box.pack_start(self.upd_msg, False, False, 0)
         return box
 
     # ------------------------------------------------------------------ actions
@@ -552,6 +588,7 @@ class Win(Gtk.Window):
                           "delay": int(self.delay.get_active_id() or 15), "random": self.shuffle.get_active()},
             "corner_radius": int(self.radius.get_value()),
             "outline": int(self.outline.get_value()),
+            "auto_update": self.auto_sw.get_active(),
             "features": {**{k: sw.get_active() for k, (sw, missing) in self.switches.items() if not missing},
                          "rounded": self.round_sw.get_active(), "pureblack": self.pure.get_active()},
         }
@@ -563,6 +600,73 @@ class Win(Gtk.Window):
         if cfg["wallpaper"]:
             self.wall_initial = cfg["wallpaper"]
         self.run([], "Applying…")
+
+    def check_updates(self, force):
+        self.upd_btn.set_sensitive(False); self.upd_msg.set_text("Checking…")
+
+        def work():
+            try:
+                p = subprocess.run([UPDATE, "check"] + (["--force"] if force else []), capture_output=True, text=True, timeout=30)
+                d = json.loads(p.stdout)
+            except Exception as e:
+                d = {"error": str(e), "available": False, "current": "?", "latest": "?"}
+            GLib.idle_add(self.got_update, d, force)
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_update(self, d, force):
+        self.upd_btn.set_sensitive(True)
+        self.upd_ver.set_text(d.get("current", "?"))
+        self.upd_info = d
+        if d.get("available"):
+            self.upd_msg.set_text(f"Version {d['latest']} is available.\n{d.get('notes', '')}".strip())
+            self.inst_btn.set_visible(True)
+            self.banner_lbl.set_text(f"MacMint {d['latest']} is available")
+            self.banner.set_no_show_all(False); self.banner.show_all()
+        else:
+            self.inst_btn.set_visible(False); self.banner.hide()
+            if d.get("error"):
+                self.upd_msg.set_text("Could not reach GitHub, or no release is published yet." if force else "")
+            else:
+                self.upd_msg.set_text("You are up to date.")
+        return False
+
+    def install_update(self):
+        self.status.set_text("Downloading and installing the update… (you will be asked for your password)")
+        self.inst_btn.set_sensitive(False); self.spinner.start()
+
+        def work():
+            p = subprocess.run([UPDATE, "install"], capture_output=True, text=True)
+            GLib.idle_add(self.installed, p.returncode, (p.stdout + p.stderr).strip())
+        threading.Thread(target=work, daemon=True).start()
+
+    def installed(self, rc, out):
+        self.spinner.stop(); self.inst_btn.set_sensitive(True)
+        if rc == 0:
+            self.status.set_text("Updated. Reopening MacMint Settings…")
+            GLib.timeout_add(1200, lambda: os.execv(sys.executable, [sys.executable] + sys.argv))
+        else:
+            self.status.set_text("Update failed or was cancelled." + ("\n" + out[-300:] if out else ""))
+        return False
+
+    def on_reset(self):
+        dlg = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.WARNING,
+                                buttons=Gtk.ButtonsType.YES_NO, text="Reset MacMint to its defaults?")
+        dlg.format_secondary_text("Your choices are forgotten and the default macOS look is applied. "
+                                  "Your original (pre-MacMint) setup is still saved under Restore.")
+        ok = dlg.run() == Gtk.ResponseType.YES
+        dlg.destroy()
+        if not ok:
+            return
+        try:
+            os.remove(CFG)
+        except OSError:
+            pass
+        self.status.set_text("Resetting…"); self.apply_btn.set_sensitive(False); self.spinner.start()
+
+        def work():
+            subprocess.run([APPLY, "--quiet"], capture_output=True, text=True)
+            GLib.idle_add(lambda: os.execv(sys.executable, [sys.executable] + sys.argv))
+        threading.Thread(target=work, daemon=True).start()
 
     def on_original(self):
         dlg = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.QUESTION,

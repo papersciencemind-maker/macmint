@@ -8,6 +8,8 @@ cp -r "$HERE/payload" "$P/usr/share/macmint/"
 install -m755 "$HERE/bin/macmint-apply" "$P/usr/bin/macmint-apply"
 install -m755 "$HERE/bin/macmint-settings" "$P/usr/bin/macmint-settings"
 install -m755 "$HERE/bin/macmint-blackify" "$P/usr/bin/macmint-blackify"
+install -m755 "$HERE/bin/macmint-update" "$P/usr/bin/macmint-update"
+echo "$VER" > "$P/usr/share/macmint/VERSION"
 cat > "$P/etc/xdg/autostart/macmint-firstrun.desktop" <<D
 [Desktop Entry]
 Type=Application
@@ -15,6 +17,15 @@ Name=MacMint first-run
 Exec=sh -c 'm="\$HOME/.local/state/macmint/.applied"; [ -e "\$m" ] || { macmint-apply --quiet && mkdir -p "\$(dirname "\$m")" && touch "\$m"; }'
 OnlyShowIn=X-Cinnamon;
 X-GNOME-Autostart-Delay=5
+NoDisplay=true
+D
+cat > "$P/etc/xdg/autostart/macmint-update.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=MacMint update check
+Exec=macmint-update notify
+OnlyShowIn=X-Cinnamon;
+X-GNOME-Autostart-Delay=60
 NoDisplay=true
 D
 cat > "$P/usr/share/applications/macmint.desktop" <<D
@@ -32,6 +43,7 @@ Version: $VER
 Architecture: all
 Maintainer: MacMint <noreply@example.invalid>
 Depends: python3, python3-gi, gir1.2-gtk-3.0, dconf-cli, cinnamon
+Recommends: libnotify-bin, policykit-1
 Recommends: fonts-inter, papirus-icon-theme
 Suggests: wavedock, glassdeck, ulauncher
 Section: x11
