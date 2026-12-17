@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """MacMint Settings — a macOS "System Settings"-style app: look, wallpaper and features."""
-import gi, json, math, os, shutil, subprocess, sys, threading
+import gi, json, math, os, shutil, struct, subprocess, sys, tarfile, tempfile, threading, zipfile
 from urllib.parse import unquote
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, GObject, Gio, Pango
 import cairo
 
 HOME = os.path.expanduser("~")
@@ -56,6 +56,182 @@ def gget(schema, key, default=""):
         return out.strip("'") if out else default
     except Exception:
         return default
+
+
+ICON_BASES = (HOME + "/.icons", HOME + "/.local/share/icons", "/usr/share/icons")
+USER_ICONS = HOME + "/.local/share/icons"
+IFACE = "org.cinnamon.desktop.interface"
+
+
+def _theme_dir(name):
+    for base in ICON_BASES:
+        d = os.path.join(base, name)
+        if os.path.isdir(d):
+            return d
+
+
+def _inherits(d):
+    try:
+        for line in open(d + "/index.theme", errors="ignore"):
+            if line.startswith("Inherits="):
+                return [x.strip() for x in line.split("=", 1)[1].split(",") if x.strip()]
+    except OSError:
+        pass
+    return []
+
+
+def _read_xcursor(path, want=32):
+    """Read the image closest to `want` px from an Xcursor file into a Pixbuf."""
+    try:
+        data = open(path, "rb").read()
+        if data[:4] != b"Xcur":
+            return None
+        _, _, _, ntoc = struct.unpack_from("<4sIII", data, 0)
+        best = None
+        for i in range(min(ntoc, 256)):
+            typ, sub, pos = struct.unpack_from("<III", data, 16 + 12 * i)
+            if typ == 0xfffd0002 and (best is None or abs(sub - want) < abs(best[0] - want)):
+                best = (sub, pos)
+        if not best:
+            return None
+        w, h = struct.unpack_from("<II", data, best[1] + 16)
+        if not (0 < w <= 512 and 0 < h <= 512):
+            return None
+        px = bytearray(data[best[1] + 36: best[1] + 36 + w * h * 4])
+        if len(px) != w * h * 4:
+            return None
+        surf = cairo.ImageSurface.create_for_data(px, cairo.FORMAT_ARGB32, w, h, w * 4)
+        pb = Gdk.pixbuf_get_from_surface(surf, 0, 0, w, h)
+        if max(w, h) > 40:
+            k = 40 / max(w, h); pb = pb.scale_simple(max(1, int(w * k)), max(1, int(h * k)), GdkPixbuf.InterpType.BILINEAR)
+        return pb
+    except Exception:
+        return None
+
+
+def cursor_pixbuf(theme, names, depth=0):
+    d = _theme_dir(theme)
+    if not d or depth > 3:
+        return None
+    for n in names:
+        p = os.path.join(d, "cursors", n)
+        if os.path.isfile(p):
+            pb = _read_xcursor(p)
+            if pb:
+                return pb
+    for parent in _inherits(d):
+        pb = cursor_pixbuf(parent, names, depth + 1)
+        if pb:
+            return pb
+    return None
+
+
+def _safe_name(n):
+    return not (n.startswith("/") or ".." in n.replace("\\", "/").split("/"))
+
+
+def install_theme_archive(path):
+    """Unpack an icon/cursor pack (.tar.* / .zip) into ~/.local/share/icons. Returns (installed, skipped)."""
+    LIMIT = 1500 * 1024 * 1024
+    os.makedirs(USER_ICONS, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=".macmint-", dir=USER_ICONS)
+    try:
+        if tarfile.is_tarfile(path):
+            with tarfile.open(path) as t:
+                ms = t.getmembers()
+                if sum(m.size for m in ms) > LIMIT or not all(_safe_name(m.name) for m in ms):
+                    raise ValueError("The archive looks unsafe or too large.")
+                if any(m.isdev() or m.islnk() for m in ms):
+                    raise ValueError("The archive contains special files.")
+                try:
+                    t.extractall(tmp, filter="data")
+                except TypeError:
+                    t.extractall(tmp)
+        elif zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                if sum(i.file_size for i in z.infolist()) > LIMIT or not all(_safe_name(i.filename) for i in z.infolist()):
+                    raise ValueError("The archive looks unsafe or too large.")
+                z.extractall(tmp)
+        else:
+            raise ValueError("Please choose a .tar.gz, .tar.xz, .tar.bz2 or .zip file.")
+        found = []
+        for root, dirs, files in os.walk(tmp):
+            if root[len(tmp):].count(os.sep) > 3:
+                dirs[:] = []; continue
+            if "index.theme" in files and "[Icon Theme]" in open(os.path.join(root, "index.theme"), errors="ignore").read():
+                found.append(root); dirs[:] = []
+        if not found:
+            raise ValueError("No icon or cursor theme found inside that file.")
+        done, skipped = [], []
+        for d in found:
+            name = os.path.basename(d)
+            dest = os.path.join(USER_ICONS, name)
+            if os.path.exists(dest) or os.path.isdir(os.path.join("/usr/share/icons", name)):
+                skipped.append(name); continue
+            shutil.move(d, dest)
+            if shutil.which("gtk-update-icon-cache") and not os.path.isdir(dest + "/cursors"):
+                subprocess.run(["gtk-update-icon-cache", "-q", "-t", "-f", dest], capture_output=True)
+            done.append(name)
+        return done, skipped
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+class ThemePicker(Gtk.MenuButton):
+    """A drop-down with a search box and a height-limited scrolling list (instead of the stock tall combo popup)."""
+    __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, ())}
+
+    def __init__(self):
+        super().__init__()
+        self.get_style_context().add_class("mm-soft")
+        self.items, self.value = [], ""
+        self.lbl = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, width_chars=18, max_width_chars=26)
+        inner = Gtk.Box(spacing=8); inner.pack_start(self.lbl, True, True, 0)
+        inner.pack_end(Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU), False, False, 0)
+        self.add(inner)
+        pop = Gtk.Popover(); self.set_popover(pop)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+        self.search = Gtk.SearchEntry(placeholder_text="Search")
+        self.search.connect("search-changed", lambda *_: self.lb.invalidate_filter())
+        sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=240, max_content_height=300, min_content_width=250)
+        sc.set_propagate_natural_height(True)
+        self.lb = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True)
+        self.lb.set_filter_func(lambda r: self.search.get_text().lower() in r.name.lower())
+        self.lb.connect("row-activated", self.on_pick)
+        sc.add(self.lb); v.pack_start(self.search, False, False, 0); v.pack_start(sc, True, True, 0)
+        pop.add(v); v.show_all()
+        pop.connect("show", self.on_show)
+
+    def set_items(self, items, current):
+        self.items = list(items)
+        if current and current not in self.items:
+            self.items.append(current)
+        for c in self.lb.get_children():
+            self.lb.remove(c)
+        for it in self.items:
+            r = Gtk.ListBoxRow(); r.name = it
+            l = Gtk.Label(label=it, xalign=0, margin_start=8, margin_end=8, margin_top=5, margin_bottom=5)
+            r.add(l); self.lb.add(r)
+        self.lb.show_all()
+        self.value = current or ""; self.lbl.set_text(self.value)
+
+    def on_show(self, *_):
+        self.search.set_text("")
+        for r in self.lb.get_children():
+            if r.name == self.value:
+                self.lb.select_row(r); r.grab_focus()
+
+    def on_pick(self, lb, row):
+        self.get_popover().popdown()
+        self.set_active_text(row.name)
+
+    def set_active_text(self, name):
+        if name == self.value:
+            return
+        self.value = name; self.lbl.set_text(name); self.emit("changed")
+
+    def get_active_text(self):
+        return self.value
 
 
 def theme_dirs(kind):
@@ -291,17 +467,32 @@ class Win(Gtk.Window):
         self.section(box, "Text and icons")
         self.font = Gtk.FontButton(); self.font.set_use_font(True)
         self.font.set_font(s.get("font") or gget("org.cinnamon.desktop.interface", "font-name", "Inter 12"))
-        self.icons = Gtk.ComboBoxText()
-        self.fill(self.icons, theme_dirs("icons"), s.get("icon_theme") or gget("org.cinnamon.desktop.interface", "icon-theme"))
+        self.icons = ThemePicker()
+        self.icons.set_items(theme_dirs("icons"), s.get("icon_theme") or gget(IFACE, "icon-theme"))
         self.icon_strip = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER)
         strip_row = Gtk.Box(); strip_row.get_style_context().add_class("mm-row"); strip_row.pack_start(self.icon_strip, True, True, 0)
-        self.icons.connect("changed", lambda c: self.update_icon_preview(c.get_active_text()))
         self.update_icon_preview(self.icons.get_active_text())
-        self.cursors = Gtk.ComboBoxText()
-        self.fill(self.cursors, theme_dirs("cursors"), s.get("cursor_theme") or gget("org.cinnamon.desktop.interface", "cursor-theme"))
+        self.cursors = ThemePicker()
+        self.cursors.set_items(theme_dirs("cursors"), s.get("cursor_theme") or gget(IFACE, "cursor-theme"))
+        self.cursor_strip = Gtk.Box(spacing=18, halign=Gtk.Align.CENTER)
+        cstrip_row = Gtk.Box(); cstrip_row.get_style_context().add_class("mm-row"); cstrip_row.pack_start(self.cursor_strip, True, True, 0)
+        self.update_cursor_preview(self.cursors.get_active_text())
+        # live preview: what you pick is shown at once; Apply keeps it, closing without Apply puts it back
+        self.live_initial = {"icon-theme": gget(IFACE, "icon-theme"), "cursor-theme": gget(IFACE, "cursor-theme"),
+                             "font-name": gget(IFACE, "font-name")}
+        self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set("icon-theme", c.get_active_text())))
+        self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set("cursor-theme", c.get_active_text())))
+        self.font.connect("font-set", lambda f: self.live_set("font-name", f.get_font()))
+        self.connect("destroy", lambda *_: self.live_revert())
+        inst = Gtk.Button(label="Choose file…"); inst.get_style_context().add_class("mm-soft")
+        inst.connect("clicked", lambda *_: self.on_install_theme())
+        web = Gtk.Button(label="Browse online"); web.get_style_context().add_class("mm-soft")
+        web.connect("clicked", lambda *_: subprocess.Popen(["xdg-open", "https://www.gnome-look.org/browse?cat=132"]))
+        ib = Gtk.Box(spacing=8); ib.pack_start(web, False, False, 0); ib.pack_start(inst, False, False, 0)
         self.card(box, [self.row("Font", self.font, "Used by apps and window titles"),
-                        self.row("Icon pack", self.icons), strip_row,
-                        self.row("Cursor", self.cursors)])
+                        self.row("Icon pack", self.icons, "Shown right away · press Apply to keep it"), strip_row,
+                        self.row("Cursor", self.cursors), cstrip_row,
+                        self.row("Install a pack", ib, "Icon or cursor theme from a .tar.gz, .tar.xz or .zip")])
 
         self.section(box, "Windows and menu bar")
         layout = gget("org.cinnamon.desktop.wm.preferences", "button-layout", "close,minimize,maximize:")
@@ -362,6 +553,71 @@ class Win(Gtk.Window):
             img.set_tooltip_text(ic)
             self.icon_strip.pack_start(img, False, False, 0)
         self.icon_strip.show_all()
+
+    CURSORS = [("left_ptr", "default", "arrow"), ("text", "xterm", "ibeam"), ("pointer", "hand2", "hand1", "pointing_hand"),
+               ("watch", "wait"), ("grabbing", "closedhand", "fleur"), ("crosshair", "cross")]
+
+    def update_cursor_preview(self, name):
+        for c in self.cursor_strip.get_children():
+            self.cursor_strip.remove(c)
+        for names in self.CURSORS:
+            pb = cursor_pixbuf(name, names) if name else None
+            if pb:
+                img = Gtk.Image.new_from_pixbuf(pb); img.set_tooltip_text(names[0])
+                self.cursor_strip.pack_start(img, False, False, 0)
+        if not self.cursor_strip.get_children():
+            self.cursor_strip.pack_start(Gtk.Label(label="No preview for this cursor theme"), False, False, 0)
+        self.cursor_strip.show_all()
+
+    def live_set(self, key, val):
+        if val:
+            Gio.Settings.new(IFACE).set_string(key, val)
+
+    def live_revert(self):
+        st = Gio.Settings.new(IFACE)
+        for k, v in self.live_initial.items():
+            if v and st.get_string(k) != v:
+                st.set_string(k, v)
+
+    def live_commit(self):
+        self.live_initial = {k: gget(IFACE, k) for k in self.live_initial}
+
+    def on_install_theme(self):
+        dlg = Gtk.FileChooserDialog(title="Choose an icon pack or cursor theme", transient_for=self,
+                                    action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Install", Gtk.ResponseType.OK)
+        f = Gtk.FileFilter(); f.set_name("Archives (.tar.gz, .tar.xz, .tar.bz2, .zip)")
+        for pat in ("*.tar.gz", "*.tgz", "*.tar.xz", "*.tar.bz2", "*.tar", "*.zip"):
+            f.add_pattern(pat)
+        dlg.add_filter(f)
+        path = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
+        dlg.destroy()
+        if not path:
+            return
+        self.status.set_text("Installing…"); self.spinner.start()
+
+        def work():
+            try:
+                res = install_theme_archive(path)
+            except Exception as e:
+                res = str(e)
+            GLib.idle_add(self.theme_installed, res)
+        threading.Thread(target=work, daemon=True).start()
+
+    def theme_installed(self, res):
+        self.spinner.stop()
+        if isinstance(res, str):
+            self.status.set_text("Could not install: " + res); return False
+        done, skipped = res
+        self.icons.set_items(theme_dirs("icons"), self.icons.get_active_text())
+        self.cursors.set_items(theme_dirs("cursors"), self.cursors.get_active_text())
+        for n in done:
+            (self.cursors if os.path.isdir(os.path.join(USER_ICONS, n, "cursors")) else self.icons).set_active_text(n)
+        msg = ("Installed: " + ", ".join(done) + ". ") if done else ""
+        if skipped:
+            msg += "Already installed (left as is): " + ", ".join(skipped) + "."
+        self.status.set_text(msg.strip() or "Nothing to install.")
+        return False
 
     def fill(self, combo, items, current):
         for it in items:
@@ -642,7 +898,7 @@ class Win(Gtk.Window):
     def installed(self, rc, out):
         self.spinner.stop(); self.inst_btn.set_sensitive(True)
         if rc == 0:
-            self.status.set_text("Updated. Reopening MacMint Settings…")
+            self.live_revert(); self.status.set_text("Updated. Reopening MacMint Settings…")
             GLib.timeout_add(1200, lambda: os.execv(sys.executable, [sys.executable] + sys.argv))
         else:
             self.status.set_text("Update failed or was cancelled." + ("\n" + out[-300:] if out else ""))
@@ -678,6 +934,7 @@ class Win(Gtk.Window):
             self.run(["--revert", "original"], "Restoring your original setup…")
 
     def run(self, args, msg):
+        self.live_revert()  # so the "previous" return point records the real before-state, not a preview
         self.status.set_text(msg); self.apply_btn.set_sensitive(False); self.spinner.start()
 
         def work():
@@ -687,6 +944,7 @@ class Win(Gtk.Window):
 
     def done(self, rc, out):
         self.apply_btn.set_sensitive(True); self.spinner.stop()
+        self.live_commit()
         if rc == 0:
             self.status.set_text("Done. If the panel looks half-changed, press Alt+F2, type r, Enter.")
         else:
