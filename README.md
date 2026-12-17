@@ -20,9 +20,13 @@ Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Ligh
 ### Live preview and packs
 Icon pack, cursor, font, wallpaper picture and picture fit show immediately; **Apply** keeps them, closing without Apply puts them back. **Install a pack** unpacks an icon or cursor theme (.tar.gz/.tar.xz/.zip) into `~/.local/share/icons` — it never overwrites an existing theme.
 
+### Companion apps
+WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **Restore → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).
+
 ### Experimental
+- **Dark style** – *Standard*, *Matte* (blacker than Standard but still grey) or *Pure black*. Matte and Pure black also colour libadwaita and Qt/KDE apps and get a light outline.
+- **Accent on window borders** – with an accent colour chosen, use it for the window outline (the *Window outline* slider sets its strength).
 - **Accent color** – seven presets or any custom colour; the WhiteSur blue is rotated to your colour for GTK3/GTK4 windows (a generated `MacMint-<Base>-<hex>` theme, cleaned up when unused), libadwaita apps and Qt/KDE apps. Dark, Light, Pure black and accent changes are previewed live on the desktop; **Apply** keeps them.
-- **Pure black** – true black windows with a light, adjustable outline (needs Rounded corners) and matte-grey controls; GTK3, GTK4/libadwaita and (optionally) Qt/KDE apps.
 - **Black for Qt / KDE apps** – writes `~/.config/kdeglobals` and sets `QT_QPA_PLATFORMTHEME` through `~/.xsessionrc`; only files carrying a MacMint marker are touched and they are removed when you switch it off.
 
 ## Install (pick one)

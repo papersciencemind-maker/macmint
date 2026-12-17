@@ -331,7 +331,7 @@ FEATURES = [
      lambda: running("ulauncher"), "ulauncher", "system-search-symbolic", 5),
     ("mackeys", "Mac-style shortcuts", "Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots.",
      lambda: "<Super>q" in gget("org.cinnamon.desktop.keybindings.wm", "close"), None, "input-keyboard-symbolic", 6),
-    ("qtblack", "Black for Qt / KDE apps", "Experimental · Okular, Krita, Kdenlive… follow Pure black. Needs Pure black on; log out and in to apply to every app.",
+    ("qtblack", "Black for Qt / KDE apps", "Experimental · Okular, Krita, Kdenlive… follow Matte / Pure black. Needs one of them on; log out and in to apply to every app.",
      lambda: os.path.exists(HOME + "/.config/kdeglobals") and "macmint-black" in open(HOME + "/.config/kdeglobals").read(), None, "applications-graphics-symbolic", 0),
 ]
 
@@ -486,12 +486,17 @@ class Win(Gtk.Window):
         (self.light if mode == "light" else self.dark).set_active(True)
         box.pack_start(cards, False, False, 0)
 
-        self.pure = Gtk.Switch()
-        self.pure.set_active(bool(s.get("features", {}).get("pureblack", gget("org.cinnamon.desktop.interface", "gtk-theme").startswith("MacMint-Black"))))
+        cur_theme = gget("org.cinnamon.desktop.interface", "gtk-theme")
+        feats = s.get("features", {})
+        style0 = s.get("dark_style") or ("black" if feats.get("pureblack") else
+                                         "black" if cur_theme.startswith("MacMint-Black") else
+                                         "matte" if cur_theme.startswith("MacMint-Matte") else "standard")
+        self.style_seg, self.get_style, self.style_btns = self.segmented(
+            [("standard", "Standard"), ("matte", "Matte"), ("black", "Pure black")], style0)
         def sync_pure(*_):
-            self.pure.set_sensitive(self.dark.get_active())
+            self.style_seg.set_sensitive(self.dark.get_active())
         self.dark.connect("toggled", sync_pure); sync_pure()
-        m = re.match(r"MacMint-(?:Dark|Light|Black)-([0-9a-f]{6})$", gget("org.cinnamon.desktop.interface", "gtk-theme"))
+        m = re.match(r"MacMint-(?:Dark|Light|Black|Matte)-([0-9a-f]{6})$", gget("org.cinnamon.desktop.interface", "gtk-theme"))
         self.accent = (s.get("accent") if "accent" in s else ("#" + m.group(1) if m else "")) or ""
         self.dots = []
         dbox = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
@@ -505,13 +510,17 @@ class Win(Gtk.Window):
         dbox.pack_start(self.custom_btn, False, False, 6)
         self.mark_dots()
         self._theme_token = 0; self._build_lock = threading.Lock(); self.live_ready = False
-        self.card(box, [self.row("Pure black", self.pure, "Experimental · true black backgrounds instead of dark grey (Dark style only)",
+        self.accent_border = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(s.get("accent_border")))
+        self.r_accb = self.row("Accent on window borders", self.accent_border, "Experimental · use the accent colour for the window outline (needs Rounded corners)")
+        self.card(box, [self.row("Dark style", self.style_seg, "Experimental · Matte is blacker than Standard; Pure black is true black (Dark only)",
                                  left=badge("weather-clear-night-symbolic", 4)),
                         self.row("Accent color", dbox, "Experimental · buttons, selections and switches. Shown right away; Apply keeps it",
-                                 left=badge("applications-graphics-symbolic", 0))])
+                                 left=badge("applications-graphics-symbolic", 0)),
+                        self.r_accb])
 
         self.dark.connect("toggled", lambda *_: self.preview_theme())
-        self.pure.connect("notify::active", lambda *_: self.preview_theme())
+        for b in self.style_btns.values():
+            b.connect("toggled", lambda *_: self.preview_theme())
 
         self.section(box, "Text and icons")
         self.font = Gtk.FontButton(); self.font.set_use_font(True)
@@ -573,17 +582,23 @@ class Win(Gtk.Window):
         self.outline.set_value(s.get("outline") if s.get("outline") is not None else 30)
         self.outline.set_size_request(180, -1); self.outline.set_value_pos(Gtk.PositionType.RIGHT)
         self.outline.connect("format-value", lambda sc, v: f"{int(v)}%")
-        r_out = self.row("Window outline", self.outline, "Light edge around windows in Pure black mode, so they don't blend together")
+        r_out = self.row("Window outline", self.outline, "Edge around windows so dark windows don't blend together (Matte, Pure black, or accent borders)")
         def sync_out(*_):
-            r_out.set_sensitive(self.pure.get_active() and self.dark.get_active() and self.round_sw.get_active())
+            dark_custom = self.dark.get_active() and self.get_style() != "standard"
+            accent_on = bool(self.accent) and self.accent_border.get_active()
+            r_out.set_sensitive((dark_custom or accent_on) and self.round_sw.get_active())
+            self.r_accb.set_sensitive(bool(self.accent) and self.round_sw.get_active())
         r_rad = self.row("Corner radius", rbox)
         self.round_sw.connect("notify::active", lambda *_: r_rad.set_sensitive(self.round_sw.get_active()))
         r_rad.set_sensitive(self.round_sw.get_active())
         self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
                         self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_out,
                         self.row("Menu bar height", hbox)])
-        for w in (self.pure, self.dark, self.round_sw):
+        for w in (self.dark, self.round_sw, self.accent_border):
             w.connect("notify::active", sync_out)
+        for b in self.style_btns.values():
+            b.connect("toggled", sync_out)
+        self.sync_out = sync_out
         sync_out()
         return box
 
@@ -669,11 +684,14 @@ class Win(Gtk.Window):
 
     def set_accent(self, hexs):
         self.accent = hexs; self.mark_dots(); self.restyle(); self.preview_theme()
+        if hasattr(self, "sync_out"):
+            self.sync_out()
 
     def theme_target(self):
         mode = "light" if self.light.get_active() else "dark"
-        base = "black" if (mode == "dark" and self.pure.get_active()) else mode
-        if base != "black" and not self.accent:
+        style = self.get_style()
+        base = style if (mode == "dark" and style != "standard") else mode
+        if base in ("dark", "light") and not self.accent:
             return base, "", "WhiteSur-Light-solid" if mode == "light" else "WhiteSur-Dark-solid"
         return base, self.accent, f"MacMint-{base.title()}" + (f"-{self.accent[1:]}" if self.accent else "")
 
@@ -687,7 +705,7 @@ class Win(Gtk.Window):
         def work():
             ok = True
             with self._build_lock:
-                if (base == "black" or acc) and not os.path.isdir(os.path.join(HOME, ".themes", name)):
+                if (base in ("black", "matte") or acc) and not os.path.isdir(os.path.join(HOME, ".themes", name)):
                     ok = subprocess.run([BLACKIFY, "--base", base] + (["--accent", acc] if acc else []), capture_output=True).returncode == 0
             if ok:
                 GLib.idle_add(self.theme_ready, tok, name, "prefer-light" if base == "light" else "prefer-dark")
@@ -933,8 +951,12 @@ class Win(Gtk.Window):
         self.section(box, "Reset")
         b3 = Gtk.Button(label="Reset settings"); b3.get_style_context().add_class("mm-danger")
         b3.connect("clicked", lambda *_: self.on_reset())
+        b4 = Gtk.Button(label="Reset dock…"); b4.get_style_context().add_class("mm-soft")
+        b4.connect("clicked", lambda *_: self.on_reset_dock())
         self.card(box, [self.row("Reset MacMint to defaults", b3,
-                                 "Forget your choices (font, icons, wallpaper, features…) and apply the default macOS look. Your original setup stays saved.")])
+                                 "Forget your choices (font, icons, wallpaper, features…) and apply the default macOS look. Your original setup stays saved."),
+                        self.row("Reset WaveDock and GlassDeck", b4,
+                                 "Put their settings back to MacMint's template. Pinned apps are kept. Nothing else ever overwrites them.")])
         return box
 
     def page_updates(self):
@@ -972,7 +994,9 @@ class Win(Gtk.Window):
             "auto_update": self.auto_sw.get_active(),
             "accent": self.accent,
             "features": {**{k: sw.get_active() for k, (sw, missing) in self.switches.items() if not missing},
-                         "rounded": self.round_sw.get_active(), "pureblack": self.pure.get_active()},
+                         "rounded": self.round_sw.get_active(), "pureblack": self.get_style() == "black"},
+            "dark_style": self.get_style(),
+            "accent_border": self.accent_border.get_active(),
         }
 
     def on_apply(self):
@@ -1049,6 +1073,15 @@ class Win(Gtk.Window):
             subprocess.run([APPLY, "--quiet"], capture_output=True, text=True)
             GLib.idle_add(lambda: os.execv(sys.executable, [sys.executable] + sys.argv))
         threading.Thread(target=work, daemon=True).start()
+
+    def on_reset_dock(self):
+        dlg = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.WARNING,
+                                buttons=Gtk.ButtonsType.YES_NO, text="Reset WaveDock and GlassDeck settings?")
+        dlg.format_secondary_text("Their settings go back to MacMint's template (the dock restarts). Your pinned apps are kept.")
+        ok = dlg.run() == Gtk.ResponseType.YES
+        dlg.destroy()
+        if ok:
+            self.run(["--reset-dock", "--reset-glassdeck"], "Resetting the dock and Control Center…")
 
     def on_original(self):
         dlg = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.QUESTION,

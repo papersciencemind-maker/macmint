@@ -2,7 +2,7 @@
 """macmint-blackify — EXPERIMENTAL theme builder.
 
   macmint-blackify                        build MacMint-Black (true #000 backgrounds) from WhiteSur-Dark-solid
-  macmint-blackify --base dark|light|black [--accent #rrggbb]
+  macmint-blackify --base dark|light|black|matte [--accent #rrggbb]
                                           build MacMint-<Base>[-rrggbb]: same theme, optionally with another accent colour
   macmint-blackify --clean KEEP [KEEP…]   delete generated accent themes (MacMint-*-rrggbb) that are not in KEEP
 
@@ -11,7 +11,7 @@ import colorsys, os, re, shutil, subprocess, sys
 
 HOME = os.path.expanduser("~")
 THEMES = os.path.join(HOME, ".themes")
-ACCENT_RE = re.compile(r"^MacMint-(Dark|Light|Black)-[0-9a-f]{6}$")
+ACCENT_RE = re.compile(r"^MacMint-(Dark|Light|Black|Matte)-[0-9a-f]{6}$")
 BASE_ACCENT = "#0860f2"   # WhiteSur's blue
 
 MAP = {  # dark grey -> black
@@ -20,6 +20,14 @@ MAP = {  # dark grey -> black
     # matte dark-grey for controls (buttons, hover) so they stay visible on black
     "#656565": "#2a2a2c", "#6d6d6d": "#38383a",
 }
+MATTE = {  # dark grey -> a blacker, still-grey "matte" (not pure black)
+    "#242424": "#161618", "#333333": "#1d1d1f", "#373737": "#1d1d1f", "#3e3e3e": "#29292c",
+    "#2a2a2a": "#19191b", "#2d2d2d": "#1d1d1f", "#151515": "#0f0f10", "#0e0e0e": "#0f0f10",
+    "#656565": "#3b3b3f", "#6d6d6d": "#48484c",
+}
+MATTE_RGB = {(51, 51, 51): (29, 29, 31), (36, 36, 36): (22, 22, 24), (55, 55, 55): (29, 29, 31), (62, 62, 62): (41, 41, 44),
+             (42, 42, 42): (25, 25, 27), (45, 45, 45): (29, 29, 31), (101, 101, 101): (59, 59, 63), (109, 109, 109): (72, 72, 76)}
+MATTE2 = {"#3b3b3b": "#242426", "#565656": "#343437"}
 MAP2 = {"#3b3b3b": "#1c1c1e", "#565656": "#2a2a2c"}   # extra greys used by the GTK2 theme
 RGB = {(51, 51, 51): (5, 5, 5), (36, 36, 36): (0, 0, 0), (55, 55, 55): (5, 5, 5), (62, 62, 62): (20, 20, 20),
        (42, 42, 42): (11, 11, 11), (45, 45, 45): (5, 5, 5), (101, 101, 101): (42, 42, 44), (109, 109, 109): (56, 56, 58)}
@@ -53,11 +61,11 @@ def make_shifter(accent):
     return f
 
 
-def recolor(css, black, shift):
+def recolor(css, black, shift, hexmap=MAP, rgbmap=RGB):
     def hexm(m):
         v = m.group(0).lower()
         if black:
-            v = MAP.get(v, v)
+            v = hexmap.get(v, v)
         if shift:
             r, g, b = (int(v[i:i + 2], 16) for i in (1, 3, 5))
             v = "#%02x%02x%02x" % shift(r, g, b)
@@ -66,7 +74,7 @@ def recolor(css, black, shift):
 
     def rgb(m):
         k = (int(m.group(2)), int(m.group(3)), int(m.group(4)))
-        n = RGB.get(k, k) if black else k
+        n = rgbmap.get(k, k) if black else k
         if shift:
             n = shift(*n)
         return f"{m.group(1)}({n[0]}, {n[1]}, {n[2]}{m.group(5)})"
@@ -94,11 +102,11 @@ def main(argv):
         elif argv[i] == "--accent":
             accent = argv[i + 1].lower(); i += 1
         i += 1
-    if base not in ("dark", "light", "black"):
-        sys.exit("macmint-blackify: --base must be dark, light or black")
+    if base not in ("dark", "light", "black", "matte"):
+        sys.exit("macmint-blackify: --base must be dark, light, black or matte")
     if accent and not re.fullmatch(r"#[0-9a-f]{6}", accent):
         sys.exit("macmint-blackify: --accent must look like #rrggbb")
-    if base != "black" and not accent:
+    if base in ("dark", "light") and not accent:
         sys.exit("macmint-blackify: nothing to build (only black, or an accent colour, needs a custom theme)")
 
     src = os.path.join(THEMES, "WhiteSur-Light-solid" if base == "light" else "WhiteSur-Dark-solid")
@@ -111,7 +119,8 @@ def main(argv):
     if os.path.isdir(dst):
         shutil.rmtree(dst)
     shutil.copytree(src, dst, symlinks=True)
-    black, shift = base == "black", (make_shifter(accent) if accent else None)
+    black, shift = base in ("black", "matte"), (make_shifter(accent) if accent else None)
+    hexmap, rgbmap, gtk2map = (MATTE, MATTE_RGB, {**MATTE, **MATTE2}) if base == "matte" else (MAP, RGB, {**MAP, **MAP2})
 
     for sub in ("gtk-3.0", "gtk-4.0"):
         d = os.path.join(dst, sub); gr = os.path.join(d, "gtk.gresource")
@@ -120,7 +129,7 @@ def main(argv):
         for fn in ("gtk-dark.css", "gtk.css"):
             css = subprocess.run(["gresource", "extract", gr, f"/org/gnome/theme/{fn}"], capture_output=True, text=True)
             if css.returncode == 0 and css.stdout:
-                open(os.path.join(d, fn), "w").write(recolor(css.stdout, black, shift))
+                open(os.path.join(d, fn), "w").write(recolor(css.stdout, black, shift, hexmap, rgbmap))
     # GTK2 theme (also what Qt5 apps use through the "gtk2" platform theme)
     for root_, _, files in os.walk(os.path.join(dst, "gtk-2.0")):
         for fn in files:
@@ -134,7 +143,7 @@ def main(argv):
                 def hx(m):
                     v = m.group(0).lower()
                     if black:
-                        v = {**MAP, **MAP2}.get(v, v)
+                        v = gtk2map.get(v, v)
                     if shift:
                         v = "#%02x%02x%02x" % shift(*(int(v[j:j + 2], 16) for j in (1, 3, 5)))
                     return v
