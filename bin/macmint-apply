@@ -109,7 +109,7 @@ has_schema org.cinnamon || { echo "macmint: Cinnamon schemas not found — this 
 if [ ! -d "$SNAPS/original" ] && [ "$DRY" = 0 ]; then
   snap_save original; say "saved your current setup as return point 'original' (undo: macmint-apply --revert)"
 fi
-[ "$DRY" = 1 ] || snap_save previous   # also keep the state right before this run
+[ "$DRY" = 1 ] || [ -n "${MACMINT_SKIP_PREVIOUS:-}" ] || snap_save previous   # also keep the state right before this run
 
 # ---------------------------------------------------------------- 1. copy files
 say "installing themes, applets and extensions into your home folder"

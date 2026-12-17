@@ -61,6 +61,8 @@ def gget(schema, key, default=""):
 ICON_BASES = (HOME + "/.icons", HOME + "/.local/share/icons", "/usr/share/icons")
 USER_ICONS = HOME + "/.local/share/icons"
 IFACE = "org.cinnamon.desktop.interface"
+BG = "org.cinnamon.desktop.background"
+SS = BG + ".slideshow"
 
 
 def _theme_dir(name):
@@ -478,11 +480,13 @@ class Win(Gtk.Window):
         cstrip_row = Gtk.Box(); cstrip_row.get_style_context().add_class("mm-row"); cstrip_row.pack_start(self.cursor_strip, True, True, 0)
         self.update_cursor_preview(self.cursors.get_active_text())
         # live preview: what you pick is shown at once; Apply keeps it, closing without Apply puts it back
-        self.live_initial = {"icon-theme": gget(IFACE, "icon-theme"), "cursor-theme": gget(IFACE, "cursor-theme"),
-                             "font-name": gget(IFACE, "font-name")}
-        self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set("icon-theme", c.get_active_text())))
-        self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set("cursor-theme", c.get_active_text())))
-        self.font.connect("font-set", lambda f: self.live_set("font-name", f.get_font()))
+        self.live_cur = {}
+        self.live_initial = {(IFACE, "icon-theme"): None, (IFACE, "cursor-theme"): None, (IFACE, "font-name"): None,
+                             (BG, "picture-uri"): None, (BG, "picture-options"): None, (SS, "slideshow-enabled"): None}
+        self.live_commit()
+        self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set(IFACE, "icon-theme", c.get_active_text())))
+        self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
+        self.font.connect("font-set", lambda f: self.live_set(IFACE, "font-name", f.get_font()))
         self.connect("destroy", lambda *_: self.live_revert())
         inst = Gtk.Button(label="Choose file…"); inst.get_style_context().add_class("mm-soft")
         inst.connect("clicked", lambda *_: self.on_install_theme())
@@ -569,18 +573,45 @@ class Win(Gtk.Window):
             self.cursor_strip.pack_start(Gtk.Label(label="No preview for this cursor theme"), False, False, 0)
         self.cursor_strip.show_all()
 
-    def live_set(self, key, val):
-        if val:
-            Gio.Settings.new(IFACE).set_string(key, val)
+    @staticmethod
+    def _gio_get(schema, key):
+        return Gio.Settings.new(schema).get_value(key).unpack()
+
+    @staticmethod
+    def _gio_set(schema, key, val):
+        st = Gio.Settings.new(schema)
+        if st.get_value(key).get_type_string() == "b":
+            st.set_boolean(key, val in (True, "true"))
+        else:
+            st.set_string(key, val)
+
+    def live_set(self, schema, key, val):
+        """Show a choice on the desktop right away (kept only if Apply is pressed)."""
+        if val in (None, "") or self._gio_get(schema, key) == val:
+            return
+        self._gio_set(schema, key, val)
+        self.live_cur[(schema, key)] = val
 
     def live_revert(self):
-        st = Gio.Settings.new(IFACE)
-        for k, v in self.live_initial.items():
-            if v and st.get_string(k) != v:
-                st.set_string(k, v)
+        for (sch, k), v in self.live_initial.items():
+            if v not in (None, "") and self._gio_get(sch, k) != v:
+                self._gio_set(sch, k, v)
+
+    def live_reapply(self):
+        for (sch, k), v in self.live_cur.items():
+            self._gio_set(sch, k, v)
 
     def live_commit(self):
-        self.live_initial = {k: gget(IFACE, k) for k in self.live_initial}
+        self.live_initial = {sk: self._gio_get(*sk) for sk in self.live_initial}
+        self.live_cur = {}
+
+    def live_wall(self, path):
+        target = "file://" + path
+        if not os.path.isfile(path) or self._gio_get(BG, "picture-uri") == target:
+            return
+        if self._gio_get(SS, "slideshow-enabled"):
+            self.live_set(SS, "slideshow-enabled", False)  # a running slideshow would override the preview
+        self.live_set(BG, "picture-uri", target)
 
     def on_install_theme(self):
         dlg = Gtk.FileChooserDialog(title="Choose an icon pack or cursor theme", transient_for=self,
@@ -668,7 +699,7 @@ class Win(Gtk.Window):
         sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=150)
         sw.add(self.flow)
         thumbs_row = Gtk.Box(); thumbs_row.pack_start(sw, True, True, 0)
-        self.card(box, [self.row("Folder", ar, "Pick a picture below, or let the whole album rotate"), thumbs_row])
+        self.card(box, [self.row("Folder", ar, "Click a picture to preview it on your desktop · Apply keeps it"), thumbs_row])
 
         self.section(box, "Display")
         slide = s.get("slideshow", {})
@@ -687,6 +718,7 @@ class Win(Gtk.Window):
             self.fit.append(k, v)
         cur_fit = s.get("wallpaper_options") or gget("org.cinnamon.desktop.background", "picture-options", "zoom")
         self.fit.set_active_id(cur_fit if cur_fit in ("zoom", "scaled", "stretched", "centered", "spanned", "wallpaper") else "zoom")
+        self.fit.connect("changed", lambda c: self.live_set(BG, "picture-options", c.get_active_id()))
         r_delay = self.row("Change picture", self.delay, "Every…"); r_shuf = self.row("Shuffle", self.shuffle)
         def sync(*_):
             on = self.get_wmode() == "slide"
@@ -757,12 +789,12 @@ class Win(Gtk.Window):
         return False
 
     def on_thumb(self, flow, child):
-        self.sel_path = child.path; self.show_preview(child.path)
+        self.sel_path = child.path; self.show_preview(child.path); self.live_wall(child.path)
 
     def on_thumb_sel(self, flow):
         ch = flow.get_selected_children()
         if ch:
-            self.sel_path = ch[0].path; self.show_preview(ch[0].path)
+            self.sel_path = ch[0].path; self.show_preview(ch[0].path); self.live_wall(ch[0].path)
 
     def show_preview(self, path):
         self.preview_name.set_text(os.path.basename(path))
@@ -934,11 +966,17 @@ class Win(Gtk.Window):
             self.run(["--revert", "original"], "Restoring your original setup…")
 
     def run(self, args, msg):
-        self.live_revert()  # so the "previous" return point records the real before-state, not a preview
+        previewing = bool(self.live_cur)
+        self.live_revert()  # the "previous" return point must record the real before-state, not a preview
         self.status.set_text(msg); self.apply_btn.set_sensitive(False); self.spinner.start()
 
         def work():
-            p = subprocess.run([APPLY, "--quiet"] + args, capture_output=True, text=True)
+            env = dict(os.environ)
+            if previewing and not args:
+                subprocess.run([APPLY, "--quiet", "--snapshot", "previous"], capture_output=True)
+                self.live_reapply()  # put the previewed look back so the screen doesn't flash the old one
+                env["MACMINT_SKIP_PREVIOUS"] = "1"
+            p = subprocess.run([APPLY, "--quiet"] + args, capture_output=True, text=True, env=env)
             GLib.idle_add(self.done, p.returncode, (p.stdout + p.stderr).strip())
         threading.Thread(target=work, daemon=True).start()
 
