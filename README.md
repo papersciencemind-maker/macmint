@@ -21,6 +21,7 @@ Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Ligh
 Icon pack, cursor, font, wallpaper picture and picture fit show immediately; **Apply** keeps them, closing without Apply puts them back. **Install a pack** unpacks an icon or cursor theme (.tar.gz/.tar.xz/.zip) into `~/.local/share/icons` — it never overwrites an existing theme.
 
 ### Experimental
+- **Accent color** – seven presets or any custom colour; the WhiteSur blue is rotated to your colour for GTK3/GTK4 windows (a generated `MacMint-<Base>-<hex>` theme, cleaned up when unused), libadwaita apps and Qt/KDE apps. Dark, Light, Pure black and accent changes are previewed live on the desktop; **Apply** keeps them.
 - **Pure black** – true black windows with a light, adjustable outline (needs Rounded corners) and matte-grey controls; GTK3, GTK4/libadwaita and (optionally) Qt/KDE apps.
 - **Black for Qt / KDE apps** – writes `~/.config/kdeglobals` and sets `QT_QPA_PLATFORMTHEME` through `~/.xsessionrc`; only files carrying a MacMint marker are touched and they are removed when you switch it off.
 

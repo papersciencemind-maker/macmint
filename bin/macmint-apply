@@ -27,14 +27,15 @@ SPICES="$HOME/.config/cinnamon/spices"
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; ICON_PICK=""; CURSOR_PICK=""
-F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
-import json,sys,shlex
+import json,sys,shlex,re
 c=json.load(open(sys.argv[1])); f=c.get("features",{})
 def o(k,v): print(f"{k}={shlex.quote(str(v))}")
 if c.get("mode") in ("dark","light"): o("MODE",c["mode"])
 if c.get("font"): o("FONT",c["font"])
+if re.fullmatch(r"#[0-9a-fA-F]{6}",str(c.get("accent") or "")): o("ACCENT",c["accent"].lower())
 if c.get("wallpaper"): o("WALL",c["wallpaper"])
 try:
     if c.get("outline") is not None: o("OUTLINE",max(0,min(80,int(c["outline"]))))
@@ -129,15 +130,18 @@ put_spice "transparent-panels@germanfr"  "transparent-panels@germanfr"  "$PAYLOA
 if [ "$MODE" = dark ]; then GTK=WhiteSur-Dark-solid; ICON=WhiteSur-dark; PAPY=Papirus-Dark; SCHEME=prefer-dark
 else                        GTK=WhiteSur-Light-solid; ICON=WhiteSur-light; PAPY=Papirus-Light; SCHEME=prefer-light; fi
 
-if [ "$MODE" = dark ] && [ "$F_pureblack" = 1 ]; then
-  BL="$SELF_DIR/macmint-blackify"; [ -x "$BL" ] || BL="$(command -v macmint-blackify || true)"
-  if [ -n "$BL" ] && { [ "$DRY" = 1 ] || "$BL" >/dev/null; }; then GTK=MacMint-Black
-  else say "pure black: could not build the theme — using normal dark"; fi
+BASE=$MODE; [ "$MODE" = dark ] && [ "$F_pureblack" = 1 ] && BASE=black
+BL="$SELF_DIR/macmint-blackify"; [ -x "$BL" ] || BL="$(command -v macmint-blackify || true)"
+if [ "$BASE" = black ] || [ -n "$ACCENT" ]; then   # these need a generated theme (pure black and/or another accent colour)
+  cand="MacMint-${BASE^}${ACCENT:+-${ACCENT#\#}}"
+  if [ -n "$BL" ] && { [ "$DRY" = 1 ] || "$BL" --base "$BASE" ${ACCENT:+--accent "$ACCENT"} >/dev/null; }; then GTK=$cand
+  else say "pure black / accent: could not build the theme — using the plain one"; fi
 fi
 say "theme: $GTK"
 gs org.cinnamon.desktop.interface gtk-theme "$GTK"
 gs org.cinnamon.desktop.wm.preferences theme "$GTK"
 gs org.cinnamon.theme name 'CBlack'
+[ "$DRY" = 1 ] || [ -z "$BL" ] || "$BL" --clean "$GTK" >/dev/null 2>&1 || true   # drop accent themes no longer in use
 has_schema org.gnome.desktop.interface && gs org.gnome.desktop.interface color-scheme "$SCHEME" || true
 
 if   [ -n "$ICON_PICK" ] && has_theme "$ICON_PICK"; then say "icons: $ICON_PICK"; gs org.cinnamon.desktop.interface icon-theme "$ICON_PICK"
@@ -273,11 +277,11 @@ fi
 # GTK4 / libadwaita apps ignore GTK3 themes; force them black through the user stylesheet (only ours is touched)
 G4="$HOME/.config/gtk-4.0/gtk.css"
 if [ "$DRY" = 0 ]; then
-  if [ "$BLACKON" = 1 ]; then
+  if [ "$BLACKON" = 1 ] || [ -n "$ACCENT" ]; then
     mkdir -p "$(dirname "$G4")"
     [ -f "$G4" ] && ! grep -q 'macmint-black' "$G4" && [ ! -f "$G4.macmint-bak" ] && cp "$G4" "$G4.macmint-bak"
-    cat > "$G4" <<'CSS'
-/* macmint-black: written by macmint-apply (Pure black). Removed when Pure black is switched off. */
+    { echo '/* macmint-black: written by macmint-apply (Pure black / accent colour). Removed when both are off. */'
+      if [ "$BLACKON" = 1 ]; then cat <<'CSS'
 @define-color window_bg_color #000000;      @define-color window_fg_color #eeeeee;
 @define-color view_bg_color #000000;        @define-color view_fg_color #eeeeee;
 @define-color headerbar_bg_color #000000;   @define-color headerbar_backdrop_color #000000;
@@ -290,7 +294,10 @@ if [ "$DRY" = 0 ]; then
 @define-color thumbnail_bg_color #121214;   @define-color shade_color rgba(0,0,0,0.6);
 @define-color scrollbar_outline_color #000000;
 CSS
-    say "GTK4 apps: forced to pure black"
+      fi
+      [ -z "$ACCENT" ] || printf '@define-color accent_bg_color %s;\n@define-color accent_color %s;\n@define-color accent_fg_color #ffffff;\n' "$ACCENT" "$ACCENT"
+    } > "$G4"
+    say "GTK4 apps: pure black=$BLACKON accent=${ACCENT:-default}"
   elif [ -f "$G4" ] && grep -q 'macmint-black' "$G4"; then
     rm -f "$G4"; [ -f "$G4.macmint-bak" ] && mv "$G4.macmint-bak" "$G4"
     say "GTK4 apps: back to default"
@@ -325,9 +332,11 @@ if [ "$DRY" = 0 ]; then
     say "Qt/KDE apps: pure black (experimental) — new apps pick it up; log out and in for all"
     mkdir -p "$(dirname "$KDG")"
     [ -f "$KDG" ] && ! grep -q 'macmint-black' "$KDG" && [ ! -f "$KDG.macmint-bak" ] && cp "$KDG" "$KDG.macmint-bak"
-    python3 - "$KDG" <<'PY'
+    python3 - "$KDG" "$ACCENT" <<'PY'
 import sys
 bg,alt,btn,fg,dim,acc="0,0,0","11,11,12","28,28,30","238,238,238","140,140,145","10,132,255"
+if len(sys.argv)>2 and sys.argv[2]:
+    h=sys.argv[2].lstrip("#"); acc=",".join(str(int(h[i:i+2],16)) for i in (0,2,4))
 def sec(name,bgn=bg,bga=alt,fgn=fg):
     return f"""[Colors:{name}]
 BackgroundAlternate={bga}

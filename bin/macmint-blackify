@@ -1,58 +1,151 @@
 #!/usr/bin/env python3
-"""macmint-blackify — EXPERIMENTAL. Build ~/.themes/WhiteSur-Black-solid (true #000 backgrounds)
-from the installed WhiteSur-Dark-solid. Only colours change; assets and metacity are reused."""
-import os, re, shutil, subprocess, sys
+"""macmint-blackify — EXPERIMENTAL theme builder.
+
+  macmint-blackify                        build MacMint-Black (true #000 backgrounds) from WhiteSur-Dark-solid
+  macmint-blackify --base dark|light|black [--accent #rrggbb]
+                                          build MacMint-<Base>[-rrggbb]: same theme, optionally with another accent colour
+  macmint-blackify --clean KEEP [KEEP…]   delete generated accent themes (MacMint-*-rrggbb) that are not in KEEP
+
+Prints "built <name>" on success. Only colours change; images and the window-button theme are reused."""
+import colorsys, os, re, shutil, subprocess, sys
+
 HOME = os.path.expanduser("~")
-SRC = os.path.join(HOME, ".themes", "WhiteSur-Dark-solid")
-NAME = os.environ.get("MACMINT_BLACK_NAME", "MacMint-Black")
-DST = os.path.join(HOME, ".themes", NAME)
+THEMES = os.path.join(HOME, ".themes")
+ACCENT_RE = re.compile(r"^MacMint-(Dark|Light|Black)-[0-9a-f]{6}$")
+BASE_ACCENT = "#0860f2"   # WhiteSur's blue
+
 MAP = {  # dark grey -> black
     "#242424": "#000000", "#333333": "#050505", "#373737": "#050505", "#3e3e3e": "#141414",
     "#2a2a2a": "#0b0b0b", "#2d2d2d": "#050505", "#151515": "#000000", "#0e0e0e": "#000000",
     # matte dark-grey for controls (buttons, hover) so they stay visible on black
     "#656565": "#2a2a2c", "#6d6d6d": "#38383a",
 }
+MAP2 = {"#3b3b3b": "#1c1c1e", "#565656": "#2a2a2c"}   # extra greys used by the GTK2 theme
 RGB = {(51, 51, 51): (5, 5, 5), (36, 36, 36): (0, 0, 0), (55, 55, 55): (5, 5, 5), (62, 62, 62): (20, 20, 20),
        (42, 42, 42): (11, 11, 11), (45, 45, 45): (5, 5, 5), (101, 101, 101): (42, 42, 44), (109, 109, 109): (56, 56, 58)}
-if not os.path.isdir(SRC):
-    sys.exit("macmint-blackify: WhiteSur-Dark-solid not found in ~/.themes")
-if os.path.isdir(DST):
-    shutil.rmtree(DST)
-shutil.copytree(SRC, DST, symlinks=True)
 
-def recolor(css):
-    css = re.sub(r"#[0-9a-fA-F]{6}\b", lambda m: MAP.get(m.group(0).lower(), m.group(0)), css)
+
+def hls(hexs):
+    h = hexs.lstrip("#")
+    return colorsys.rgb_to_hls(*[int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+
+
+def hexof(r, g, b):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, round(x * 255))) for x in (r, g, b))
+
+
+def make_shifter(accent):
+    """Return f(r,g,b 0-255) -> (r,g,b) that moves WhiteSur's blues to `accent` (exactly for the main blue)."""
+    bh, bl, bs = hls(BASE_ACCENT)
+    ah, al, as_ = hls(accent)
+
+    def f(r, g, b):
+        if (r, g, b) == (8, 96, 242):
+            return tuple(int(accent[i:i + 2], 16) for i in (1, 3, 5))
+        h, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        if s > 0.5 and 0.57 < h < 0.67:
+            nh = (h + (ah - bh)) % 1.0
+            ns = min(1.0, s * (as_ / bs if bs else 1))
+            nl = max(0.0, min(1.0, l + (al - bl) * 0.5))
+            rr, gg, bb = colorsys.hls_to_rgb(nh, nl, ns)
+            return round(rr * 255), round(gg * 255), round(bb * 255)
+        return r, g, b
+    return f
+
+
+def recolor(css, black, shift):
+    def hexm(m):
+        v = m.group(0).lower()
+        if black:
+            v = MAP.get(v, v)
+        if shift:
+            r, g, b = (int(v[i:i + 2], 16) for i in (1, 3, 5))
+            v = "#%02x%02x%02x" % shift(r, g, b)
+        return v
+    css = re.sub(r"#[0-9a-fA-F]{6}\b", hexm, css)
+
     def rgb(m):
         k = (int(m.group(2)), int(m.group(3)), int(m.group(4)))
-        n = RGB.get(k, k)
+        n = RGB.get(k, k) if black else k
+        if shift:
+            n = shift(*n)
         return f"{m.group(1)}({n[0]}, {n[1]}, {n[2]}{m.group(5)})"
     # inline CSS resolves relative url() against the theme folder; the images live in the gresource
     css = re.sub(r'url\("(?!resource:|data:|file:|/)', 'url("resource:///org/gnome/theme/', css)
     return re.sub(r"(rgba?)\(\s*(\d+),\s*(\d+),\s*(\d+)((?:,\s*[\d.]+)?)\s*\)", rgb, css)
 
-for sub in ("gtk-3.0", "gtk-4.0"):
-    d = os.path.join(DST, sub); gr = os.path.join(d, "gtk.gresource")
-    if not os.path.exists(gr):
-        continue
-    for name in ("gtk-dark.css", "gtk.css"):
-        css = subprocess.run(["gresource", "extract", gr, f"/org/gnome/theme/{name}"], capture_output=True, text=True)
-        if css.returncode == 0 and css.stdout:
-            open(os.path.join(d, name), "w").write(recolor(css.stdout))
-# GTK2 theme (also what Qt5 apps use through the "gtk2" platform theme)
-g2 = os.path.join(DST, "gtk-2.0")
-for root_, _, files in os.walk(g2):
-    for fn in files:
-        if fn.endswith(".rc") or fn == "gtkrc":
-            fp = os.path.join(root_, fn)
-            try:
-                t = open(fp).read()
-            except UnicodeDecodeError:
-                continue
-            t = re.sub(r"#[0-9a-fA-F]{6}\b", lambda m: {**MAP, "#3b3b3b": "#1c1c1e", "#565656": "#2a2a2c"}.get(m.group(0).lower(), m.group(0)), t)
-            open(fp, "w").write(t)
 
-idx = os.path.join(DST, "index.theme"); t = open(idx).read()
-t = t.replace("WhiteSur-Dark-solid", NAME)
-open(idx, "w").write(t)
-meta = os.path.join(DST, "metacity-1")
-print("built", DST)
+def clean(keep):
+    if not os.path.isdir(THEMES):
+        return
+    for n in os.listdir(THEMES):
+        if ACCENT_RE.match(n) and n not in keep:
+            shutil.rmtree(os.path.join(THEMES, n), ignore_errors=True)
+
+
+def main(argv):
+    if argv[:1] == ["--clean"]:
+        clean(set(argv[1:])); return 0
+    base, accent = "black", ""
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--base":
+            base = argv[i + 1]; i += 1
+        elif argv[i] == "--accent":
+            accent = argv[i + 1].lower(); i += 1
+        i += 1
+    if base not in ("dark", "light", "black"):
+        sys.exit("macmint-blackify: --base must be dark, light or black")
+    if accent and not re.fullmatch(r"#[0-9a-f]{6}", accent):
+        sys.exit("macmint-blackify: --accent must look like #rrggbb")
+    if base != "black" and not accent:
+        sys.exit("macmint-blackify: nothing to build (only black, or an accent colour, needs a custom theme)")
+
+    src = os.path.join(THEMES, "WhiteSur-Light-solid" if base == "light" else "WhiteSur-Dark-solid")
+    src_name = os.path.basename(src)
+    name = os.environ.get("MACMINT_BLACK_NAME") if base == "black" and not accent else None
+    name = name or f"MacMint-{base.title()}" + (f"-{accent.lstrip('#')}" if accent else "")
+    dst = os.path.join(THEMES, name)
+    if not os.path.isdir(src):
+        sys.exit(f"macmint-blackify: {src_name} not found in ~/.themes")
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst, symlinks=True)
+    black, shift = base == "black", (make_shifter(accent) if accent else None)
+
+    for sub in ("gtk-3.0", "gtk-4.0"):
+        d = os.path.join(dst, sub); gr = os.path.join(d, "gtk.gresource")
+        if not os.path.exists(gr):
+            continue
+        for fn in ("gtk-dark.css", "gtk.css"):
+            css = subprocess.run(["gresource", "extract", gr, f"/org/gnome/theme/{fn}"], capture_output=True, text=True)
+            if css.returncode == 0 and css.stdout:
+                open(os.path.join(d, fn), "w").write(recolor(css.stdout, black, shift))
+    # GTK2 theme (also what Qt5 apps use through the "gtk2" platform theme)
+    for root_, _, files in os.walk(os.path.join(dst, "gtk-2.0")):
+        for fn in files:
+            if fn.endswith(".rc") or fn == "gtkrc":
+                fp = os.path.join(root_, fn)
+                try:
+                    t = open(fp).read()
+                except UnicodeDecodeError:
+                    continue
+
+                def hx(m):
+                    v = m.group(0).lower()
+                    if black:
+                        v = {**MAP, **MAP2}.get(v, v)
+                    if shift:
+                        v = "#%02x%02x%02x" % shift(*(int(v[j:j + 2], 16) for j in (1, 3, 5)))
+                    return v
+                open(fp, "w").write(re.sub(r"#[0-9a-fA-F]{6}\b", hx, t))
+
+    idx = os.path.join(dst, "index.theme")
+    text = open(idx).read().replace(src_name, name)
+    open(idx, "w").write(text)
+    print("built", name)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

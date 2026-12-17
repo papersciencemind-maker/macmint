@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """MacMint Settings — a macOS "System Settings"-style app: look, wallpaper and features."""
-import gi, json, math, os, shutil, struct, subprocess, sys, tarfile, tempfile, threading, zipfile
+import gi, json, math, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, threading, zipfile
 from urllib.parse import unquote
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -15,12 +15,17 @@ APPLY = os.path.join(HERE, "macmint-apply")
 UPDATE = os.path.join(HERE, "macmint-update")
 if not os.path.exists(APPLY):
     APPLY = shutil.which("macmint-apply") or "/usr/bin/macmint-apply"
+BLACKIFY = os.path.join(HERE, "macmint-blackify")
+if not os.path.exists(BLACKIFY):
+    BLACKIFY = shutil.which("macmint-blackify") or "/usr/bin/macmint-blackify"
 if not os.path.exists(UPDATE):
     UPDATE = shutil.which("macmint-update") or "/usr/bin/macmint-update"
 
-ACCENT = "#0a84ff"
+DEFAULT_ACCENT = "#0a84ff"
 
-CSS = f"""
+
+def make_css(ACCENT):
+    return f"""
 .mm-sidebar {{ background: alpha(@theme_fg_color, 0.045); border-right: 1px solid alpha(@theme_fg_color, 0.10); }}
 .mm-sidebar list, .mm-sidebar row {{ background: transparent; }}
 .mm-side-row {{ padding: 6px 8px; margin: 1px 10px; border-radius: 9px; }}
@@ -32,7 +37,7 @@ CSS = f"""
 .mm-row {{ padding: 10px 14px; }}
 .mm-sub {{ font-size: 12px; opacity: .6; }}
 .mm-badge {{ border-radius: 7px; min-width: 28px; min-height: 28px; color: #ffffff; }}
-.mm-b0 {{ background: #0a84ff; }} .mm-b1 {{ background: #bf5af2; }} .mm-b2 {{ background: #30b0c7; }}
+.mm-b0 {{ background: {ACCENT}; }} .mm-b1 {{ background: #bf5af2; }} .mm-b2 {{ background: #30b0c7; }}
 .mm-b3 {{ background: #ff9f0a; }} .mm-b4 {{ background: #8e8e93; }} .mm-b5 {{ background: #34c759; }}
 .mm-b6 {{ background: #ff453a; }}
 .mm-choice {{ background: transparent; border: 2px solid transparent; border-radius: 14px; padding: 6px; box-shadow: none; }}
@@ -44,7 +49,7 @@ button.mm-soft {{ border-radius: 8px; padding: 5px 14px; }}
 flowboxchild {{ border-radius: 11px; padding: 3px; }}
 flowboxchild:selected {{ background: {ACCENT}; }}
 .mm-status {{ font-size: 12px; opacity: .7; }}
-.mm-banner {{ background: #0a84ff; color: #fff; border-radius: 10px; padding: 8px 14px; }}
+.mm-banner {{ background: {ACCENT}; color: #fff; border-radius: 10px; padding: 8px 14px; }}
 .mm-banner label {{ color: #fff; font-weight: 600; }}
 .mm-danger {{ background: #ff453a; color: #fff; border-radius: 7px; padding: 4px 14px; border: none; }}
 """
@@ -63,6 +68,11 @@ USER_ICONS = HOME + "/.local/share/icons"
 IFACE = "org.cinnamon.desktop.interface"
 BG = "org.cinnamon.desktop.background"
 SS = BG + ".slideshow"
+WMP = "org.cinnamon.desktop.wm.preferences"
+GNOME_IF = "org.gnome.desktop.interface"
+ACCENTS = [("", "Blue (default)", "#0860f2"), ("#a550d8", "Purple", "#a550d8"), ("#ee3f7c", "Pink", "#ee3f7c"),
+           ("#e5372b", "Red", "#e5372b"), ("#f07a00", "Orange", "#f07a00"), ("#2bb24c", "Green", "#2bb24c"),
+           ("#7d7d82", "Graphite", "#7d7d82")]
 
 
 def _theme_dir(name):
@@ -177,6 +187,23 @@ def install_theme_archive(path):
         return done, skipped
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+class ColorDot(Gtk.DrawingArea):
+    """A round colour swatch; shows a ring when selected."""
+    def __init__(self, value, label, color, cb):
+        super().__init__()
+        self.value, self.color, self.selected = value, color, False
+        self.set_size_request(26, 26); self.set_tooltip_text(label)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.connect("draw", self.on_draw)
+        self.connect("button-press-event", lambda *_: cb(self.value))
+
+    def on_draw(self, w, cr):
+        c = Gdk.RGBA(); c.parse(self.color)
+        cr.arc(13, 13, 9, 0, 2 * math.pi); cr.set_source_rgba(c.red, c.green, c.blue, 1); cr.fill()
+        if self.selected:
+            cr.arc(13, 13, 12, 0, 2 * math.pi); cr.set_source_rgba(1, 1, 1, .9); cr.set_line_width(2); cr.stroke()
 
 
 class ThemePicker(Gtk.MenuButton):
@@ -334,8 +361,8 @@ class Win(Gtk.Window):
     def __init__(self):
         super().__init__(title="MacMint Settings")
         self.set_default_size(900, 720)
-        prov = Gtk.CssProvider(); prov.load_from_data(CSS.encode())
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.css_prov = Gtk.CssProvider(); self.css_prov.load_from_data(make_css(DEFAULT_ACCENT).encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css_prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         self.saved = {}
         try:
@@ -395,6 +422,7 @@ class Win(Gtk.Window):
         self.show_all()
         self.side.select_row(self.side.get_row_at_index(0))
         self.check_updates(False)
+        self.restyle(); self.live_ready = True
 
     # ------------------------------------------------------------------ layout helpers
     def page(self, title):
@@ -459,12 +487,31 @@ class Win(Gtk.Window):
         box.pack_start(cards, False, False, 0)
 
         self.pure = Gtk.Switch()
-        self.pure.set_active(bool(s.get("features", {}).get("pureblack", gget("org.cinnamon.desktop.interface", "gtk-theme") == "MacMint-Black")))
+        self.pure.set_active(bool(s.get("features", {}).get("pureblack", gget("org.cinnamon.desktop.interface", "gtk-theme").startswith("MacMint-Black"))))
         def sync_pure(*_):
             self.pure.set_sensitive(self.dark.get_active())
         self.dark.connect("toggled", sync_pure); sync_pure()
+        m = re.match(r"MacMint-(?:Dark|Light|Black)-([0-9a-f]{6})$", gget("org.cinnamon.desktop.interface", "gtk-theme"))
+        self.accent = (s.get("accent") if "accent" in s else ("#" + m.group(1) if m else "")) or ""
+        self.dots = []
+        dbox = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
+        for val, label, col in ACCENTS:
+            d = ColorDot(val, label, col, self.set_accent); self.dots.append(d); dbox.pack_start(d, False, False, 0)
+        self.custom_btn = Gtk.ColorButton(use_alpha=False); self.custom_btn.set_tooltip_text("Custom colour")
+        self.custom_btn.set_size_request(30, 26)
+        if self.accent and self.accent not in [a[0] for a in ACCENTS]:
+            c = Gdk.RGBA(); c.parse(self.accent); self.custom_btn.set_rgba(c)
+        self.custom_btn.connect("color-set", lambda b: self.set_accent("#%02x%02x%02x" % tuple(round(x * 255) for x in (b.get_rgba().red, b.get_rgba().green, b.get_rgba().blue))))
+        dbox.pack_start(self.custom_btn, False, False, 6)
+        self.mark_dots()
+        self._theme_token = 0; self._build_lock = threading.Lock(); self.live_ready = False
         self.card(box, [self.row("Pure black", self.pure, "Experimental · true black backgrounds instead of dark grey (Dark style only)",
-                                 left=badge("weather-clear-night-symbolic", 4))])
+                                 left=badge("weather-clear-night-symbolic", 4)),
+                        self.row("Accent color", dbox, "Experimental · buttons, selections and switches. Shown right away; Apply keeps it",
+                                 left=badge("applications-graphics-symbolic", 0))])
+
+        self.dark.connect("toggled", lambda *_: self.preview_theme())
+        self.pure.connect("notify::active", lambda *_: self.preview_theme())
 
         self.section(box, "Text and icons")
         self.font = Gtk.FontButton(); self.font.set_use_font(True)
@@ -482,12 +529,14 @@ class Win(Gtk.Window):
         # live preview: what you pick is shown at once; Apply keeps it, closing without Apply puts it back
         self.live_cur = {}
         self.live_initial = {(IFACE, "icon-theme"): None, (IFACE, "cursor-theme"): None, (IFACE, "font-name"): None,
-                             (BG, "picture-uri"): None, (BG, "picture-options"): None, (SS, "slideshow-enabled"): None}
+                             (BG, "picture-uri"): None, (BG, "picture-options"): None, (SS, "slideshow-enabled"): None,
+                             (IFACE, "gtk-theme"): None, (WMP, "theme"): None, (GNOME_IF, "color-scheme"): None}
         self.live_commit()
         self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set(IFACE, "icon-theme", c.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
         self.font.connect("font-set", lambda f: self.live_set(IFACE, "font-name", f.get_font()))
-        self.connect("destroy", lambda *_: self.live_revert())
+        self.connect("destroy", lambda *_: (self.live_revert(), subprocess.Popen([BLACKIFY, "--clean", self.live_initial.get((IFACE, "gtk-theme")) or ""],
+                                                                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
         inst = Gtk.Button(label="Choose file…"); inst.get_style_context().add_class("mm-soft")
         inst.connect("clicked", lambda *_: self.on_install_theme())
         web = Gtk.Button(label="Browse online"); web.get_style_context().add_class("mm-soft")
@@ -574,11 +623,16 @@ class Win(Gtk.Window):
         self.cursor_strip.show_all()
 
     @staticmethod
-    def _gio_get(schema, key):
-        return Gio.Settings.new(schema).get_value(key).unpack()
+    def _has(schema):
+        src = Gio.SettingsSchemaSource.get_default()
+        return bool(src and src.lookup(schema, True))
 
-    @staticmethod
-    def _gio_set(schema, key, val):
+    def _gio_get(self, schema, key):
+        return Gio.Settings.new(schema).get_value(key).unpack() if self._has(schema) else None
+
+    def _gio_set(self, schema, key, val):
+        if not self._has(schema):
+            return
         st = Gio.Settings.new(schema)
         if st.get_value(key).get_type_string() == "b":
             st.set_boolean(key, val in (True, "true"))
@@ -587,7 +641,8 @@ class Win(Gtk.Window):
 
     def live_set(self, schema, key, val):
         """Show a choice on the desktop right away (kept only if Apply is pressed)."""
-        if val in (None, "") or self._gio_get(schema, key) == val:
+        cur = self._gio_get(schema, key)
+        if val in (None, "") or cur is None or cur == val:
             return
         self._gio_set(schema, key, val)
         self.live_cur[(schema, key)] = val
@@ -604,6 +659,44 @@ class Win(Gtk.Window):
     def live_commit(self):
         self.live_initial = {sk: self._gio_get(*sk) for sk in self.live_initial}
         self.live_cur = {}
+
+    def mark_dots(self):
+        for d in self.dots:
+            d.selected = (d.value == self.accent); d.queue_draw()
+
+    def restyle(self):
+        self.css_prov.load_from_data(make_css(self.accent or DEFAULT_ACCENT).encode())
+
+    def set_accent(self, hexs):
+        self.accent = hexs; self.mark_dots(); self.restyle(); self.preview_theme()
+
+    def theme_target(self):
+        mode = "light" if self.light.get_active() else "dark"
+        base = "black" if (mode == "dark" and self.pure.get_active()) else mode
+        if base != "black" and not self.accent:
+            return base, "", "WhiteSur-Light-solid" if mode == "light" else "WhiteSur-Dark-solid"
+        return base, self.accent, f"MacMint-{base.title()}" + (f"-{self.accent[1:]}" if self.accent else "")
+
+    def preview_theme(self):
+        """Show Dark/Light/Pure black/accent on the desktop right away (windows and apps; Apply does the rest)."""
+        if not self.live_ready:
+            return
+        base, acc, name = self.theme_target()
+        self._theme_token += 1; tok = self._theme_token
+
+        def work():
+            ok = True
+            with self._build_lock:
+                if (base == "black" or acc) and not os.path.isdir(os.path.join(HOME, ".themes", name)):
+                    ok = subprocess.run([BLACKIFY, "--base", base] + (["--accent", acc] if acc else []), capture_output=True).returncode == 0
+            if ok:
+                GLib.idle_add(self.theme_ready, tok, name, "prefer-light" if base == "light" else "prefer-dark")
+        threading.Thread(target=work, daemon=True).start()
+
+    def theme_ready(self, tok, name, scheme):
+        if tok == self._theme_token:
+            self.live_set(IFACE, "gtk-theme", name); self.live_set(WMP, "theme", name); self.live_set(GNOME_IF, "color-scheme", scheme)
+        return False
 
     def live_wall(self, path):
         target = "file://" + path
@@ -877,6 +970,7 @@ class Win(Gtk.Window):
             "corner_radius": int(self.radius.get_value()),
             "outline": int(self.outline.get_value()),
             "auto_update": self.auto_sw.get_active(),
+            "accent": self.accent,
             "features": {**{k: sw.get_active() for k, (sw, missing) in self.switches.items() if not missing},
                          "rounded": self.round_sw.get_active(), "pureblack": self.pure.get_active()},
         }
