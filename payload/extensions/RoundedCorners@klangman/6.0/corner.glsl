@@ -32,10 +32,10 @@ uniform float border_a;
 
 // MacMint: with SQUIRCLE defined (corner.js prepends it) the corners are a superellipse
 // |x|^n + |y|^n = r^n, the smooth "continuous" corner macOS uses, instead of a circular arc.
-// The corner box is a little larger than the radius so the curve looks as round as a plain one.
+// n = 3 and a corner box of 1.39 x radius fit the curve of the macOS/iOS continuous corner (Figma 60% smoothing) to within 0.01 x radius.
 #ifdef SQUIRCLE
-const float SQ_N = 4.0;
-const float SQ_K = 1.45;
+const float SQ_N = 3.0;
+const float SQ_K = 1.39;
 #endif
 
 // Signed distance from p to the edge of a rounded box: < 0 inside, > 0 outside

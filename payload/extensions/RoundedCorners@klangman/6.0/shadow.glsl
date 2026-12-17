@@ -46,8 +46,8 @@ uniform float hue_offset;         // rainbow rotation, in turns (animated for th
 
 // MacMint: squircle corners (see corner.glsl); corner.js prepends SQUIRCLE when enabled
 #ifdef SQUIRCLE
-const float SQ_N = 4.0;
-const float SQ_K = 1.45;
+const float SQ_N = 3.0;
+const float SQ_K = 1.39;
 #endif
 
 // Signed distance from p to the edge of a rounded box: < 0 inside, > 0 outside
