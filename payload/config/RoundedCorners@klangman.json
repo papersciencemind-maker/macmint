@@ -253,6 +253,14 @@
             {
                 "enabled": true,
                 "application": "nemo-desktop"
+            },
+            {
+                "enabled": true,
+                "application": "Ulauncher"
+            },
+            {
+                "enabled": true,
+                "application": "ulauncher"
             }
         ]
     },

@@ -62,8 +62,14 @@ def wanted(o):
     return want
 
 
+# windows that draw their own rounded frame must not get a second one
+OWN_FRAME = ("Ulauncher", "ulauncher")
+
+
 def stale(d):
-    return any(e.get("application", "").lower() == "wavedock.py" for e in d.get("windows-exclusion-list", {}).get("value", []))
+    ex = d.get("windows-exclusion-list", {}).get("value", [])
+    apps = {e.get("application", "") for e in ex}
+    return any(a.lower() == "wavedock.py" for a in apps) or any(n not in apps for n in OWN_FRAME)
 
 
 def main(argv):
@@ -88,8 +94,10 @@ def main(argv):
         if "new-install" in d: d["new-install"]["value"] = 0
         # the dock is a DOCK-type window (never rounded); only its Settings window shares the class, so it must not be excluded
         if "windows-exclusion-list" in d:
-            d["windows-exclusion-list"]["value"] = [e for e in d["windows-exclusion-list"]["value"]
-                                                    if e.get("application", "").lower() != "wavedock.py"]
+            ex = [e for e in d["windows-exclusion-list"]["value"] if e.get("application", "").lower() != "wavedock.py"]
+            have = {e.get("application", "") for e in ex}
+            ex += [{"enabled": True, "application": n} for n in OWN_FRAME if n not in have]
+            d["windows-exclusion-list"]["value"] = ex
         json.dump(d, open(F, "w"), indent=4)
         if mode == "edit":
             return 0
