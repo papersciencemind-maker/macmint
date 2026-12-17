@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""macmint-rc — corners, outline and shadow of the Rounded Corners extension.
+Used by macmint-apply and by the live preview in macmint-settings.
+
+  macmint-rc [options] check    exit 0 if the extension already has these values
+  macmint-rc [options] edit     write them into its settings file
+  macmint-rc [options] apply    edit, then reload only that extension; exit 3 if that didn't take
+  macmint-rc reload             reload the extension (a one-frame gap instead of seconds)
+
+options: --black 0|1  --outline N  --accent #rrggbb  --accent-border 0|1  --radius N  --shadow JSON
+"""
+import json, os, subprocess, sys, time
+
+F = os.path.expanduser("~/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json")
+UUID = "RoundedCorners@klangman"
+
+
+def reload_ext():
+    try:
+        r = subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
+                            "--method", "org.Cinnamon.ReloadXlet", UUID, "EXTENSION"],
+                           capture_output=True, timeout=10)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def wanted(o):
+    black, ol, acc, ab = o["black"] == "1", int(o["outline"]), o["accent"], o["accent_border"] == "1"
+    want = {"auto-include": True}
+    if acc and ab:
+        h = acc.lstrip("#"); r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4)); a = min(1.0, ol / 40)
+        bm, bf, bu = "custom-colors", f"rgba({r},{g},{b},{a:g})", f"rgba({r},{g},{b},{a / 2:g})"
+    elif black:
+        bm, bf, bu = "custom-colors", f"rgba(255,255,255,{ol / 100:g})", f"rgba(255,255,255,{ol / 200:g})"
+    else:
+        bm, bf, bu = "match", "rgba(0,0,0,0.3)", "rgba(0,0,0,0.15)"
+    if o["radius"] != "":
+        want["corner-radius"] = int(o["radius"])
+    want.update({"border-mode": bm, "border-color": bf, "border-color-unfocused": bu})
+    if bm == "custom-colors":
+        want["border-width"] = 1
+    clamp = lambda v, lo, hi: max(lo, min(hi, int(v)))
+    try:
+        sh = json.loads(o["shadow"] or "{}")
+    except ValueError:
+        sh = {}
+    if isinstance(sh, dict) and sh:      # only when the user has set a shadow in MacMint Settings
+        want["shadow-enabled"] = bool(sh.get("enabled", True))
+        if "size" in sh: want["shadow-size"] = clamp(sh["size"], 2, 60)
+        if "offset" in sh: want["shadow-offset"] = clamp(sh["offset"], 0, 20)
+        if "opacity" in sh:
+            v = clamp(sh["opacity"], 0, 100)
+            want["shadow-opacity"] = v
+            want["shadow-unfocused-opacity"] = clamp(round(v * 0.6 / 5) * 5, 0, 100)
+        if sh.get("color_mode", "black") == "black":
+            want["shadow-color-mode"] = "black"
+        else:
+            col = (acc or "#0860f2") if sh["color_mode"] == "accent" else (sh.get("color") or "#0a84ff")
+            h = col.lstrip("#"); r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+            want["shadow-color-mode"] = "color"; want["shadow-color"] = f"rgb({r},{g},{b})"
+    return want
+
+
+def stale(d):
+    return any(e.get("application", "").lower() == "wavedock.py" for e in d.get("windows-exclusion-list", {}).get("value", []))
+
+
+def main(argv):
+    o = {"black": "0", "outline": "30", "accent": "", "accent_border": "0", "radius": "", "shadow": ""}
+    mode, i = None, 0
+    while i < len(argv):
+        a = argv[i]
+        if a.startswith("--") and a[2:].replace("-", "_") in o:
+            o[a[2:].replace("-", "_")] = argv[i + 1]; i += 2
+        else:
+            mode = a; i += 1
+    if mode == "reload":
+        return 0 if reload_ext() else 3
+    if not os.path.isfile(F):
+        return 4
+    d = json.load(open(F)); want = wanted(o)
+    if mode == "check":
+        return 0 if (not stale(d) and all(d[k]["value"] == v for k, v in want.items())) else 1
+    if mode in ("edit", "apply"):
+        for k, v in want.items():
+            d[k]["value"] = v
+        if "new-install" in d: d["new-install"]["value"] = 0
+        # the dock is a DOCK-type window (never rounded); only its Settings window shares the class, so it must not be excluded
+        if "windows-exclusion-list" in d:
+            d["windows-exclusion-list"]["value"] = [e for e in d["windows-exclusion-list"]["value"]
+                                                    if e.get("application", "").lower() != "wavedock.py"]
+        json.dump(d, open(F, "w"), indent=4)
+        if mode == "edit":
+            return 0
+        if not reload_ext():
+            return 3
+        time.sleep(0.6)
+        d = json.load(open(F))
+        return 0 if all(d[k]["value"] == v for k, v in want.items()) else 3
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

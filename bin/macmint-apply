@@ -93,6 +93,7 @@ snap_save(){  # snap_save <name>  — everything MacMint touches, so it can be p
   local d="$SNAPS/$1"; rm -rf "$d"; mkdir -p "$d"
   dconf dump /org/cinnamon/ > "$d/cinnamon.ini"
   dconf dump /org/gnome/desktop/interface/ > "$d/gnome-interface.ini"
+  dconf dump /org/x/apps/portal/ > "$d/portal.ini"
   local list=()
   for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices; do [ -e "$HOME/$f" ] && list+=("$f"); done
   tar -C "$HOME" -czf "$d/files.tar.gz" "${list[@]}" 2>/dev/null || true
@@ -107,6 +108,7 @@ snap_restore(){
   dconf reset -f /org/cinnamon/
   dconf load /org/cinnamon/ < "$d/cinnamon.ini"
   [ -s "$d/gnome-interface.ini" ] && { dconf reset -f /org/gnome/desktop/interface/; dconf load /org/gnome/desktop/interface/ < "$d/gnome-interface.ini"; }
+  [ -s "$d/portal.ini" ] && { dconf reset -f /org/x/apps/portal/; dconf load /org/x/apps/portal/ < "$d/portal.ini"; }
   command -v wavedock >/dev/null && { nohup wavedock >/dev/null 2>&1 & disown; }
   say "restored. If the panel looks half-changed, press Alt+F2, type r, Enter."
 }
@@ -156,6 +158,8 @@ gs org.cinnamon.desktop.wm.preferences theme "$GTK"
 gs org.cinnamon.theme name 'CBlack'
 [ "$DRY" = 1 ] || [ -z "$BL" ] || "$BL" --clean "$GTK" >/dev/null 2>&1 || true   # drop accent themes no longer in use
 has_schema org.gnome.desktop.interface && gs org.gnome.desktop.interface color-scheme "$SCHEME" || true
+# WaveDock (and other Cinnamon apps) read the scheme from the XApp portal, so keep it in step
+has_schema org.x.apps.portal && gs org.x.apps.portal color-scheme "$SCHEME" || true
 
 if   [ -n "$ICON_PICK" ] && has_theme "$ICON_PICK"; then say "icons: $ICON_PICK"; gs org.cinnamon.desktop.interface icon-theme "$ICON_PICK"
 elif [ "$WSICONS" = 1 ] && has_theme "$ICON"; then say "icons: $ICON"; gs org.cinnamon.desktop.interface icon-theme "$ICON"
@@ -253,69 +257,19 @@ fi
 # (black windows would otherwise melt into each other).
 BLACKON=0; [ "$STYLE" != standard ] && BLACKON=1   # 1 = a custom dark style (matte or black) is on
 if [ "$F_rounded" = 1 ] && [ "$DRY" = 0 ]; then
-  # window outline: the accent colour (if asked for), else a light edge for matte/black windows, else a soft dark edge
-  read -r BM BF BU < <(python3 - "$BLACKON" "$OUTLINE" "$ACCENT" "$ACCENT_BORDER" <<'PY'
-import sys
-black,ol,acc,ab=sys.argv[1:5]; ol=int(ol)
-if ab=="1" and acc:
-    h=acc.lstrip("#"); r,g,b=(int(h[i:i+2],16) for i in (0,2,4)); a=min(1.0,ol/40)
-    print("custom-colors",f"rgba({r},{g},{b},{a:g})",f"rgba({r},{g},{b},{a/2:g})")
-elif black=="1":
-    print("custom-colors",f"rgba(255,255,255,{ol/100:g})",f"rgba(255,255,255,{ol/200:g})")
-else:
-    print("match","rgba(0,0,0,0.3)","rgba(0,0,0,0.15)")
-PY
-)
-  RCJ="$SPICES/RoundedCorners@klangman/RoundedCorners@klangman.json"
-  RC_PY=''
-  read -r -d '' RC_PY <<'PY' || true
-import json,os,sys
-f,mode=sys.argv[1:3]; E=os.environ
-d=json.load(open(f))
-want={"auto-include":True}
-if E.get("RC_R",""): want["corner-radius"]=int(E["RC_R"])
-want.update({"border-mode":E["RC_BM"],"border-color":E["RC_BF"],"border-color-unfocused":E["RC_BU"]})
-if E["RC_BM"]=="custom-colors": want["border-width"]=1
-clamp=lambda v,lo,hi: max(lo,min(hi,int(v)))
-try: sh=json.loads(E.get("RC_SH") or "{}")
-except ValueError: sh={}
-if isinstance(sh,dict) and sh:   # window shadow, only when the user has set it in MacMint Settings
-    want["shadow-enabled"]=bool(sh.get("enabled",True))
-    if "size" in sh: want["shadow-size"]=clamp(sh["size"],2,60)
-    if "offset" in sh: want["shadow-offset"]=clamp(sh["offset"],0,20)
-    if "opacity" in sh:
-        o=clamp(sh["opacity"],0,100); want["shadow-opacity"]=o; want["shadow-unfocused-opacity"]=clamp(round(o*0.6/5)*5,0,100)
-    cm=sh.get("color_mode","black")
-    if cm=="black": want["shadow-color-mode"]="black"
-    else:
-        col=(E.get("RC_ACCENT") or "#0860f2") if cm=="accent" else (sh.get("color") or "#0a84ff")
-        h=col.lstrip("#"); r,g,b=(int(h[i:i+2],16) for i in (0,2,4))
-        want["shadow-color-mode"]="color"; want["shadow-color"]=f"rgb({r},{g},{b})"
-stale=any(e.get("application","").lower()=="wavedock.py" for e in d.get("windows-exclusion-list",{}).get("value",[]))
-if mode=="check":
-    sys.exit(0 if (not stale and all(d[k]["value"]==v for k,v in want.items())) else 1)
-for k,v in want.items(): d[k]["value"]=v
-if "new-install" in d: d["new-install"]["value"]=0
-# the dock itself is a DOCK-type window (never rounded); only its Settings window shares the class, so it must not be excluded
-if "windows-exclusion-list" in d:
-    d["windows-exclusion-list"]["value"]=[e for e in d["windows-exclusion-list"]["value"] if e.get("application","").lower()!="wavedock.py"]
-json.dump(d,open(f,"w"),indent=4)
-PY
-  rc_run(){ RC_R="$CORNER_R" RC_BM="$BM" RC_BF="$BF" RC_BU="$BU" RC_SH="$SHADOW_JSON" RC_ACCENT="$ACCENT" python3 -c "$RC_PY" "$RCJ" "$1"; }
-  if [ -f "$RCJ" ] && ! rc_run check; then
+  # corners, window outline (accent colour if asked for, else a light edge for matte/black, else a soft dark edge) and shadow
+  RC="$(dirname "$0")/macmint-rc"; [ -x "$RC" ] || RC=macmint-rc
+  rc_args=(--black "$BLACKON" --outline "$OUTLINE" --accent "$ACCENT" --accent-border "$ACCENT_BORDER" --radius "$CORNER_R" --shadow "$SHADOW_JSON")
+  if "$RC" "${rc_args[@]}" check; then :
+  elif [ -f "$HOME/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json" ]; then
     say "window corners / outline / shadow"
-    rc_run edit
-    NEED_DANCE=1
-    # fast path: reload just this extension in place (windows lose their corners for a single frame)
-    if command -v gdbus >/dev/null && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
-         --method org.Cinnamon.ReloadXlet 'RoundedCorners@klangman' 'EXTENSION' >/dev/null 2>&1; then
-      sleep 0.6; rc_run check && NEED_DANCE=0
-    fi
-    if [ "$NEED_DANCE" = 1 ]; then   # fallback: unload, edit while unloaded, load again later
+    # fast path: edit in place and reload just this extension (windows lose their corners for a single frame)
+    if ! "$RC" "${rc_args[@]}" apply; then
+      # fallback: unload, edit while unloaded (it rewrites its file while running)
       c0=$(gsettings get org.cinnamon enabled-extensions)
       gsettings set org.cinnamon enabled-extensions "$(python3 -c "import ast,sys;l=ast.literal_eval(sys.argv[1].replace('@as ',''));l=[x for x in l if x!='RoundedCorners@klangman'];print(repr(l))" "$c0")"
-      sleep 3   # the extension rewrites its settings file while running, so edit it only when it is unloaded
-      rc_run edit
+      sleep 3
+      "$RC" "${rc_args[@]}" edit
     fi
   fi
 fi

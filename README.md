@@ -23,6 +23,8 @@ Icon pack, cursor, font, wallpaper picture and picture fit show immediately; **A
 ### Window corners, outline and shadow
 Rounded corners are drawn by the Rounded Corners extension. MacMint changes its settings in place and reloads just that extension, so windows lose their corners for a single frame (older versions switched it off for several seconds). **Window shadow** can be switched off or tuned (size, offset, strength, black / accent / custom colour); the rows only appear when they apply (for example *Dark style* only shows in Dark mode).
 
+Corner radius, outline and shadow are previewed live too (the extension is reloaded as you change them); closing the window without Apply puts them back.
+
 ### Companion apps
 WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **Restore → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).
 
