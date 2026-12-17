@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""macmint-blackify — EXPERIMENTAL. Build ~/.themes/WhiteSur-Black-solid (true #000 backgrounds)
+from the installed WhiteSur-Dark-solid. Only colours change; assets and metacity are reused."""
+import os, re, shutil, subprocess, sys
+HOME = os.path.expanduser("~")
+SRC = os.path.join(HOME, ".themes", "WhiteSur-Dark-solid")
+NAME = os.environ.get("MACMINT_BLACK_NAME", "MacMint-Black")
+DST = os.path.join(HOME, ".themes", NAME)
+MAP = {  # dark grey -> black
+    "#242424": "#000000", "#333333": "#050505", "#373737": "#050505", "#3e3e3e": "#141414",
+    "#2a2a2a": "#0b0b0b", "#2d2d2d": "#050505", "#151515": "#000000", "#0e0e0e": "#000000",
+    # matte dark-grey for controls (buttons, hover) so they stay visible on black
+    "#656565": "#2a2a2c", "#6d6d6d": "#38383a",
+}
+RGB = {(51, 51, 51): (5, 5, 5), (36, 36, 36): (0, 0, 0), (55, 55, 55): (5, 5, 5), (62, 62, 62): (20, 20, 20),
+       (42, 42, 42): (11, 11, 11), (45, 45, 45): (5, 5, 5), (101, 101, 101): (42, 42, 44), (109, 109, 109): (56, 56, 58)}
+if not os.path.isdir(SRC):
+    sys.exit("macmint-blackify: WhiteSur-Dark-solid not found in ~/.themes")
+if os.path.isdir(DST):
+    shutil.rmtree(DST)
+shutil.copytree(SRC, DST, symlinks=True)
+
+def recolor(css):
+    css = re.sub(r"#[0-9a-fA-F]{6}\b", lambda m: MAP.get(m.group(0).lower(), m.group(0)), css)
+    def rgb(m):
+        k = (int(m.group(2)), int(m.group(3)), int(m.group(4)))
+        n = RGB.get(k, k)
+        return f"{m.group(1)}({n[0]}, {n[1]}, {n[2]}{m.group(5)})"
+    # inline CSS resolves relative url() against the theme folder; the images live in the gresource
+    css = re.sub(r'url\("(?!resource:|data:|file:|/)', 'url("resource:///org/gnome/theme/', css)
+    return re.sub(r"(rgba?)\(\s*(\d+),\s*(\d+),\s*(\d+)((?:,\s*[\d.]+)?)\s*\)", rgb, css)
+
+for sub in ("gtk-3.0", "gtk-4.0"):
+    d = os.path.join(DST, sub); gr = os.path.join(d, "gtk.gresource")
+    if not os.path.exists(gr):
+        continue
+    for name in ("gtk-dark.css", "gtk.css"):
+        css = subprocess.run(["gresource", "extract", gr, f"/org/gnome/theme/{name}"], capture_output=True, text=True)
+        if css.returncode == 0 and css.stdout:
+            open(os.path.join(d, name), "w").write(recolor(css.stdout))
+# GTK2 theme (also what Qt5 apps use through the "gtk2" platform theme)
+g2 = os.path.join(DST, "gtk-2.0")
+for root_, _, files in os.walk(g2):
+    for fn in files:
+        if fn.endswith(".rc") or fn == "gtkrc":
+            fp = os.path.join(root_, fn)
+            try:
+                t = open(fp).read()
+            except UnicodeDecodeError:
+                continue
+            t = re.sub(r"#[0-9a-fA-F]{6}\b", lambda m: {**MAP, "#3b3b3b": "#1c1c1e", "#565656": "#2a2a2c"}.get(m.group(0).lower(), m.group(0)), t)
+            open(fp, "w").write(t)
+
+idx = os.path.join(DST, "index.theme"); t = open(idx).read()
+t = t.replace("WhiteSur-Dark-solid", NAME)
+open(idx, "w").write(t)
+meta = os.path.join(DST, "metacity-1")
+print("built", DST)

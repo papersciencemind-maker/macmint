@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Builds dist/macmint_<ver>_all.deb — install it and the theme applies itself at the user's next login.
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; VER="${1:-1.0.0}"
+B="$(mktemp -d)"; trap 'rm -rf "$B"' EXIT; P="$B/macmint_${VER}_all"
+mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/macmint" "$P/etc/xdg/autostart" "$P/usr/share/applications"
+cp -r "$HERE/payload" "$P/usr/share/macmint/"
+install -m755 "$HERE/bin/macmint-apply" "$P/usr/bin/macmint-apply"
+install -m755 "$HERE/bin/macmint-settings" "$P/usr/bin/macmint-settings"
+install -m755 "$HERE/bin/macmint-blackify" "$P/usr/bin/macmint-blackify"
+cat > "$P/etc/xdg/autostart/macmint-firstrun.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=MacMint first-run
+Exec=sh -c 'm="\$HOME/.local/state/macmint/.applied"; [ -e "\$m" ] || { macmint-apply --quiet && mkdir -p "\$(dirname "\$m")" && touch "\$m"; }'
+OnlyShowIn=X-Cinnamon;
+X-GNOME-Autostart-Delay=5
+NoDisplay=true
+D
+cat > "$P/usr/share/applications/macmint.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=MacMint Settings
+Comment=Fonts, icons, buttons and macOS-style features
+Exec=macmint-settings
+Icon=macmint
+Categories=Settings;
+D
+cat > "$P/DEBIAN/control" <<D
+Package: macmint
+Version: $VER
+Architecture: all
+Maintainer: MacMint <noreply@example.invalid>
+Depends: python3, python3-gi, gir1.2-gtk-3.0, dconf-cli, cinnamon
+Recommends: fonts-inter, papirus-icon-theme
+Suggests: wavedock, glassdeck, ulauncher
+Section: x11
+Priority: optional
+Description: One-click macOS look for Linux Mint Cinnamon
+ WhiteSur GTK/window theme, macOS-style menu bar with traffic lights,
+ blur/transparent panel, and ready-made settings for WaveDock and GlassDeck.
+ Applies automatically at first login; undo with "macmint-apply --revert".
+D
+mkdir -p "$HERE/dist"
+for z in 16 32 48 64 128 256 512; do
+  install -Dm644 "$HERE/assets/macmint-$z.png" "$P/usr/share/icons/hicolor/${z}x${z}/apps/macmint.png"
+done
+install -Dm644 "$HERE/assets/macmint.svg" "$P/usr/share/icons/hicolor/scalable/apps/macmint.svg"
+fakeroot dpkg-deb --build "$P" "$HERE/dist/macmint_${VER}_all.deb" >/dev/null
+echo "built $HERE/dist/macmint_${VER}_all.deb"

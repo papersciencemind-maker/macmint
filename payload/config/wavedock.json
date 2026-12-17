@@ -1,0 +1,33 @@
+{
+  "hide_mode": "always",
+  "position": "bottom",
+  "monitor": "",
+  "hide_delay": 143,
+  "reveal_delay": 0,
+  "theme": "transparent",
+  "icon_size": 48,
+  "gap": 8,
+  "zoom_enabled": true,
+  "zoom": 1.62,
+  "zoom_range": 2.4,
+  "show_labels": true,
+  "badges": true,
+  "attention": true,
+  "attention_reveal": false,
+  "color_scheme": "auto",
+  "accent": "",
+  "shortcuts": false,
+  "shortcut_mod": "<Super>",
+  "check_updates": true,
+  "previews": true,
+  "preview_delay": 500,
+  "bottom_margin": 2,
+  "pinned": [
+    "nemo.desktop",
+    "thunderbird.desktop",
+    "org.gnome.Calendar.desktop",
+    "firefox.desktop",
+    "com.brave.Browser.desktop",
+    "org.gnome.Terminal.desktop"
+  ]
+}

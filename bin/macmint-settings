@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+"""MacMint Settings — a macOS "System Settings"-style app: look, wallpaper and features."""
+import gi, json, math, os, shutil, subprocess, sys, threading
+from urllib.parse import unquote
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+import cairo
+
+HOME = os.path.expanduser("~")
+CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "macmint", "config.json")
+HERE = os.path.dirname(os.path.realpath(__file__))
+APPLY = os.path.join(HERE, "macmint-apply")
+if not os.path.exists(APPLY):
+    APPLY = shutil.which("macmint-apply") or "/usr/bin/macmint-apply"
+
+ACCENT = "#0a84ff"
+
+CSS = f"""
+.mm-sidebar {{ background: alpha(@theme_fg_color, 0.045); border-right: 1px solid alpha(@theme_fg_color, 0.10); }}
+.mm-sidebar list, .mm-sidebar row {{ background: transparent; }}
+.mm-side-row {{ padding: 6px 8px; margin: 1px 10px; border-radius: 9px; }}
+.mm-side-row:selected, .mm-side-row:selected label {{ background: {ACCENT}; color: #ffffff; }}
+.mm-side-title {{ font-weight: 600; opacity: .55; font-size: 11px; margin: 14px 20px 4px 20px; }}
+.mm-title {{ font-size: 26px; font-weight: 700; }}
+.mm-section {{ font-size: 12px; font-weight: 600; opacity: .55; margin: 6px 6px 0 6px; }}
+.mm-card {{ background: alpha(@theme_fg_color, 0.06); border: 1px solid alpha(@theme_fg_color, 0.10); border-radius: 12px; }}
+.mm-row {{ padding: 10px 14px; }}
+.mm-sub {{ font-size: 12px; opacity: .6; }}
+.mm-badge {{ border-radius: 7px; min-width: 28px; min-height: 28px; color: #ffffff; }}
+.mm-b0 {{ background: #0a84ff; }} .mm-b1 {{ background: #bf5af2; }} .mm-b2 {{ background: #30b0c7; }}
+.mm-b3 {{ background: #ff9f0a; }} .mm-b4 {{ background: #8e8e93; }} .mm-b5 {{ background: #34c759; }}
+.mm-b6 {{ background: #ff453a; }}
+.mm-choice {{ background: transparent; border: 2px solid transparent; border-radius: 14px; padding: 6px; box-shadow: none; }}
+.mm-choice:checked {{ border-color: {ACCENT}; background: alpha({ACCENT}, 0.10); }}
+button.mm-primary {{ background: {ACCENT}; color: #ffffff; border-radius: 8px; border: none; padding: 5px 18px;
+                    font-weight: 600; box-shadow: none; text-shadow: none; }}
+button.mm-primary:disabled {{ opacity: .45; }}
+button.mm-soft {{ border-radius: 8px; padding: 5px 14px; }}
+flowboxchild {{ border-radius: 11px; padding: 3px; }}
+flowboxchild:selected {{ background: {ACCENT}; }}
+.mm-status {{ font-size: 12px; opacity: .7; }}
+"""
+
+
+def gget(schema, key, default=""):
+    try:
+        out = subprocess.run(["gsettings", "get", schema, key], capture_output=True, text=True, timeout=5).stdout.strip()
+        return out.strip("'") if out else default
+    except Exception:
+        return default
+
+
+def theme_dirs(kind):
+    """Icon themes ('icons') or cursor themes ('cursors')."""
+    found = set()
+    for base in (HOME + "/.icons", HOME + "/.local/share/icons", "/usr/share/icons"):
+        if not os.path.isdir(base):
+            continue
+        for n in os.listdir(base):
+            d = os.path.join(base, n)
+            if not os.path.isfile(d + "/index.theme") and not os.path.isdir(d + "/cursors"):
+                continue
+            is_cursor = os.path.isdir(d + "/cursors")
+            has_icons = any(os.path.isdir(os.path.join(d, x)) for x in ("scalable", "48x48", "32x32", "apps", "places"))
+            if kind == "cursors" and is_cursor:
+                found.add(n)
+            if kind == "icons" and has_icons and not is_cursor:
+                found.add(n)
+    found.discard("hicolor"); found.discard("default")
+    return sorted(found, key=str.lower)
+
+
+def running(pattern):
+    return subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode == 0
+
+
+def ext_enabled(uuid):
+    return uuid in gget("org.cinnamon", "enabled-extensions")
+
+
+def rounded(pb, r):
+    """Return pb with rounded corners (cairo clip)."""
+    w, h = pb.get_width(), pb.get_height()
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    cr = cairo.Context(surf)
+    cr.new_sub_path()
+    cr.arc(w - r, r, r, -math.pi / 2, 0); cr.arc(w - r, h - r, r, 0, math.pi / 2)
+    cr.arc(r, h - r, r, math.pi / 2, math.pi); cr.arc(r, r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path(); cr.clip()
+    Gdk.cairo_set_source_pixbuf(cr, pb, 0, 0); cr.paint()
+    return Gdk.pixbuf_get_from_surface(surf, 0, 0, w, h)
+
+
+def icon(name, fallback="applications-other-symbolic", size=Gtk.IconSize.MENU):
+    th = Gtk.IconTheme.get_default()
+    return Gtk.Image.new_from_icon_name(name if th.has_icon(name) else fallback, size)
+
+
+def badge(name, color):
+    b = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+    b.get_style_context().add_class("mm-badge"); b.get_style_context().add_class(f"mm-b{color}")
+    im = icon(name); im.set_margin_start(6); im.set_margin_end(6)
+    b.pack_start(im, True, True, 0)
+    return b
+
+
+# key, title, subtitle, detector, needs-command, icon, color
+FEATURES = [
+    ("blur", "Blur effects", "Frosted-glass blur behind the menu bar and menus.",
+     lambda: ext_enabled("BlurCinnamon@klangman"), None, "weather-few-clouds-symbolic", 0),
+    ("transparent", "Transparent menu bar", "Make the top panel see-through, like macOS.",
+     lambda: ext_enabled("transparent-panels@germanfr"), None, "view-restore-symbolic", 2),
+    ("dock", "WaveDock", "The dock at the bottom, with wave magnification.",
+     lambda: running("wavedock.py"), "wavedock", "view-app-grid-symbolic", 3),
+    ("controlcenter", "GlassDeck", "Control Center — move the pointer to the top-right corner.",
+     lambda: running("/usr/bin/glassdeck"), "glassdeck", "preferences-system-symbolic", 4),
+    ("launcher", "Ulauncher", "Spotlight-style launcher (Ctrl+Space by default).",
+     lambda: running("ulauncher"), "ulauncher", "system-search-symbolic", 5),
+    ("mackeys", "Mac-style shortcuts", "Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots.",
+     lambda: "<Super>q" in gget("org.cinnamon.desktop.keybindings.wm", "close"), None, "input-keyboard-symbolic", 6),
+    ("qtblack", "Black for Qt / KDE apps", "Experimental · Okular, Krita, Kdenlive… follow Pure black. Needs Pure black on; log out and in to apply to every app.",
+     lambda: os.path.exists(HOME + "/.config/kdeglobals") and "macmint-black" in open(HOME + "/.config/kdeglobals").read(), None, "applications-graphics-symbolic", 0),
+]
+
+
+def draw_mode(light):
+    """Mini window preview used by the Dark / Light choice cards."""
+    def draw(area, cr):
+        w, h = area.get_allocated_width(), area.get_allocated_height()
+        bg, bar, fg = ("#f2f2f7", "#e3e3e8", "#c7c7cc") if light else ("#1e1e20", "#323236", "#58585c")
+        def rr(x, y, ww, hh, r):
+            cr.new_sub_path(); cr.arc(x + ww - r, y + r, r, -math.pi / 2, 0); cr.arc(x + ww - r, y + hh - r, r, 0, math.pi / 2)
+            cr.arc(x + r, y + hh - r, r, math.pi / 2, math.pi); cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2); cr.close_path()
+        def col(hexs):
+            cr.set_source_rgb(*(int(hexs[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+        col("#6b8fb5" if light else "#27394f"); rr(0, 0, w, h, 10); cr.fill()          # desktop
+        col(bg); rr(14, 12, w - 28, h - 20, 8); cr.fill()                                # window
+        col(bar); rr(14, 12, w - 28, 16, 8); cr.fill(); cr.rectangle(14, 20, w - 28, 8); cr.fill()
+        for i, c in enumerate(("#ff5f57", "#febc2e", "#28c840")):
+            col(c); cr.arc(23 + i * 9, 20, 2.6, 0, 2 * math.pi); cr.fill()
+        col(fg)
+        for i, ww in enumerate((0.7, 0.5, 0.6)):
+            rr(22, 36 + i * 9, (w - 44) * ww, 4, 2); cr.fill()
+    return draw
+
+
+class Win(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="MacMint Settings")
+        self.set_default_size(900, 720)
+        prov = Gtk.CssProvider(); prov.load_from_data(CSS.encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        self.saved = {}
+        try:
+            self.saved = json.load(open(CFG))
+        except Exception:
+            pass
+
+        # ---- no client-side header bar: the window manager draws the title bar (so maximus can move it into the
+        # panel when maximised, like every other app). Apply sits in the footer instead.
+        self.set_title("MacMint Settings")
+        self.set_icon_name("macmint")
+        self.apply_btn = Gtk.Button(label="Apply")
+        self.apply_btn.get_style_context().add_class("mm-primary")
+        self.apply_btn.connect("clicked", lambda *_: self.on_apply())
+        self.spinner = Gtk.Spinner()
+
+        # ---- pages
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
+        pages = [("appearance", "Appearance", "applications-graphics-symbolic", 0, self.page_appearance),
+                 ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
+                 ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
+                 ("restore", "Restore", "document-revert-symbolic", 4, self.page_restore)]
+        self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        for key, title, ic, color, builder in pages:
+            sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            sc.add(builder()); self.stack.add_named(sc, key)
+            row = Gtk.ListBoxRow(); row.get_style_context().add_class("mm-side-row"); row.key = key
+            h = Gtk.Box(spacing=10); h.pack_start(badge(ic, color), False, False, 0)
+            h.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
+            row.add(h); self.side.add(row)
+        self.side.connect("row-selected", lambda lb, r: r and self.stack.set_visible_child_name(r.key))
+
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        sidebar.get_style_context().add_class("mm-sidebar"); sidebar.set_size_request(210, -1)
+        t = Gtk.Label(label="MACMINT", xalign=0); t.get_style_context().add_class("mm-side-title")
+        sidebar.pack_start(t, False, False, 0); sidebar.pack_start(self.side, False, False, 0)
+
+        self.status = Gtk.Label(xalign=0, wrap=True, margin_start=28, margin_end=28, margin_bottom=10, margin_top=4)
+        self.status.get_style_context().add_class("mm-status")
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        foot = Gtk.Box(spacing=10, margin_end=20, margin_bottom=10, margin_top=6)
+        foot.pack_start(self.status, True, True, 0)
+        foot.pack_end(self.apply_btn, False, False, 0); foot.pack_end(self.spinner, False, False, 0)
+        self.status.set_margin_bottom(0)
+        right.pack_start(self.stack, True, True, 0); right.pack_start(foot, False, False, 0)
+
+        main = Gtk.Box(); main.pack_start(sidebar, False, False, 0); main.pack_start(right, True, True, 0)
+        self.add(main)
+        self.show_all()
+        self.side.select_row(self.side.get_row_at_index(0))
+
+    # ------------------------------------------------------------------ layout helpers
+    def page(self, title):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_start=28, margin_end=28, margin_top=22, margin_bottom=16)
+        t = Gtk.Label(label=title, xalign=0); t.get_style_context().add_class("mm-title")
+        box.pack_start(t, False, False, 4)
+        return box
+
+    def section(self, box, text):
+        l = Gtk.Label(label=text.upper(), xalign=0); l.get_style_context().add_class("mm-section")
+        box.pack_start(l, False, False, 0)
+
+    def card(self, box, rows):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); c.get_style_context().add_class("mm-card")
+        for i, r in enumerate(rows):
+            if i:
+                c.pack_start(Gtk.Separator(), False, False, 0)
+            c.pack_start(r, False, False, 0)
+        box.pack_start(c, False, False, 0)
+        return c
+
+    def row(self, title, widget=None, sub=None, left=None):
+        h = Gtk.Box(spacing=12); h.get_style_context().add_class("mm-row")
+        if left is not None:
+            h.pack_start(left, False, False, 0)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, valign=Gtk.Align.CENTER)
+        v.pack_start(Gtk.Label(label=title, xalign=0), False, False, 0)
+        if sub:
+            s = Gtk.Label(label=sub, xalign=0, wrap=True, max_width_chars=60); s.get_style_context().add_class("mm-sub")
+            v.pack_start(s, False, False, 0)
+        h.pack_start(v, True, True, 0)
+        if widget is not None:
+            widget.set_valign(Gtk.Align.CENTER); h.pack_end(widget, False, False, 0)
+        return h
+
+    def segmented(self, options, active):
+        """options: [(id,label)] -> (box, getter)"""
+        box = Gtk.Box(); box.get_style_context().add_class("linked")
+        first = None; btns = {}
+        for k, label in options:
+            b = Gtk.RadioButton.new_with_label_from_widget(first, label); b.set_mode(False)
+            first = first or b; btns[k] = b; box.add(b)
+        btns.get(active, next(iter(btns.values()))).set_active(True)
+        return box, (lambda: next(k for k, b in btns.items() if b.get_active())), btns
+
+    # ------------------------------------------------------------------ Appearance
+    def page_appearance(self):
+        s = self.saved
+        box = self.page("Appearance")
+
+        # Dark / Light choice cards
+        self.dark = Gtk.RadioButton(); self.light = Gtk.RadioButton.new_from_widget(self.dark)
+        cards = Gtk.Box(spacing=14, halign=Gtk.Align.START)
+        for btn, label, is_light in ((self.dark, "Dark", False), (self.light, "Light", True)):
+            btn.set_mode(False); btn.get_style_context().add_class("mm-choice")
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            da = Gtk.DrawingArea(); da.set_size_request(130, 82); da.connect("draw", lambda a, cr, f=draw_mode(is_light): f(a, cr))
+            v.pack_start(da, False, False, 0); v.pack_start(Gtk.Label(label=label), False, False, 0)
+            btn.add(v); cards.pack_start(btn, False, False, 0)
+        mode = s.get("mode") or ("light" if "Light" in gget("org.cinnamon.desktop.interface", "gtk-theme") else "dark")
+        (self.light if mode == "light" else self.dark).set_active(True)
+        box.pack_start(cards, False, False, 0)
+
+        self.pure = Gtk.Switch()
+        self.pure.set_active(bool(s.get("features", {}).get("pureblack", gget("org.cinnamon.desktop.interface", "gtk-theme") == "MacMint-Black")))
+        def sync_pure(*_):
+            self.pure.set_sensitive(self.dark.get_active())
+        self.dark.connect("toggled", sync_pure); sync_pure()
+        self.card(box, [self.row("Pure black", self.pure, "Experimental · true black backgrounds instead of dark grey (Dark style only)",
+                                 left=badge("weather-clear-night-symbolic", 4))])
+
+        self.section(box, "Text and icons")
+        self.font = Gtk.FontButton(); self.font.set_use_font(True)
+        self.font.set_font(s.get("font") or gget("org.cinnamon.desktop.interface", "font-name", "Inter 12"))
+        self.icons = Gtk.ComboBoxText()
+        self.fill(self.icons, theme_dirs("icons"), s.get("icon_theme") or gget("org.cinnamon.desktop.interface", "icon-theme"))
+        self.icon_strip = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER)
+        strip_row = Gtk.Box(); strip_row.get_style_context().add_class("mm-row"); strip_row.pack_start(self.icon_strip, True, True, 0)
+        self.icons.connect("changed", lambda c: self.update_icon_preview(c.get_active_text()))
+        self.update_icon_preview(self.icons.get_active_text())
+        self.cursors = Gtk.ComboBoxText()
+        self.fill(self.cursors, theme_dirs("cursors"), s.get("cursor_theme") or gget("org.cinnamon.desktop.interface", "cursor-theme"))
+        self.card(box, [self.row("Font", self.font, "Used by apps and window titles"),
+                        self.row("Icon pack", self.icons), strip_row,
+                        self.row("Cursor", self.cursors)])
+
+        self.section(box, "Windows and menu bar")
+        layout = gget("org.cinnamon.desktop.wm.preferences", "button-layout", "close,minimize,maximize:")
+        cur = s.get("buttons") or ("left" if layout.split(":")[0] else "right")
+        seg, self.get_buttons, _ = self.segmented([("left", "Left (macOS)"), ("right", "Right (Windows)")], cur)
+        try:
+            cur_h = int(gget("org.cinnamon", "panels-height", "['1:35']").split(":")[1].strip("']\" "))
+        except Exception:
+            cur_h = 35
+        self.panel_h = Gtk.SpinButton.new_with_range(24, 64, 1)
+        self.panel_h.set_value(s.get("panel_height") or cur_h)
+        hbox = Gtk.Box(spacing=6); hbox.add(self.panel_h); hbox.add(Gtk.Label(label="px"))
+        self.round_sw = Gtk.Switch()
+        sf = s.get("features", {})
+        self.round_sw.set_active(bool(sf["rounded"]) if "rounded" in sf else ext_enabled("RoundedCorners@klangman"))
+        try:
+            rc = json.load(open(HOME + "/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json"))
+            cur_r = int(rc["corner-radius"]["value"])
+        except Exception:
+            cur_r = 10
+        self.radius = Gtk.SpinButton.new_with_range(0, 25, 1)
+        self.radius.set_value(s.get("corner_radius") if s.get("corner_radius") is not None else cur_r)
+        rbox = Gtk.Box(spacing=6); rbox.add(self.radius); rbox.add(Gtk.Label(label="px"))
+        self.outline = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 80, 1)
+        self.outline.set_value(s.get("outline") if s.get("outline") is not None else 30)
+        self.outline.set_size_request(180, -1); self.outline.set_value_pos(Gtk.PositionType.RIGHT)
+        self.outline.connect("format-value", lambda sc, v: f"{int(v)}%")
+        r_out = self.row("Window outline", self.outline, "Light edge around windows in Pure black mode, so they don't blend together")
+        def sync_out(*_):
+            r_out.set_sensitive(self.pure.get_active() and self.dark.get_active() and self.round_sw.get_active())
+        r_rad = self.row("Corner radius", rbox)
+        self.round_sw.connect("notify::active", lambda *_: r_rad.set_sensitive(self.round_sw.get_active()))
+        r_rad.set_sensitive(self.round_sw.get_active())
+        self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
+                        self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_out,
+                        self.row("Menu bar height", hbox)])
+        for w in (self.pure, self.dark, self.round_sw):
+            w.connect("notify::active", sync_out)
+        sync_out()
+        return box
+
+    SAMPLES = ["folder", "user-home", "text-x-generic", "image-x-generic", "utilities-terminal",
+               "system-file-manager", "web-browser", "preferences-system", "user-trash", "audio-x-generic"]
+
+    def update_icon_preview(self, name):
+        for c in self.icon_strip.get_children():
+            self.icon_strip.remove(c)
+        if not name:
+            return
+        th = Gtk.IconTheme.new(); th.set_custom_theme(name)
+        for ic in self.SAMPLES:
+            try:
+                info = th.lookup_icon(ic, 40, 0)
+                pb = info.load_icon() if info else None
+            except Exception:
+                pb = None
+            img = Gtk.Image.new_from_pixbuf(pb) if pb else Gtk.Image.new_from_icon_name("image-missing", Gtk.IconSize.DND)
+            img.set_tooltip_text(ic)
+            self.icon_strip.pack_start(img, False, False, 0)
+        self.icon_strip.show_all()
+
+    def fill(self, combo, items, current):
+        for it in items:
+            combo.append_text(it)
+        if current and current not in items:
+            combo.append_text(current); items = items + [current]
+        if current in items:
+            combo.set_active(items.index(current))
+
+    # ------------------------------------------------------------------ Wallpaper
+    IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".svg")
+    DELAYS = [("1", "1 minute"), ("5", "5 minutes"), ("10", "10 minutes"), ("15", "15 minutes"),
+              ("30", "30 minutes"), ("60", "1 hour"), ("180", "3 hours"), ("720", "12 hours"), ("1440", "1 day")]
+
+    def page_wallpaper(self):
+        s = self.saved
+        box = self.page("Wallpaper")
+        uri = gget("org.cinnamon.desktop.background", "picture-uri")
+        self.wall_initial = unquote(uri[7:]) if uri.startswith("file://") else ""
+        slide_on = gget("org.cinnamon.desktop.background.slideshow", "slideshow-enabled") == "true"
+        src = gget("org.cinnamon.desktop.background.slideshow", "image-source")
+        slide_dir = unquote(src[len("directory://"):]) if src.startswith("directory://") else ""
+
+        pics = os.path.join(HOME, "Pictures")
+        albums = list(s.get("albums") or [])
+        for cand in (slide_dir, os.path.dirname(self.wall_initial) if self.wall_initial else "",
+                     os.path.join(pics, "Wallpaper"), pics):
+            if cand and os.path.isdir(cand) and cand not in albums:
+                albums.append(cand)
+        self.albums = albums; self.album_path = None
+        self.sel_path = self.wall_initial; self._load_token = 0
+
+        # big rounded preview
+        self.preview = Gtk.Image(halign=Gtk.Align.CENTER); self.preview.set_size_request(-1, 230)
+        self.preview_name = Gtk.Label(); self.preview_name.get_style_context().add_class("mm-sub")
+        pv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=14, margin_bottom=10)
+        pv.pack_start(self.preview, False, False, 0); pv.pack_start(self.preview_name, False, False, 0)
+        self.card(box, [pv])
+
+        self.section(box, "Album")
+        self.album_combo = Gtk.ComboBoxText(); self.album_combo.set_size_request(280, -1)
+        add = Gtk.Button(label="Add album…"); add.get_style_context().add_class("mm-soft")
+        add.connect("clicked", lambda *_: self.add_album())
+        ar = Gtk.Box(spacing=8); ar.add(self.album_combo); ar.add(add)
+        self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE, max_children_per_line=30, min_children_per_line=2,
+                                homogeneous=True, row_spacing=4, column_spacing=4, margin=8)
+        self.flow.connect("child-activated", self.on_thumb); self.flow.connect("selected-children-changed", self.on_thumb_sel)
+        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=150)
+        sw.add(self.flow)
+        thumbs_row = Gtk.Box(); thumbs_row.pack_start(sw, True, True, 0)
+        self.card(box, [self.row("Folder", ar, "Pick a picture below, or let the whole album rotate"), thumbs_row])
+
+        self.section(box, "Display")
+        slide = s.get("slideshow", {})
+        seg, self.get_wmode, btns = self.segmented([("single", "Selected picture"), ("slide", "Slideshow")],
+                                                   "slide" if slide.get("enabled", slide_on) else "single")
+        self.delay = Gtk.ComboBoxText()
+        for k, v in self.DELAYS:
+            self.delay.append(k, v)
+        cur_delay = str(slide.get("delay") or gget("org.cinnamon.desktop.background.slideshow", "delay", "15"))
+        self.delay.set_active_id(cur_delay if cur_delay in dict(self.DELAYS) else "15")
+        self.shuffle = Gtk.Switch()
+        self.shuffle.set_active(bool(slide.get("random", gget("org.cinnamon.desktop.background.slideshow", "random-order") == "true")))
+        self.fit = Gtk.ComboBoxText()
+        for k, v in (("zoom", "Fill screen"), ("scaled", "Fit inside"), ("stretched", "Stretch"),
+                     ("centered", "Center"), ("spanned", "Span monitors"), ("wallpaper", "Tile")):
+            self.fit.append(k, v)
+        cur_fit = s.get("wallpaper_options") or gget("org.cinnamon.desktop.background", "picture-options", "zoom")
+        self.fit.set_active_id(cur_fit if cur_fit in ("zoom", "scaled", "stretched", "centered", "spanned", "wallpaper") else "zoom")
+        r_delay = self.row("Change picture", self.delay, "Every…"); r_shuf = self.row("Shuffle", self.shuffle)
+        def sync(*_):
+            on = self.get_wmode() == "slide"
+            for r in (r_delay, r_shuf):
+                r.set_sensitive(on)
+        btns["slide"].connect("toggled", sync); sync()
+        self.card(box, [self.row("Mode", seg), r_delay, r_shuf, self.row("Picture fit", self.fit)])
+
+        self.album_paths = []
+        self.album_combo.connect("changed", lambda c: self.load_album(c.get_active_text() and self.album_paths[c.get_active()]))
+        self.fill_albums(slide_dir if slide_on and slide_dir else
+                         (os.path.dirname(self.wall_initial) if self.wall_initial else None))
+        return box
+
+    def fill_albums(self, select=None):
+        self.album_combo.remove_all()
+        self.album_paths = list(self.albums)
+        for a in self.album_paths:
+            self.album_combo.append_text(os.path.basename(a.rstrip("/")) or a)
+        if self.album_paths:
+            self.album_combo.set_active(self.album_paths.index(select) if select in self.album_paths else 0)
+
+    def add_album(self):
+        dlg = Gtk.FileChooserDialog(title="Choose a folder of pictures", transient_for=self,
+                                    action=Gtk.FileChooserAction.SELECT_FOLDER)
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
+        d = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
+        dlg.destroy()
+        if d:
+            if d not in self.albums:
+                self.albums.append(d)
+            self.fill_albums(d)
+
+    def load_album(self, path):
+        if not path:
+            return
+        self.album_path = path
+        self._load_token += 1; token = self._load_token
+        for c in self.flow.get_children():
+            self.flow.remove(c)
+        try:
+            files = sorted((f for f in os.listdir(path) if f.lower().endswith(self.IMG_EXT)), key=str.lower)[:300]
+        except OSError:
+            files = []
+        if not files:
+            self.preview.clear(); self.preview_name.set_text("No pictures in this album"); return
+
+        def work():
+            for f in files:
+                full = os.path.join(path, f)
+                try:
+                    pb = rounded(GdkPixbuf.Pixbuf.new_from_file_at_scale(full, 150, 84, True), 8)
+                except Exception:
+                    continue
+                if token != self._load_token:
+                    return
+                GLib.idle_add(self.add_thumb, token, full, pb)
+        threading.Thread(target=work, daemon=True).start()
+
+    def add_thumb(self, token, full, pb):
+        if token != self._load_token:
+            return False
+        img = Gtk.Image.new_from_pixbuf(pb); img.set_tooltip_text(os.path.basename(full))
+        child = Gtk.FlowBoxChild(); child.add(img); child.path = full
+        self.flow.add(child); child.show_all()
+        if full == self.sel_path:
+            self.flow.select_child(child)
+        return False
+
+    def on_thumb(self, flow, child):
+        self.sel_path = child.path; self.show_preview(child.path)
+
+    def on_thumb_sel(self, flow):
+        ch = flow.get_selected_children()
+        if ch:
+            self.sel_path = ch[0].path; self.show_preview(ch[0].path)
+
+    def show_preview(self, path):
+        self.preview_name.set_text(os.path.basename(path))
+        def work():
+            try:
+                pb = rounded(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 640, 230, True), 12)
+            except Exception:
+                return
+            GLib.idle_add(lambda: (self.preview.set_from_pixbuf(pb), False)[1] if self.sel_path == path else False)
+        threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------------ Features
+    def page_features(self):
+        box = self.page("Features")
+        self.switches = {}
+        sf = self.saved.get("features", {})
+        rows_ext, rows_app, rows_misc, rows_exp = [], [], [], []
+        for key, label, desc, detect, cmd, ic, color in FEATURES:
+            sw = Gtk.Switch()
+            missing = cmd is not None and shutil.which(cmd) is None
+            if missing:
+                sw.set_sensitive(False); desc += "  Not installed."
+            else:
+                sw.set_active(bool(sf[key]) if key in sf else bool(detect()))
+            self.switches[key] = (sw, missing)
+            r = self.row(label, sw, desc, left=badge(ic, color))
+            (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(r)
+        self.section(box, "Desktop effects"); self.card(box, rows_ext)
+        self.section(box, "Apps"); self.card(box, rows_app)
+        self.section(box, "Keyboard"); self.card(box, rows_misc)
+        self.section(box, "Experimental"); self.card(box, rows_exp)
+        return box
+
+    # ------------------------------------------------------------------ Restore
+    def page_restore(self):
+        box = self.page("Restore")
+        b1 = Gtk.Button(label="Undo last apply"); b1.get_style_context().add_class("mm-soft")
+        b1.connect("clicked", lambda *_: self.run(["--revert", "previous"], "Restoring the setup from before the last apply…"))
+        b2 = Gtk.Button(label="Restore original"); b2.get_style_context().add_class("mm-soft")
+        b2.connect("clicked", lambda *_: self.on_original())
+        self.card(box, [self.row("Undo last apply", b1, "Go back to how things were right before you pressed Apply."),
+                        self.row("Back to my original setup", b2, "Panels, themes, fonts and dock exactly as before MacMint.")])
+        return box
+
+    # ------------------------------------------------------------------ actions
+    def collect(self):
+        return {
+            "mode": "light" if self.light.get_active() else "dark",
+            "font": self.font.get_font(),
+            "icon_theme": self.icons.get_active_text() or "",
+            "cursor_theme": self.cursors.get_active_text() or "",
+            "buttons": self.get_buttons(),
+            "wallpaper": self.sel_path if (self.sel_path and self.sel_path != self.wall_initial) else "",
+            "albums": self.albums,
+            "wallpaper_options": self.fit.get_active_id() or "zoom",
+            "panel_height": int(self.panel_h.get_value()),
+            "slideshow": {"enabled": self.get_wmode() == "slide", "album": self.album_path or "",
+                          "delay": int(self.delay.get_active_id() or 15), "random": self.shuffle.get_active()},
+            "corner_radius": int(self.radius.get_value()),
+            "outline": int(self.outline.get_value()),
+            "features": {**{k: sw.get_active() for k, (sw, missing) in self.switches.items() if not missing},
+                         "rounded": self.round_sw.get_active(), "pureblack": self.pure.get_active()},
+        }
+
+    def on_apply(self):
+        os.makedirs(os.path.dirname(CFG), exist_ok=True)
+        cfg = self.collect()
+        json.dump(cfg, open(CFG, "w"), indent=2)
+        if cfg["wallpaper"]:
+            self.wall_initial = cfg["wallpaper"]
+        self.run([], "Applying…")
+
+    def on_original(self):
+        dlg = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.QUESTION,
+                                buttons=Gtk.ButtonsType.YES_NO, text="Go back to your original setup?")
+        dlg.format_secondary_text("This restores the panels, themes, fonts and dock settings you had before MacMint.")
+        ok = dlg.run() == Gtk.ResponseType.YES
+        dlg.destroy()
+        if ok:
+            self.run(["--revert", "original"], "Restoring your original setup…")
+
+    def run(self, args, msg):
+        self.status.set_text(msg); self.apply_btn.set_sensitive(False); self.spinner.start()
+
+        def work():
+            p = subprocess.run([APPLY, "--quiet"] + args, capture_output=True, text=True)
+            GLib.idle_add(self.done, p.returncode, (p.stdout + p.stderr).strip())
+        threading.Thread(target=work, daemon=True).start()
+
+    def done(self, rc, out):
+        self.apply_btn.set_sensitive(True); self.spinner.stop()
+        if rc == 0:
+            self.status.set_text("Done. If the panel looks half-changed, press Alt+F2, type r, Enter.")
+        else:
+            self.status.set_text("Something went wrong:\n" + out[-600:])
+
+
+if __name__ == "__main__":
+    w = Win()
+    if "--page" in sys.argv:
+        w.side.select_row(w.side.get_row_at_index(int(sys.argv[sys.argv.index("--page") + 1])))
+    w.connect("destroy", Gtk.main_quit)
+    Gtk.main()

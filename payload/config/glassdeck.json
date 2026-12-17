@@ -1,0 +1,21 @@
+{
+  "mode": "matte",
+  "appearance": "auto",
+  "trigger": "hotcorner",
+  "dwell_seconds": 0.5,
+  "corner_size": 4,
+  "show_dwell_indicator": true,
+  "ignore_fullscreen": true,
+  "show_tray_icon": true,
+  "accent": "#0a84ff",
+  "modules": [
+    "display",
+    "sound",
+    "microphone",
+    "media",
+    "actions"
+  ],
+  "hidden": [],
+  "check_updates": true,
+  "config_version": 2
+}

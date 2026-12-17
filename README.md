@@ -1,0 +1,44 @@
+<p align="center"><img src="assets/macmint-256.png" width="128" alt="MacMint"></p>
+
+# MacMint — one-click macOS look for Linux Mint (Cinnamon)
+
+Bundles everything from your hand-made setup into one pack:
+
+| Piece | What it does |
+|---|---|
+| WhiteSur Dark/Light (GTK + window borders) | macOS windows, traffic-light buttons on the left |
+| CBlack + transparent-panels + BlurCinnamon | translucent blurred menu bar |
+| maximus-buttons / maximus-title / cinnamon-maximus | traffic lights + app title in the menu bar when a window is maximized |
+| Clock `Thu Dec 17  08:44`, status icons on the right | macOS menu-bar layout |
+| **WaveDock** config | bottom dock, wave magnification, transparent |
+| **GlassDeck** config | Control Center from the top-right hot corner |
+| Inter font, Papirus icons (WhiteSur optional with `--icons`) | closest free match to SF Pro / macOS icons |
+
+## Settings app
+Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Light, font, icon pack (live preview), cursor, window-button side, menu-bar height, wallpaper albums with preview, picture fit and slideshow timer, and switch Blur, Rounded corners, Transparent bar, WaveDock, GlassDeck, Ulauncher and Mac-style shortcuts on or off. *Apply* saves to `~/.config/macmint/config.json` and runs `macmint-apply`; *Undo last apply* and *Back to my original setup* are one click.
+
+### Experimental
+- **Pure black** – true black windows with a light, adjustable outline (needs Rounded corners) and matte-grey controls; GTK3, GTK4/libadwaita and (optionally) Qt/KDE apps.
+- **Black for Qt / KDE apps** – writes `~/.config/kdeglobals` and sets `QT_QPA_PLATFORMTHEME` through `~/.xsessionrc`; only files carrying a MacMint marker are touched and they are removed when you switch it off.
+
+## Install (pick one)
+
+```bash
+./install.sh            # from this folder: deps + apply (dark)
+./install.sh --icons    # also download real WhiteSur icons + cursors (internet)
+./install.sh --light --mac-keys
+sudo apt install ./dist/macmint_<version>_all.deb   # package; applies itself at next login
+```
+
+WaveDock and GlassDeck are separate packages; the installer tells you if they're missing.
+
+## Undo
+`macmint-apply --revert` restores the Cinnamon settings saved before the first apply.
+
+## Notes
+- Cinnamon-only, X11. Restart the shell with Alt+F2 → `r` if the panel looks odd.
+- Your existing panel applets are replaced by the menu-bar layout; the revert restores them.
+- SF Pro and Apple's icons are not redistributable, so Inter + WhiteSur are used.
+
+## Credits and licenses
+MacMint's own scripts are original. The pack bundles third-party work that keeps its own licenses (see the `LICENSE` files inside `payload/`): WhiteSur GTK theme, BlurCinnamon, RoundedCorners (klangman), transparent-panels (germanfr), cinnamon-maximus (fmete), maximus-buttons/title (hanspr), darkMode (linuxedo), CBlack.

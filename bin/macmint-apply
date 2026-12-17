@@ -1,0 +1,414 @@
+#!/usr/bin/env bash
+# macmint-apply — turn the current Linux Mint (Cinnamon) session into a macOS look-alike.
+# Installs nothing system-wide; it only copies theme files into $HOME and sets Cinnamon/dconf settings.
+#
+#   macmint-apply                 apply (dark)           --light  apply light variant
+#   macmint-apply --revert [NAME] go back to a return point (default: 'original' = before first apply;
+#                                 'previous' = state before the last apply)
+#   macmint-apply --snapshot [N]  save a named return point of the current setup;  --list  show them
+#   macmint-apply --mac-keys      also add Super+Q, Super+M and Shift+Super+3/4 shortcuts
+#   macmint-apply --buttons-right keep window buttons on the right
+#   macmint-apply --wallpaper F   set wallpaper to file F
+#   macmint-apply --whitesur-icons use WhiteSur icons instead of the default Papirus
+#   macmint-apply --no-dock       do not touch WaveDock;  --no-controlcenter: skip GlassDeck
+#   macmint-apply --dry-run       print what would happen, change nothing
+set -euo pipefail
+
+SELF_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+if   [ -d "$SELF_DIR/../payload" ];            then PAYLOAD="$(cd "$SELF_DIR/../payload" && pwd)"
+elif [ -d /usr/share/macmint/payload ];        then PAYLOAD=/usr/share/macmint/payload
+else echo "macmint: payload not found" >&2; exit 1; fi
+
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/macmint"
+THEMES="$HOME/.themes"; ICONS="$HOME/.icons"
+APPLETS="$HOME/.local/share/cinnamon/applets"; EXTS="$HOME/.local/share/cinnamon/extensions"
+SPICES="$HOME/.config/cinnamon/spices"
+
+MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
+FONT="Inter 12"; ICON_PICK=""; CURSOR_PICK=""
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30
+# saved choices (written by macmint-settings); command-line flags below override them
+if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
+import json,sys,shlex
+c=json.load(open(sys.argv[1])); f=c.get("features",{})
+def o(k,v): print(f"{k}={shlex.quote(str(v))}")
+if c.get("mode") in ("dark","light"): o("MODE",c["mode"])
+if c.get("font"): o("FONT",c["font"])
+if c.get("wallpaper"): o("WALL",c["wallpaper"])
+try:
+    if c.get("outline") is not None: o("OUTLINE",max(0,min(80,int(c["outline"]))))
+except (TypeError,ValueError): pass
+try:
+    if c.get("corner_radius") is not None: o("CORNER_R",max(0,min(25,int(c["corner_radius"]))))
+except (TypeError,ValueError): pass
+if c.get("wallpaper_options") in ("zoom","scaled","centered","stretched","spanned","wallpaper"): o("PIC_OPT",c["wallpaper_options"])
+try:
+    if c.get("panel_height"): o("PANEL_H",max(24,min(64,int(c["panel_height"]))))
+except (TypeError,ValueError): pass
+sl=c.get("slideshow")
+if isinstance(sl,dict):
+    o("SLIDE_SET",1); o("SLIDE_ON",1 if sl.get("enabled") else 0); o("SLIDE_ALBUM",sl.get("album",""))
+    o("SLIDE_DELAY",int(sl.get("delay") or 15)); o("SLIDE_RANDOM","true" if sl.get("random") else "false")
+o("ICON_PICK",c.get("icon_theme","")); o("CURSOR_PICK",c.get("cursor_theme",""))
+if c.get("buttons") in ("left","right"): o("BTN_LEFT",1 if c["buttons"]=="left" else 0)
+for k in ("blur","rounded","transparent","dock","controlcenter","launcher","mackeys","pureblack","qtblack"):
+    if k in f: o("F_"+k,1 if f[k] else 0)
+PY
+)"; fi
+SNAP_SAVE=""; LIST=0; REVERT_NAME=original; WSICONS=0; REVERT=0; DRY=0; QUIET=0
+while [ $# -gt 0 ]; do case "$1" in
+  --whitesur-icons) WSICONS=1;; --light) MODE=light;; --dark) MODE=dark;; --revert) REVERT=1; case "${2:-}" in ""|-*) ;; *) REVERT_NAME="$2"; shift;; esac;;
+  --snapshot) SNAP_SAVE="${2:-manual-$(date +%Y%m%d-%H%M%S)}"; [ $# -ge 2 ] && shift;; --list) LIST=1;; --mac-keys) F_mackeys=1;; --font) FONT="${2:?font}"; shift;; --icon-theme) ICON_PICK="${2:?name}"; shift;; --cursor-theme) CURSOR_PICK="${2:?name}"; shift;;
+  --pure-black) F_pureblack=1;; --enable|--disable) V=1; [ "$1" = --disable ] && V=0; for f in ${2//,/ }; do declare "F_$f=$V"; done; shift;;
+  --buttons-right) BTN_LEFT=0;; --buttons-left) BTN_LEFT=1;; --wallpaper) WALL="${2:?file}"; shift;;
+  --no-dock) F_dock=0;; --no-controlcenter) F_controlcenter=0;; --dry-run) DRY=1;; --quiet) QUIET=1;;
+  -h|--help) sed -n '2,15p' "$0"; exit 0;;
+  *) echo "unknown option: $1" >&2; exit 2;; esac; shift; done
+
+say(){ [ "$QUIET" = 1 ] || echo "• $*"; }
+run(){ if [ "$DRY" = 1 ]; then echo "  [dry] $*"; else "$@"; fi; }
+gs(){ run gsettings set "$@"; }          # gs schema key value
+SCHEMAS="$(gsettings list-schemas)"
+has_schema(){ grep -qx "$1" <<<"$SCHEMAS"; }
+has_theme(){ [ -d "$HOME/.icons/$1" ] || [ -d "$HOME/.local/share/icons/$1" ] || [ -d "/usr/share/icons/$1" ]; }
+
+# ---------------------------------------------------------------- snapshots (return points)
+SNAPS="$STATE/snapshots"
+snap_save(){  # snap_save <name>  — everything MacMint touches, so it can be put back exactly
+  local d="$SNAPS/$1"; rm -rf "$d"; mkdir -p "$d"
+  dconf dump /org/cinnamon/ > "$d/cinnamon.ini"
+  dconf dump /org/gnome/desktop/interface/ > "$d/gnome-interface.ini"
+  local list=()
+  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices; do [ -e "$HOME/$f" ] && list+=("$f"); done
+  tar -C "$HOME" -czf "$d/files.tar.gz" "${list[@]}" 2>/dev/null || true
+  date -Is > "$d/created"
+}
+snap_restore(){
+  local d="$SNAPS/$1"; [ -d "$d" ] || { echo "macmint: no snapshot '$1' (see --list)" >&2; exit 1; }
+  say "returning to snapshot '$1' ($(cat "$d/created" 2>/dev/null))"
+  command -v wavedock >/dev/null && { wavedock --quit 2>/dev/null || true; }
+  rm -rf "$HOME/.config/cinnamon/spices"
+  tar -C "$HOME" -xzf "$d/files.tar.gz" 2>/dev/null || true
+  dconf reset -f /org/cinnamon/
+  dconf load /org/cinnamon/ < "$d/cinnamon.ini"
+  [ -s "$d/gnome-interface.ini" ] && { dconf reset -f /org/gnome/desktop/interface/; dconf load /org/gnome/desktop/interface/ < "$d/gnome-interface.ini"; }
+  command -v wavedock >/dev/null && { nohup wavedock >/dev/null 2>&1 & disown; }
+  say "restored. If the panel looks half-changed, press Alt+F2, type r, Enter."
+}
+if [ -n "$SNAP_SAVE" ];   then snap_save "$SNAP_SAVE"; say "saved return point '$SNAP_SAVE' (go back with: macmint-apply --revert $SNAP_SAVE)"; exit 0; fi
+if [ "$LIST" = 1 ];       then ls -1 "$SNAPS" 2>/dev/null | while read -r n; do echo "$n  $(cat "$SNAPS/$n/created" 2>/dev/null)"; done; exit 0; fi
+if [ "$REVERT" = 1 ];     then [ "$DRY" = 1 ] && { echo "[dry] would restore '$REVERT_NAME'"; exit 0; }; snap_restore "$REVERT_NAME"; exit 0; fi
+
+# ---------------------------------------------------------------- sanity
+command -v gsettings >/dev/null || { echo "macmint: gsettings missing" >&2; exit 1; }
+has_schema org.cinnamon || { echo "macmint: Cinnamon schemas not found — this pack is for Linux Mint Cinnamon." >&2; exit 1; }
+
+# ---------------------------------------------------------------- return points
+# 'original' is taken once, before the very first apply, and never overwritten.
+if [ ! -d "$SNAPS/original" ] && [ "$DRY" = 0 ]; then
+  snap_save original; say "saved your current setup as return point 'original' (undo: macmint-apply --revert)"
+fi
+[ "$DRY" = 1 ] || snap_save previous   # also keep the state right before this run
+
+# ---------------------------------------------------------------- 1. copy files
+say "installing themes, applets and extensions into your home folder"
+run mkdir -p "$THEMES" "$APPLETS" "$EXTS" "$SPICES"
+for d in "$PAYLOAD"/themes/*;     do run cp -rT "$d" "$THEMES/$(basename "$d")"; done
+for d in "$PAYLOAD"/applets/*;    do run cp -rT "$d" "$APPLETS/$(basename "$d")"; done
+for d in "$PAYLOAD"/extensions/*; do run cp -rT "$d" "$EXTS/$(basename "$d")"; done
+
+put_spice(){  # put_spice <uuid> <instance-or-uuid-filename> <payload json>   (never overwrite user tweaks)
+  local dir="$SPICES/$1"; local f="$dir/$2.json"
+  run mkdir -p "$dir"; [ -f "$f" ] || run cp "$3" "$f"; }
+put_spice "BlurCinnamon@klangman"        "BlurCinnamon@klangman"        "$PAYLOAD/config/BlurCinnamon@klangman.json"
+put_spice "RoundedCorners@klangman"        "RoundedCorners@klangman"        "$PAYLOAD/config/RoundedCorners@klangman.json"
+put_spice "transparent-panels@germanfr"  "transparent-panels@germanfr"  "$PAYLOAD/config/transparent-panels@germanfr.json"
+
+# ---------------------------------------------------------------- 2. look & feel
+if [ "$MODE" = dark ]; then GTK=WhiteSur-Dark-solid; ICON=WhiteSur-dark; PAPY=Papirus-Dark; SCHEME=prefer-dark
+else                        GTK=WhiteSur-Light-solid; ICON=WhiteSur-light; PAPY=Papirus-Light; SCHEME=prefer-light; fi
+
+if [ "$MODE" = dark ] && [ "$F_pureblack" = 1 ]; then
+  BL="$SELF_DIR/macmint-blackify"; [ -x "$BL" ] || BL="$(command -v macmint-blackify || true)"
+  if [ -n "$BL" ] && { [ "$DRY" = 1 ] || "$BL" >/dev/null; }; then GTK=MacMint-Black
+  else say "pure black: could not build the theme — using normal dark"; fi
+fi
+say "theme: $GTK"
+gs org.cinnamon.desktop.interface gtk-theme "$GTK"
+gs org.cinnamon.desktop.wm.preferences theme "$GTK"
+gs org.cinnamon.theme name 'CBlack'
+has_schema org.gnome.desktop.interface && gs org.gnome.desktop.interface color-scheme "$SCHEME" || true
+
+if   [ -n "$ICON_PICK" ] && has_theme "$ICON_PICK"; then say "icons: $ICON_PICK"; gs org.cinnamon.desktop.interface icon-theme "$ICON_PICK"
+elif [ "$WSICONS" = 1 ] && has_theme "$ICON"; then say "icons: $ICON"; gs org.cinnamon.desktop.interface icon-theme "$ICON"
+elif has_theme "$PAPY";  then say "icons: $PAPY"; gs org.cinnamon.desktop.interface icon-theme "$PAPY"
+else say "icons: keeping your current icon theme"; fi
+
+if   [ -n "$CURSOR_PICK" ] && has_theme "$CURSOR_PICK"; then gs org.cinnamon.desktop.interface cursor-theme "$CURSOR_PICK"
+elif has_theme WhiteSur-cursors;       then gs org.cinnamon.desktop.interface cursor-theme 'WhiteSur-cursors'
+elif has_theme Bibata-Original-Classic; then gs org.cinnamon.desktop.interface cursor-theme 'Bibata-Original-Classic'; fi
+
+# Fonts: SF Pro is not redistributable; Inter is the closest free match.  FONT = "Family Size"
+FFAM="${FONT% *}"; FSIZE="${FONT##* }"; case "$FSIZE" in ''|*[!0-9.]*) FFAM="$FONT"; FSIZE=12;; esac
+FAMS="$(fc-list : family 2>/dev/null)"
+if grep -qiF "$FFAM" <<<"$FAMS"; then
+  say "font: $FFAM $FSIZE"
+  gs org.cinnamon.desktop.interface font-name "$FFAM $FSIZE"
+  gs org.nemo.desktop font "$FFAM $FSIZE" 2>/dev/null || true
+  gs org.cinnamon.desktop.wm.preferences titlebar-font "$FFAM Bold $FSIZE"
+else say "font: '$FFAM' not installed — keeping current font (for Inter: sudo apt install fonts-inter)"; fi
+
+# Window buttons: traffic lights on the left
+if [ "$BTN_LEFT" = 1 ]; then gs org.cinnamon.desktop.wm.preferences button-layout 'close,minimize,maximize:'
+else                         gs org.cinnamon.desktop.wm.preferences button-layout ':minimize,maximize,close'; fi
+gs org.cinnamon.desktop.wm.preferences focus-mode 'click'
+gs org.cinnamon.desktop.interface enable-animations true
+gs org.cinnamon desktop-effects-workspace true 2>/dev/null || true
+
+if [ -n "$WALL" ]; then
+  [ -f "$WALL" ] || { echo "macmint: wallpaper not found: $WALL" >&2; exit 1; }
+  gs org.cinnamon.desktop.background picture-uri "file://$(readlink -f "$WALL")"
+fi
+[ -n "$WALL" ] || [ -n "$PIC_OPT" ] && gs org.cinnamon.desktop.background picture-options "${PIC_OPT:-zoom}" || true
+
+if [ "$SLIDE_SET" = 1 ]; then
+  SS=org.cinnamon.desktop.background.slideshow
+  if [ "$SLIDE_ON" = 1 ] && [ -d "$SLIDE_ALBUM" ]; then
+    say "wallpaper slideshow: $SLIDE_ALBUM every ${SLIDE_DELAY} min"
+    gs $SS image-source "directory://$SLIDE_ALBUM"; gs $SS delay "$SLIDE_DELAY"; gs $SS random-order "$SLIDE_RANDOM"; gs $SS slideshow-enabled true
+  else gs $SS slideshow-enabled false; fi
+fi
+
+# ---------------------------------------------------------------- 3. menu bar (top panel)
+# Instance ids are fixed high numbers so we never collide with the user's own applets.
+say "building the macOS-style menu bar"
+L_BTN=9101; L_TITLE=9102; M_MENU=9103; M_SEP=9104
+BTNSTYLE='close:minimize:maximize'; BTNTHEME='Mac-OS-X'
+[ "$BTN_LEFT" = 0 ] && { BTNSTYLE='minimize:maximize:close'; BTNTHEME='default'; }
+
+put_spice_id(){ local uuid=$1 id=$2 src=$3; local f="$SPICES/$uuid/$id.json"; run mkdir -p "$SPICES/$uuid"
+  if [ ! -f "$f" ] && [ "$DRY" = 0 ]; then python3 - "$src" "$f" "$BTNSTYLE" "$BTNTHEME" "$uuid" <<'PY'
+import json,sys
+src,dst,style,theme,uuid=sys.argv[1:6]
+d=json.load(open(src))
+if uuid.startswith("maximus-buttons"):
+    d["buttons-style"]["value"]=style; d["buttons-theme"]["value"]=theme
+json.dump(d,open(dst,"w"),indent=4)
+PY
+  fi; }
+put_spice_id maximus-buttons@hanspr $L_BTN   "$PAYLOAD/config/maximus-buttons.json"
+put_spice_id maximus-title@hanspr   $L_TITLE "$PAYLOAD/config/maximus-title.json"
+
+APPLETS_VALUE="[\
+'panel1:left:0:menu@cinnamon.org:$M_MENU',\
+'panel1:left:1:separator@cinnamon.org:$M_SEP',\
+'panel1:left:2:maximus-buttons@hanspr:$L_BTN',\
+'panel1:center:0:maximus-title@hanspr:$L_TITLE',\
+'panel1:right:0:systray@cinnamon.org:9110',\
+'panel1:right:1:xapp-status@cinnamon.org:9111',\
+'panel1:right:2:notifications@cinnamon.org:9112',\
+'panel1:right:3:removable-drives@cinnamon.org:9113',\
+'panel1:right:4:keyboard@cinnamon.org:9114',\
+'panel1:right:5:network@cinnamon.org:9115',\
+'panel1:right:6:sound@cinnamon.org:9116',\
+'panel1:right:7:power@cinnamon.org:9117',\
+'panel1:right:8:calendar@cinnamon.org:9118']"
+gs org.cinnamon enabled-applets "$APPLETS_VALUE"
+gs org.cinnamon panels-enabled "['1:0:top']"
+gs org.cinnamon panels-height "['1:$PANEL_H']"
+gs org.cinnamon panels-autohide "['1:false']"
+gs org.cinnamon panel-zone-icon-sizes '[{"panelId":1,"left":22,"center":0,"right":16}]'
+gs org.cinnamon panel-zone-symbolic-icon-sizes '[{"panelId": 1, "left": 12, "center": 30, "right": 16}]'
+
+# Clock like macOS: "Thu Dec 17  08:44"
+CAL="$SPICES/calendar@cinnamon.org/9118.json"
+if [ "$DRY" = 0 ] && [ ! -f "$CAL" ]; then mkdir -p "$(dirname "$CAL")"; python3 - "$CAL" <<'PY'
+import json,sys
+json.dump({"use-custom-format":{"type":"switch","default":False,"value":True},
+           "custom-format":{"type":"entry","default":"","value":"%a %b %e  %H:%M"},
+           "custom-tooltip-format":{"type":"entry","default":"","value":"%A, %B %e, %Y"}},open(sys.argv[1],"w"),indent=2)
+PY
+fi
+
+# ---------------------------------------------------------------- 4. extensions (each one can be switched off)
+# Rounded-corners extension settings we manage: radius, and a light outline in Pure-black mode
+# (black windows would otherwise melt into each other).
+BLACKON=0; [ "$MODE" = dark ] && [ "$F_pureblack" = 1 ] && BLACKON=1
+if [ "$F_rounded" = 1 ] && [ "$DRY" = 0 ]; then
+  RCJ="$SPICES/RoundedCorners@klangman/RoundedCorners@klangman.json"
+  if [ -f "$RCJ" ] && ! python3 - "$RCJ" "$CORNER_R" "$BLACKON" "$OUTLINE" <<'PY'
+import json,sys
+f,r,black,ol=sys.argv[1:5]; d=json.load(open(f)); ol=int(ol)
+want={"auto-include":True}
+if r!="": want["corner-radius"]=int(r)
+if black=="1": want.update({"border-mode":"custom-colors","border-width":1,"border-color":f"rgba(255,255,255,{ol/100:g})","border-color-unfocused":f"rgba(255,255,255,{ol/200:g})"})
+else: want.update({"border-mode":"match","border-color":"rgba(0,0,0,0.3)","border-color-unfocused":"rgba(0,0,0,0.15)"})
+sys.exit(0 if all(d[k]["value"]==v for k,v in want.items()) else 1)
+PY
+  then
+    say "window outline / corner radius"
+    c0=$(gsettings get org.cinnamon enabled-extensions)
+    gsettings set org.cinnamon enabled-extensions "$(python3 -c "import ast,sys;l=ast.literal_eval(sys.argv[1].replace('@as ',''));l=[x for x in l if x!='RoundedCorners@klangman'];print(repr(l))" "$c0")"
+    sleep 3   # the extension rewrites its settings file while running, so edit it only when it is unloaded
+    python3 - "$RCJ" "$CORNER_R" "$BLACKON" "$OUTLINE" <<'PY'
+import json,sys
+f,r,black,ol=sys.argv[1:5]; ol=int(ol); d=json.load(open(f)); d["auto-include"]["value"]=True
+if "new-install" in d: d["new-install"]["value"]=0
+if r!="": d["corner-radius"]["value"]=int(r)
+if black=="1":
+    d["border-mode"]["value"]="custom-colors"; d["border-width"]["value"]=1
+    d["border-color"]["value"]=f"rgba(255,255,255,{ol/100:g})"; d["border-color-unfocused"]["value"]=f"rgba(255,255,255,{ol/200:g})"
+else:
+    d["border-mode"]["value"]="match"; d["border-color"]["value"]="rgba(0,0,0,0.3)"; d["border-color-unfocused"]["value"]="rgba(0,0,0,0.15)"
+json.dump(d,open(f,"w"),indent=4)
+PY
+  fi
+fi
+
+# GTK4 / libadwaita apps ignore GTK3 themes; force them black through the user stylesheet (only ours is touched)
+G4="$HOME/.config/gtk-4.0/gtk.css"
+if [ "$DRY" = 0 ]; then
+  if [ "$BLACKON" = 1 ]; then
+    mkdir -p "$(dirname "$G4")"
+    [ -f "$G4" ] && ! grep -q 'macmint-black' "$G4" && [ ! -f "$G4.macmint-bak" ] && cp "$G4" "$G4.macmint-bak"
+    cat > "$G4" <<'CSS'
+/* macmint-black: written by macmint-apply (Pure black). Removed when Pure black is switched off. */
+@define-color window_bg_color #000000;      @define-color window_fg_color #eeeeee;
+@define-color view_bg_color #000000;        @define-color view_fg_color #eeeeee;
+@define-color headerbar_bg_color #000000;   @define-color headerbar_backdrop_color #000000;
+@define-color headerbar_fg_color #eeeeee;   @define-color headerbar_border_color rgba(255,255,255,0.12);
+@define-color sidebar_bg_color #000000;     @define-color sidebar_backdrop_color #000000;
+@define-color secondary_sidebar_bg_color #000000; @define-color secondary_sidebar_backdrop_color #000000;
+@define-color card_bg_color #121214;        @define-color card_fg_color #eeeeee;
+@define-color dialog_bg_color #0a0a0b;      @define-color dialog_fg_color #eeeeee;
+@define-color popover_bg_color #1a1a1c;     @define-color popover_fg_color #eeeeee;
+@define-color thumbnail_bg_color #121214;   @define-color shade_color rgba(0,0,0,0.6);
+@define-color scrollbar_outline_color #000000;
+CSS
+    say "GTK4 apps: forced to pure black"
+  elif [ -f "$G4" ] && grep -q 'macmint-black' "$G4"; then
+    rm -f "$G4"; [ -f "$G4.macmint-bak" ] && mv "$G4.macmint-bak" "$G4"
+    say "GTK4 apps: back to default"
+  fi
+fi
+
+say "extensions: blur=$F_blur rounded-corners=$F_rounded transparent-panel=$F_transparent"
+cur=$(gsettings get org.cinnamon enabled-extensions)
+new=$(python3 - "$cur" "cinnamon-maximus@fmete=1" "BlurCinnamon@klangman=$F_blur" "RoundedCorners@klangman=$F_rounded" "transparent-panels@germanfr=$F_transparent" <<'PY'
+import ast,sys
+cur=ast.literal_eval(sys.argv[1].replace("@as ",""))
+for a in sys.argv[2:]:
+    u,v=a.rsplit("=",1)
+    if v=="1" and u not in cur: cur.append(u)
+    if v=="0" and u in cur: cur.remove(u)
+print(repr(cur))
+PY
+)
+gs org.cinnamon enabled-extensions "$new"
+
+# ---------------------------------------------------------------- 4b. Qt / KDE apps (experimental)
+# Qt apps ignore GTK themes. KDE-style apps (Okular, Krita, Kdenlive…) read ~/.config/kdeglobals for colours and
+# Qt5 apps follow QT_QPA_PLATFORMTHEME (set at login through ~/.xsessionrc). Only files carrying our marker are touched.
+KDG="$HOME/.config/kdeglobals"; XRC="$HOME/.xsessionrc"
+qt_off(){
+  if [ -f "$KDG" ] && grep -q 'macmint-black' "$KDG"; then rm -f "$KDG"; [ -f "$KDG.macmint-bak" ] && mv "$KDG.macmint-bak" "$KDG"; fi
+  [ -f "$XRC" ] && sed -i '/# >>> macmint-qt/,/# <<< macmint-qt/d' "$XRC"
+  rm -f "$HOME/.config/environment.d/50-macmint-qt.conf"
+}
+if [ "$DRY" = 0 ]; then
+  if [ "$BLACKON" = 1 ] && [ "$F_qtblack" = 1 ]; then
+    say "Qt/KDE apps: pure black (experimental) — new apps pick it up; log out and in for all"
+    mkdir -p "$(dirname "$KDG")"
+    [ -f "$KDG" ] && ! grep -q 'macmint-black' "$KDG" && [ ! -f "$KDG.macmint-bak" ] && cp "$KDG" "$KDG.macmint-bak"
+    python3 - "$KDG" <<'PY'
+import sys
+bg,alt,btn,fg,dim,acc="0,0,0","11,11,12","28,28,30","238,238,238","140,140,145","10,132,255"
+def sec(name,bgn=bg,bga=alt,fgn=fg):
+    return f"""[Colors:{name}]
+BackgroundAlternate={bga}
+BackgroundNormal={bgn}
+DecorationFocus={acc}
+DecorationHover={acc}
+ForegroundActive={acc}
+ForegroundInactive={dim}
+ForegroundLink={acc}
+ForegroundNegative=255,69,58
+ForegroundNeutral=255,159,10
+ForegroundNormal={fgn}
+ForegroundPositive=48,209,88
+ForegroundVisited=191,90,242
+"""
+out="# macmint-black: written by macmint-apply (Pure black). Removed when Pure black / Qt is switched off.\n[General]\nColorScheme=MacMintBlack\n\n"
+out+=sec("Button",btn,alt)+"\n"+sec("Complementary",alt,bg)+"\n"+sec("Header",bg,alt)+"\n"+sec("Selection",acc,acc,"255,255,255")+"\n"
+out+=sec("Tooltip","26,26,28",alt)+"\n"+sec("View")+"\n"+sec("Window")+"\n"
+out+="[WM]\nactiveBackground=0,0,0\nactiveForeground=238,238,238\ninactiveBackground=0,0,0\ninactiveForeground=140,140,145\n"
+open(sys.argv[1],"w").write(out)
+PY
+    PT=gtk2; command -v qt5ct >/dev/null && PT=qt5ct
+    touch "$XRC"; sed -i '/# >>> macmint-qt/,/# <<< macmint-qt/d' "$XRC"
+    printf '# >>> macmint-qt\nexport QT_QPA_PLATFORMTHEME=%s\n# <<< macmint-qt\n' "$PT" >> "$XRC"
+  else
+    qt_off
+  fi
+fi
+
+# ---------------------------------------------------------------- 5. optional mac-like keys
+if [ "$F_mackeys" = 1 ]; then
+  say "macOS-style shortcuts ON (Super+Q close, Super+M minimize, Shift+Super+3/4 screenshots)"
+  gs org.cinnamon.desktop.keybindings.wm close "['<Alt>F4','<Super>q']"
+  gs org.cinnamon.desktop.keybindings.wm minimize "['<Super>m']"
+  gs org.cinnamon.desktop.keybindings.media-keys screensaver "['<Control><Super>q','<Super>l']"
+  gs org.cinnamon.desktop.keybindings.media-keys screenshot "['<Shift><Super>3','Print']"
+  gs org.cinnamon.desktop.keybindings.media-keys area-screenshot "['<Shift><Super>4','<Shift>Print']"
+elif grep -q '<Super>q' <<<"$(gsettings get org.cinnamon.desktop.keybindings.wm close)"; then
+  say "macOS-style shortcuts OFF (restoring Mint defaults)"
+  for k in "wm close" "wm minimize" "media-keys screensaver" "media-keys screenshot" "media-keys area-screenshot"; do
+    set -- $k; run gsettings reset org.cinnamon.desktop.keybindings.$1 $2 2>/dev/null || true; done
+fi
+
+# ---------------------------------------------------------------- 6. companion apps: WaveDock, GlassDeck, Ulauncher
+merge_json(){  # merge_json <payload.json> <target.json> : payload wins, but user's "pinned" is kept
+  python3 - "$1" "$2" <<'PY'
+import json,os,sys
+src,dst=sys.argv[1:3]
+new=json.load(open(src)); old=json.load(open(dst)) if os.path.exists(dst) else {}
+if old.get("pinned"): new["pinned"]=old["pinned"]
+os.makedirs(os.path.dirname(dst),exist_ok=True)
+json.dump({**old,**new},open(dst,"w"),indent=2)
+PY
+}
+autostart(){  # autostart <desktop-name> <on|off>  — makes the app start (or not) at login
+  local n=$1 f="$HOME/.config/autostart/$1.desktop"; [ "$DRY" = 1 ] && return 0
+  if [ "$2" = on ]; then
+    if [ ! -f "$f" ]; then for src in "$HOME/.local/share/applications/$n.desktop" "/usr/share/applications/$n.desktop"; do
+      [ -f "$src" ] && { mkdir -p "$(dirname "$f")"; cp "$src" "$f"; break; }; done; fi
+    [ -f "$f" ] && { sed -i '/^X-GNOME-Autostart-enabled=/d;/^Hidden=/d' "$f"; echo "X-GNOME-Autostart-enabled=true" >> "$f"; }
+  elif [ -f "$f" ]; then sed -i '/^X-GNOME-Autostart-enabled=/d' "$f"; echo "X-GNOME-Autostart-enabled=false" >> "$f"; fi
+  return 0
+}
+start_bg(){ [ "$DRY" = 1 ] || { nohup "$@" >/dev/null 2>&1 & disown; }; }
+
+if command -v wavedock >/dev/null; then
+  if [ "$F_dock" = 1 ]; then
+    say "WaveDock: ON"
+    [ "$DRY" = 1 ] || { wavedock --quit 2>/dev/null || true; sleep 0.5; merge_json "$PAYLOAD/config/wavedock.json" "$HOME/.config/wavedock/config.json"; }
+    autostart wavedock on; start_bg wavedock
+  else say "WaveDock: OFF"; [ "$DRY" = 1 ] || wavedock --quit 2>/dev/null || true; autostart wavedock off; fi
+else say "WaveDock not installed — skipped"; fi
+
+if command -v glassdeck >/dev/null; then
+  if [ "$F_controlcenter" = 1 ]; then
+    say "GlassDeck: ON"
+    [ "$DRY" = 1 ] || merge_json "$PAYLOAD/config/glassdeck.json" "$HOME/.config/glassdeck/config.json"
+    autostart glassdeck on; pgrep -f '/usr/bin/glassdeck' >/dev/null || start_bg glassdeck
+  else say "GlassDeck: OFF"; [ "$DRY" = 1 ] || pkill -f '/usr/bin/glassdeck' 2>/dev/null || true; autostart glassdeck off; fi
+else say "GlassDeck not installed — skipped"; fi
+
+if command -v ulauncher >/dev/null; then
+  if [ "$F_launcher" = 1 ]; then say "Ulauncher: ON"; autostart ulauncher on; pgrep -x ulauncher >/dev/null || start_bg ulauncher --hide-window
+  else say "Ulauncher: OFF"; [ "$DRY" = 1 ] || pkill -x ulauncher 2>/dev/null || true; autostart ulauncher off; fi
+fi
+
+say "all done. If the panel looks odd, press Alt+F2, type r, Enter (restarts Cinnamon)."
+say "undo everything with: macmint-apply --revert"
