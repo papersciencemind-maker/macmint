@@ -27,7 +27,7 @@ SPICES="$HOME/.config/cinnamon/spices"
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; ICON_PICK=""; CURSOR_PICK=""
-F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
 import json,sys,shlex,re
@@ -37,6 +37,7 @@ if c.get("mode") in ("dark","light"): o("MODE",c["mode"])
 if c.get("font"): o("FONT",c["font"])
 if c.get("dark_style") in ("standard","matte","black"): o("STYLE",c["dark_style"])
 if c.get("accent_border"): o("ACCENT_BORDER",1)
+if isinstance(c.get("shadow"),dict) and c["shadow"]: o("SHADOW_JSON",json.dumps(c["shadow"]))
 if re.fullmatch(r"#[0-9a-fA-F]{6}",str(c.get("accent") or "")): o("ACCENT",c["accent"].lower())
 if c.get("wallpaper"): o("WALL",c["wallpaper"])
 try:
@@ -266,33 +267,56 @@ else:
 PY
 )
   RCJ="$SPICES/RoundedCorners@klangman/RoundedCorners@klangman.json"
-  if [ -f "$RCJ" ] && ! python3 - "$RCJ" "$CORNER_R" "$BM" "$BF" "$BU" <<'PY'
-import json,sys
-f,r,bm,bf,bu=sys.argv[1:6]; d=json.load(open(f))
+  RC_PY=''
+  read -r -d '' RC_PY <<'PY' || true
+import json,os,sys
+f,mode=sys.argv[1:3]; E=os.environ
+d=json.load(open(f))
 want={"auto-include":True}
-if r!="": want["corner-radius"]=int(r)
-want.update({"border-mode":bm,"border-color":bf,"border-color-unfocused":bu})
-if bm=="custom-colors": want["border-width"]=1
+if E.get("RC_R",""): want["corner-radius"]=int(E["RC_R"])
+want.update({"border-mode":E["RC_BM"],"border-color":E["RC_BF"],"border-color-unfocused":E["RC_BU"]})
+if E["RC_BM"]=="custom-colors": want["border-width"]=1
+clamp=lambda v,lo,hi: max(lo,min(hi,int(v)))
+try: sh=json.loads(E.get("RC_SH") or "{}")
+except ValueError: sh={}
+if isinstance(sh,dict) and sh:   # window shadow, only when the user has set it in MacMint Settings
+    want["shadow-enabled"]=bool(sh.get("enabled",True))
+    if "size" in sh: want["shadow-size"]=clamp(sh["size"],2,60)
+    if "offset" in sh: want["shadow-offset"]=clamp(sh["offset"],0,20)
+    if "opacity" in sh:
+        o=clamp(sh["opacity"],0,100); want["shadow-opacity"]=o; want["shadow-unfocused-opacity"]=clamp(round(o*0.6/5)*5,0,100)
+    cm=sh.get("color_mode","black")
+    if cm=="black": want["shadow-color-mode"]="black"
+    else:
+        col=(E.get("RC_ACCENT") or "#0860f2") if cm=="accent" else (sh.get("color") or "#0a84ff")
+        h=col.lstrip("#"); r,g,b=(int(h[i:i+2],16) for i in (0,2,4))
+        want["shadow-color-mode"]="color"; want["shadow-color"]=f"rgb({r},{g},{b})"
 stale=any(e.get("application","").lower()=="wavedock.py" for e in d.get("windows-exclusion-list",{}).get("value",[]))
-sys.exit(0 if (not stale and all(d[k]["value"]==v for k,v in want.items())) else 1)
-PY
-  then
-    say "window outline / corner radius"
-    c0=$(gsettings get org.cinnamon enabled-extensions)
-    gsettings set org.cinnamon enabled-extensions "$(python3 -c "import ast,sys;l=ast.literal_eval(sys.argv[1].replace('@as ',''));l=[x for x in l if x!='RoundedCorners@klangman'];print(repr(l))" "$c0")"
-    sleep 3   # the extension rewrites its settings file while running, so edit it only when it is unloaded
-    python3 - "$RCJ" "$CORNER_R" "$BM" "$BF" "$BU" <<'PY'
-import json,sys
-f,r,bm,bf,bu=sys.argv[1:6]; d=json.load(open(f)); d["auto-include"]["value"]=True
+if mode=="check":
+    sys.exit(0 if (not stale and all(d[k]["value"]==v for k,v in want.items())) else 1)
+for k,v in want.items(): d[k]["value"]=v
 if "new-install" in d: d["new-install"]["value"]=0
 # the dock itself is a DOCK-type window (never rounded); only its Settings window shares the class, so it must not be excluded
 if "windows-exclusion-list" in d:
     d["windows-exclusion-list"]["value"]=[e for e in d["windows-exclusion-list"]["value"] if e.get("application","").lower()!="wavedock.py"]
-if r!="": d["corner-radius"]["value"]=int(r)
-d["border-mode"]["value"]=bm; d["border-color"]["value"]=bf; d["border-color-unfocused"]["value"]=bu
-if bm=="custom-colors": d["border-width"]["value"]=1
 json.dump(d,open(f,"w"),indent=4)
 PY
+  rc_run(){ RC_R="$CORNER_R" RC_BM="$BM" RC_BF="$BF" RC_BU="$BU" RC_SH="$SHADOW_JSON" RC_ACCENT="$ACCENT" python3 -c "$RC_PY" "$RCJ" "$1"; }
+  if [ -f "$RCJ" ] && ! rc_run check; then
+    say "window corners / outline / shadow"
+    rc_run edit
+    NEED_DANCE=1
+    # fast path: reload just this extension in place (windows lose their corners for a single frame)
+    if command -v gdbus >/dev/null && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
+         --method org.Cinnamon.ReloadXlet 'RoundedCorners@klangman' 'EXTENSION' >/dev/null 2>&1; then
+      sleep 0.6; rc_run check && NEED_DANCE=0
+    fi
+    if [ "$NEED_DANCE" = 1 ]; then   # fallback: unload, edit while unloaded, load again later
+      c0=$(gsettings get org.cinnamon enabled-extensions)
+      gsettings set org.cinnamon enabled-extensions "$(python3 -c "import ast,sys;l=ast.literal_eval(sys.argv[1].replace('@as ',''));l=[x for x in l if x!='RoundedCorners@klangman'];print(repr(l))" "$c0")"
+      sleep 3   # the extension rewrites its settings file while running, so edit it only when it is unloaded
+      rc_run edit
+    fi
   fi
 fi
 

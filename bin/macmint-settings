@@ -423,6 +423,7 @@ class Win(Gtk.Window):
         self.side.select_row(self.side.get_row_at_index(0))
         self.check_updates(False)
         self.restyle(); self.live_ready = True
+        self.sync_out()
 
     # ------------------------------------------------------------------ layout helpers
     def page(self, title):
@@ -437,12 +438,35 @@ class Win(Gtk.Window):
 
     def card(self, box, rows):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); c.get_style_context().add_class("mm-card")
+        c._items = []
         for i, r in enumerate(rows):
+            sep = None
             if i:
-                c.pack_start(Gtk.Separator(), False, False, 0)
+                sep = Gtk.Separator(); sep.set_no_show_all(True)
+                c.pack_start(sep, False, False, 0)
             c.pack_start(r, False, False, 0)
+            r._card, r._shown = c, True
+            c._items.append((sep, r))
+        self.refresh_card(c)
         box.pack_start(c, False, False, 0)
         return c
+
+    @staticmethod
+    def refresh_card(c):
+        """Show a separator only between two visible rows, so hiding a row never leaves a stray line."""
+        seen = False
+        for sep, r in c._items:
+            if sep is not None:
+                sep.set_visible(seen and r._shown)
+            seen = seen or r._shown
+
+    def vis(self, row, cond):
+        """Show or hide a whole row (it takes its separator with it)."""
+        if not getattr(row, "_prepared", False):   # show the row's children once; after that only the row itself toggles
+            row.set_no_show_all(False); row.show_all(); row._prepared = True
+        row.set_no_show_all(True); row._shown = bool(cond); row.set_visible(bool(cond))
+        if getattr(row, "_card", None) is not None:
+            self.refresh_card(row._card)
 
     def row(self, title, widget=None, sub=None, left=None):
         h = Gtk.Box(spacing=12); h.get_style_context().add_class("mm-row")
@@ -493,9 +517,6 @@ class Win(Gtk.Window):
                                          "matte" if cur_theme.startswith("MacMint-Matte") else "standard")
         self.style_seg, self.get_style, self.style_btns = self.segmented(
             [("standard", "Standard"), ("matte", "Matte"), ("black", "Pure black")], style0)
-        def sync_pure(*_):
-            self.style_seg.set_sensitive(self.dark.get_active())
-        self.dark.connect("toggled", sync_pure); sync_pure()
         m = re.match(r"MacMint-(?:Dark|Light|Black|Matte)-([0-9a-f]{6})$", gget("org.cinnamon.desktop.interface", "gtk-theme"))
         self.accent = (s.get("accent") if "accent" in s else ("#" + m.group(1) if m else "")) or ""
         self.dots = []
@@ -512,8 +533,9 @@ class Win(Gtk.Window):
         self._theme_token = 0; self._build_lock = threading.Lock(); self.live_ready = False
         self.accent_border = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(s.get("accent_border")))
         self.r_accb = self.row("Accent on window borders", self.accent_border, "Experimental · use the accent colour for the window outline (needs Rounded corners)")
-        self.card(box, [self.row("Dark style", self.style_seg, "Experimental · Matte is blacker than Standard; Pure black is true black (Dark only)",
-                                 left=badge("weather-clear-night-symbolic", 4)),
+        self.r_style = self.row("Dark style", self.style_seg, "Experimental · Matte is blacker than Standard; Pure black is true black",
+                                left=badge("weather-clear-night-symbolic", 4))
+        self.card(box, [self.r_style,
                         self.row("Accent color", dbox, "Experimental · buttons, selections and switches. Shown right away; Apply keeps it",
                                  left=badge("applications-graphics-symbolic", 0)),
                         self.r_accb])
@@ -583,23 +605,61 @@ class Win(Gtk.Window):
         self.outline.set_size_request(180, -1); self.outline.set_value_pos(Gtk.PositionType.RIGHT)
         self.outline.connect("format-value", lambda sc, v: f"{int(v)}%")
         r_out = self.row("Window outline", self.outline, "Edge around windows so dark windows don't blend together (Matte, Pure black, or accent borders)")
-        def sync_out(*_):
-            dark_custom = self.dark.get_active() and self.get_style() != "standard"
-            accent_on = bool(self.accent) and self.accent_border.get_active()
-            r_out.set_sensitive((dark_custom or accent_on) and self.round_sw.get_active())
-            self.r_accb.set_sensitive(bool(self.accent) and self.round_sw.get_active())
         r_rad = self.row("Corner radius", rbox)
-        self.round_sw.connect("notify::active", lambda *_: r_rad.set_sensitive(self.round_sw.get_active()))
-        r_rad.set_sensitive(self.round_sw.get_active())
+
+        # window shadow (drawn by the Rounded Corners extension)
+        try:
+            rcv = {k: v.get("value") for k, v in rc.items() if isinstance(v, dict)}
+        except Exception:
+            rcv = {}
+        sh = s.get("shadow") or {}
+        self.shadow_sw = Gtk.Switch(active=bool(sh["enabled"] if "enabled" in sh else rcv.get("shadow-enabled", True)))
+        self.shadow_size = Gtk.SpinButton.new_with_range(2, 60, 1); self.shadow_size.set_value(sh.get("size", rcv.get("shadow-size", 20)))
+        self.shadow_off = Gtk.SpinButton.new_with_range(0, 20, 1); self.shadow_off.set_value(sh.get("offset", rcv.get("shadow-offset", 3)))
+        self.shadow_op = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+        self.shadow_op.set_value(sh.get("opacity", rcv.get("shadow-opacity", 40)))
+        self.shadow_op.set_size_request(180, -1); self.shadow_op.set_value_pos(Gtk.PositionType.RIGHT)
+        self.shadow_op.connect("format-value", lambda sc, v: f"{int(v)}%")
+        self.shadow_mode = Gtk.ComboBoxText()
+        for k, v in (("black", "Black"), ("accent", "Accent color"), ("custom", "Custom")):
+            self.shadow_mode.append(k, v)
+        self.shadow_mode.set_active_id(sh.get("color_mode") if sh.get("color_mode") in ("black", "accent", "custom") else
+                                       ("custom" if rcv.get("shadow-color-mode") == "color" else "black"))
+        self.shadow_col = Gtk.ColorButton(use_alpha=False); self.shadow_col.set_no_show_all(True)
+        c0 = Gdk.RGBA(); c0.parse(sh.get("color") or "#0a84ff"); self.shadow_col.set_rgba(c0)
+        scol = Gtk.Box(spacing=8); scol.pack_start(self.shadow_mode, False, False, 0); scol.pack_start(self.shadow_col, False, False, 0)
+        r_sh = self.row("Window shadow", self.shadow_sw, "Soft shadow around windows")
+        r_shsize = self.row("Shadow size", self.shadow_size)
+        r_shoff = self.row("Shadow offset", self.shadow_off, "How far the shadow drops below the window")
+        r_shop = self.row("Shadow strength", self.shadow_op)
+        r_shcol = self.row("Shadow color", scol)
+        self.shadow_rows = [r_shsize, r_shoff, r_shop, r_shcol]
+
         self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
                         self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_out,
+                        r_sh, r_shsize, r_shoff, r_shop, r_shcol,
                         self.row("Menu bar height", hbox)])
-        for w in (self.dark, self.round_sw, self.accent_border):
-            w.connect("notify::active", sync_out)
-        for b in self.style_btns.values():
-            b.connect("toggled", sync_out)
-        self.sync_out = sync_out
-        sync_out()
+
+        def sync_vis(*_):
+            dark = self.dark.get_active()
+            custom_style = dark and self.get_style() != "standard"
+            rounded = self.round_sw.get_active()
+            accent_on = bool(self.accent) and self.accent_border.get_active()
+            self.vis(self.r_style, dark)                                   # Dark style only exists in Dark mode
+            self.vis(self.r_accb, bool(self.accent) and rounded)
+            self.vis(r_rad, rounded)
+            self.vis(r_out, rounded and (custom_style or accent_on))
+            self.vis(r_sh, rounded)                                        # shadows come with the rounded-corners extension
+            for r in self.shadow_rows:
+                self.vis(r, rounded and self.shadow_sw.get_active())
+            self.shadow_col.set_visible(self.shadow_mode.get_active_id() == "custom")
+        for w in (self.dark, self.round_sw, self.accent_border, self.shadow_sw):
+            w.connect("notify::active", sync_vis)
+        for bt in self.style_btns.values():
+            bt.connect("toggled", sync_vis)
+        self.shadow_mode.connect("changed", sync_vis)
+        self.sync_out = sync_vis
+        sync_vis()
         return box
 
     SAMPLES = ["folder", "user-home", "text-x-generic", "image-x-generic", "utilities-terminal",
@@ -997,6 +1057,12 @@ class Win(Gtk.Window):
                          "rounded": self.round_sw.get_active(), "pureblack": self.get_style() == "black"},
             "dark_style": self.get_style(),
             "accent_border": self.accent_border.get_active(),
+            "shadow": {"enabled": self.shadow_sw.get_active(), "size": int(self.shadow_size.get_value()),
+                       "offset": int(self.shadow_off.get_value()), "opacity": int(self.shadow_op.get_value()),
+                       "color_mode": self.shadow_mode.get_active_id() or "black",
+                       "color": "#%02x%02x%02x" % tuple(round(x * 255) for x in (self.shadow_col.get_rgba().red,
+                                                                                  self.shadow_col.get_rgba().green,
+                                                                                  self.shadow_col.get_rgba().blue))},
         }
 
     def on_apply(self):
