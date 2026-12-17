@@ -167,6 +167,11 @@ const DEFAULT_PARAMS = {
 // once per class from inside that constructor, before the instance can store anything
 let shaderUuid = null;
 
+// MacMint: squircle corners instead of circular arcs. Set by extension.js before any effect is
+// built (the extension is reloaded when the setting changes).
+var squircle = false;
+function setSquircle(on) { squircle = !!on; }
+
 // This loads a GLSL file from the extension's resources to a JavaScript string. The
 // code from "common.glsl" is prepended automatically.
 function loadShaderResource(uuid, file_name) {
@@ -176,7 +181,7 @@ function loadShaderResource(uuid, file_name) {
     let code = new TextDecoder().decode(data.get_data());
 
     // Add a trailing newline. Else the GLSL compiler complains...
-    return code + '\n';
+    return (squircle ? '#define SQUIRCLE\n' : '') + code + '\n';
 }
 
 var CornerEffect = (typeof global === 'undefined') ?

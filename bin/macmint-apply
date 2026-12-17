@@ -27,7 +27,7 @@ SPICES="$HOME/.config/cinnamon/spices"
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; ICON_PICK=""; CURSOR_PICK=""
-F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; SQUIRCLE=""
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
 import json,sys,shlex,re
@@ -37,6 +37,7 @@ if c.get("mode") in ("dark","light"): o("MODE",c["mode"])
 if c.get("font"): o("FONT",c["font"])
 if c.get("dark_style") in ("standard","matte","black"): o("STYLE",c["dark_style"])
 if c.get("accent_border"): o("ACCENT_BORDER",1)
+if "squircle" in c: o("SQUIRCLE",1 if c["squircle"] else 0)
 if isinstance(c.get("shadow"),dict) and c["shadow"]: o("SHADOW_JSON",json.dumps(c["shadow"]))
 if re.fullmatch(r"#[0-9a-fA-F]{6}",str(c.get("accent") or "")): o("ACCENT",c["accent"].lower())
 if c.get("wallpaper"): o("WALL",c["wallpaper"])
@@ -259,7 +260,7 @@ BLACKON=0; [ "$STYLE" != standard ] && BLACKON=1   # 1 = a custom dark style (ma
 if [ "$F_rounded" = 1 ] && [ "$DRY" = 0 ]; then
   # corners, window outline (accent colour if asked for, else a light edge for matte/black, else a soft dark edge) and shadow
   RC="$(dirname "$0")/macmint-rc"; [ -x "$RC" ] || RC=macmint-rc
-  rc_args=(--black "$BLACKON" --outline "$OUTLINE" --accent "$ACCENT" --accent-border "$ACCENT_BORDER" --radius "$CORNER_R" --shadow "$SHADOW_JSON")
+  rc_args=(--black "$BLACKON" --outline "$OUTLINE" --accent "$ACCENT" --accent-border "$ACCENT_BORDER" --radius "$CORNER_R" --shadow "$SHADOW_JSON" --squircle "$SQUIRCLE")
   if "$RC" "${rc_args[@]}" check; then :
   elif [ -f "$HOME/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json" ]; then
     say "window corners / outline / shadow"

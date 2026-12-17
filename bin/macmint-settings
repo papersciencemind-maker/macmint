@@ -632,6 +632,12 @@ class Win(Gtk.Window):
         self.outline.connect("format-value", lambda sc, v: f"{int(v)}%")
         r_out = self.row("Window outline", self.outline, "Edge around windows so dark windows don't blend together (Matte, Pure black, or accent borders)")
         r_rad = self.row("Corner radius", rbox)
+        try:
+            cur_sq = bool(rc["corner-squircle"]["value"])
+        except Exception:
+            cur_sq = False
+        self.squircle = Gtk.Switch(active=bool(s["squircle"]) if "squircle" in s else cur_sq)
+        r_sq = self.row("Squircle corners", self.squircle, "Experimental · the smooth corner shape macOS uses, instead of a plain arc")
 
         # window shadow (drawn by the Rounded Corners extension)
         try:
@@ -662,7 +668,7 @@ class Win(Gtk.Window):
         self.shadow_rows = [r_shsize, r_shoff, r_shop, r_shcol]
 
         self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
-                        self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_out,
+                        self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_out,
                         r_sh, r_shsize, r_shoff, r_shop, r_shcol,
                         self.row("Menu bar height", hbox)])
 
@@ -674,6 +680,7 @@ class Win(Gtk.Window):
             self.vis(self.r_style, dark)                                   # Dark style only exists in Dark mode
             self.vis(self.r_accb, bool(self.accent) and rounded)
             self.vis(r_rad, rounded)
+            self.vis(r_sq, rounded)
             self.vis(r_out, rounded and (custom_style or accent_on))
             self.vis(r_sh, rounded)                                        # shadows come with the rounded-corners extension
             for r in self.shadow_rows:
@@ -690,7 +697,7 @@ class Win(Gtk.Window):
         for w in (self.radius, self.outline, self.shadow_size, self.shadow_off, self.shadow_op):
             w.connect("value-changed", lambda *_: self.rc_schedule())
         self.shadow_col.connect("color-set", lambda *_: self.rc_schedule())
-        for w in (self.round_sw, self.shadow_sw, self.accent_border):
+        for w in (self.round_sw, self.shadow_sw, self.accent_border, self.squircle):
             w.connect("notify::active", lambda *_: self.rc_schedule())
         self.shadow_mode.connect("changed", lambda *_: self.rc_schedule())
         for bt in self.style_btns.values():
@@ -779,7 +786,7 @@ class Win(Gtk.Window):
         black = self.dark.get_active() and self.get_style() != "standard"
         return ["--black", "1" if black else "0", "--outline", str(int(self.outline.get_value())),
                 "--accent", self.accent or "", "--accent-border", "1" if self.accent_border.get_active() else "0",
-                "--radius", str(int(self.radius.get_value())), "--shadow", json.dumps(self.collect()["shadow"])]
+                "--radius", str(int(self.radius.get_value())), "--squircle", "1" if self.squircle.get_active() else "0", "--shadow", json.dumps(self.collect()["shadow"])]
 
     def rc_fire(self):
         self._rc_timer = 0
@@ -1183,6 +1190,7 @@ class Win(Gtk.Window):
                          "rounded": self.round_sw.get_active(), "pureblack": self.get_style() == "black"},
             "dark_style": self.get_style(),
             "accent_border": self.accent_border.get_active(),
+            "squircle": self.squircle.get_active(),
             "shadow": {"enabled": self.shadow_sw.get_active(), "size": int(self.shadow_size.get_value()),
                        "offset": int(self.shadow_off.get_value()), "opacity": int(self.shadow_op.get_value()),
                        "color_mode": self.shadow_mode.get_active_id() or "black",

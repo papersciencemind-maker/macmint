@@ -30,10 +30,30 @@ uniform float border_g;
 uniform float border_b;
 uniform float border_a;
 
+// MacMint: with SQUIRCLE defined (corner.js prepends it) the corners are a superellipse
+// |x|^n + |y|^n = r^n, the smooth "continuous" corner macOS uses, instead of a circular arc.
+// The corner box is a little larger than the radius so the curve looks as round as a plain one.
+#ifdef SQUIRCLE
+const float SQ_N = 4.0;
+const float SQ_K = 1.45;
+#endif
+
 // Signed distance from p to the edge of a rounded box: < 0 inside, > 0 outside
+// (with SQUIRCLE a first-order approximation, accurate to well under a pixel at the edge)
 float rounded_box_sdf(vec2 p, vec2 center, vec2 half_size, float r) {
     vec2 q = abs(p - center) - half_size + r;
+#ifdef SQUIRCLE
+    vec2 qq = max(q, 0.0);
+    if (qq.x > 0. && qq.y > 0.) {
+        vec2 a = pow(qq, vec2(SQ_N));
+        float rho = pow(a.x + a.y, 1. / SQ_N);
+        float g = length(pow(qq, vec2(SQ_N - 1.))) / pow(rho, SQ_N - 1.);
+        return (rho - r) / max(g, 1e-4);
+    }
+    return max(q.x, q.y) - r;
+#else
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+#endif
 }
 
 // sRGB <-> linear light (simple 2.2 gamma approximation)
@@ -74,6 +94,9 @@ void main(void) {
 
     // Top or bottom half decides which corner setting applies
     float r = (pos.y < center.y) ? (corners_top ? radius : 0.) : (corners_bottom ? radius : 0.);
+#ifdef SQUIRCLE
+    r = min(r * SQ_K, min(half_size.x, half_size.y));
+#endif
     float d = rounded_box_sdf(pos, center, half_size, r);
 
     // Anti-aliased window shape

@@ -7,7 +7,7 @@ Used by macmint-apply and by the live preview in macmint-settings.
   macmint-rc [options] apply    edit, then reload only that extension; exit 3 if that didn't take
   macmint-rc reload             reload the extension (a one-frame gap instead of seconds)
 
-options: --black 0|1  --outline N  --accent #rrggbb  --accent-border 0|1  --radius N  --shadow JSON
+options: --black 0|1  --outline N  --accent #rrggbb  --accent-border 0|1  --radius N  --shadow JSON  --squircle 0|1
 """
 import json, os, subprocess, sys, time
 
@@ -37,6 +37,8 @@ def wanted(o):
         bm, bf, bu = "match", "rgba(0,0,0,0.3)", "rgba(0,0,0,0.15)"
     if o["radius"] != "":
         want["corner-radius"] = int(o["radius"])
+    if o["squircle"] != "":
+        want["corner-squircle"] = o["squircle"] == "1"
     want.update({"border-mode": bm, "border-color": bf, "border-color-unfocused": bu})
     if bm == "custom-colors":
         want["border-width"] = 1
@@ -73,7 +75,7 @@ def stale(d):
 
 
 def main(argv):
-    o = {"black": "0", "outline": "30", "accent": "", "accent_border": "0", "radius": "", "shadow": ""}
+    o = {"black": "0", "outline": "30", "accent": "", "accent_border": "0", "radius": "", "shadow": "", "squircle": ""}
     mode, i = None, 0
     while i < len(argv):
         a = argv[i]
@@ -86,6 +88,7 @@ def main(argv):
     if not os.path.isfile(F):
         return 4
     d = json.load(open(F)); want = wanted(o)
+    want = {k: v for k, v in want.items() if k in d}   # a key an older extension doesn't have yet is skipped
     if mode == "check":
         return 0 if (not stale(d) and all(d[k]["value"] == v for k, v in want.items())) else 1
     if mode in ("edit", "apply"):

@@ -44,10 +44,27 @@ uniform float grad_angle;         // gradient direction, radians (0 = left to ri
 uniform float glow;               // 0 = covers what's behind (a shadow), 1 = adds light to it (a glow)
 uniform float hue_offset;         // rainbow rotation, in turns (animated for the focused window)
 
+// MacMint: squircle corners (see corner.glsl); corner.js prepends SQUIRCLE when enabled
+#ifdef SQUIRCLE
+const float SQ_N = 4.0;
+const float SQ_K = 1.45;
+#endif
+
 // Signed distance from p to the edge of a rounded box: < 0 inside, > 0 outside
 float rounded_box_sdf(vec2 p, vec2 center, vec2 half_size, float r) {
     vec2 q = abs(p - center) - half_size + r;
+#ifdef SQUIRCLE
+    vec2 qq = max(q, 0.0);
+    if (qq.x > 0. && qq.y > 0.) {
+        vec2 a = pow(qq, vec2(SQ_N));
+        float rho = pow(a.x + a.y, 1. / SQ_N);
+        float g = length(pow(qq, vec2(SQ_N - 1.))) / pow(rho, SQ_N - 1.);
+        return (rho - r) / max(g, 1e-4);
+    }
+    return max(q.x, q.y) - r;
+#else
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+#endif
 }
 
 // Corner radius for a point above (y < 0) or below the box centre
@@ -95,7 +112,12 @@ float gaussian(float x, float sigma) {
 // Blur across x of one horizontal slice (at height y from the centre) of the rounded box
 float slice_blur_x(float x, float y, float sigma, float r, vec2 half_size) {
     float delta = min(half_size.y - r - abs(y), 0.);
+#ifdef SQUIRCLE
+    float t = min(abs(delta) / max(r, 1e-4), 1.);
+    float half_width = half_size.x - r + r * pow(max(1. - pow(t, SQ_N), 0.), 1. / SQ_N);
+#else
     float half_width = half_size.x - r + sqrt(max(0., r * r - delta * delta));
+#endif
     vec2 integral = 0.5 + 0.5 * erf2((x + vec2(-half_width, half_width)) * (0.7071068 / sigma));
     return integral.y - integral.x;
 }
@@ -113,7 +135,11 @@ float rounded_box_shadow(vec2 p, vec2 half_size, float sigma) {
     float value = 0.;
     for (int i = 0; i < 4; i++) {
         float sy = p.y - y;   // the slice's height relative to the box centre
-        value += slice_blur_x(p.x, sy, sigma, corner_radius_at(sy), half_size) * gaussian(y, sigma) * dy;
+        float cr_s = corner_radius_at(sy);
+#ifdef SQUIRCLE
+        cr_s = min(cr_s * SQ_K, min(half_size.x, half_size.y));
+#endif
+        value += slice_blur_x(p.x, sy, sigma, cr_s, half_size) * gaussian(y, sigma) * dy;
         y += dy;
     }
     return value;
@@ -129,6 +155,9 @@ void main(void) {
     // No shadow under the window itself (it would show through translucent windows)
     vec2 p = pos - center;
     float cr = corner_radius_at(p.y);
+#ifdef SQUIRCLE
+    cr = min(cr * SQ_K, min(half_size.x, half_size.y));
+#endif
     // Cut out a slightly smaller, concentric rounded box, so the shadow continues under
     // the clip's outset band (seamless whether or not the app draws a border line there)
     float dw = rounded_box_sdf(pos, center, half_size - cutout_inset, max(cr - cutout_inset, 0.));

@@ -44,6 +44,7 @@
                 "note-corners",
                 "auto-include",
                 "corner-radius",
+                "corner-squircle",
                 "corners-top",
                 "corners-bottom",
                 "disable-maximized"
@@ -140,6 +141,13 @@
         "step": 1,
         "units": "pixels",
         "tooltip": "The radius of the rounded corners applied to windows that are rounded by default (those not in the exclusion list)."
+    },
+    "corner-squircle": {
+        "type": "switch",
+        "description": "Squircle corners (smooth, like macOS)",
+        "dependency": "auto-include",
+        "default": false,
+        "tooltip": "Use the smooth continuous corner shape instead of a plain circular arc. Takes effect after the extension reloads."
     },
     "corners-top": {
         "type": "switch",

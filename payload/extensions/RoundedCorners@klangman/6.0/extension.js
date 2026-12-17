@@ -261,6 +261,8 @@ class RoundedCorners {
       let refresh = () => this._refreshAllWindows();
       this.settings.bind("auto-include",             "autoInclude",      refresh);
       this.settings.bind("corner-radius",            "cornerRadius",     refresh);
+      // MacMint: squircle corners. Read once here; changing it reloads the extension.
+      CornerEffect.setSquircle(this.settings.getValue("corner-squircle"));
       this.settings.bind("corners-top",              "cornersTop",       refresh);
       this.settings.bind("corners-bottom",           "cornersBottom",    refresh);
       this.settings.bind("disable-maximized",        "disableMaximized", refresh);
