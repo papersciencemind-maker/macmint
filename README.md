@@ -41,4 +41,4 @@ WaveDock and GlassDeck are separate packages; the installer tells you if they're
 - SF Pro and Apple's icons are not redistributable, so Inter + WhiteSur are used.
 
 ## Credits and licenses
-MacMint's own scripts are original. The pack bundles third-party work that keeps its own licenses (see the `LICENSE` files inside `payload/`): WhiteSur GTK theme, BlurCinnamon, RoundedCorners (klangman), transparent-panels (germanfr), cinnamon-maximus (fmete), maximus-buttons/title (hanspr), darkMode (linuxedo), CBlack.
+MacMint's own scripts are original and released under the GPL-3.0 (see `LICENSE`). The pack bundles third-party work that keeps its own licenses (see the `LICENSE` files inside `payload/`): WhiteSur GTK theme, BlurCinnamon, RoundedCorners (klangman), transparent-panels (germanfr), cinnamon-maximus (fmete), maximus-buttons/title (hanspr), darkMode (linuxedo), CBlack.
