@@ -146,7 +146,7 @@
         "type": "switch",
         "description": "Squircle corners (smooth, like macOS)",
         "dependency": "auto-include",
-        "default": false,
+        "default": true,
         "tooltip": "Use the smooth continuous corner shape instead of a plain circular arc. Takes effect after the extension reloads."
     },
     "corners-top": {

@@ -632,12 +632,8 @@ class Win(Gtk.Window):
         self.outline.connect("format-value", lambda sc, v: f"{int(v)}%")
         r_out = self.row("Window outline", self.outline, "Edge around windows so dark windows don't blend together (Matte, Pure black, or accent borders)")
         r_rad = self.row("Corner radius", rbox)
-        try:
-            cur_sq = bool(rc["corner-squircle"]["value"])
-        except Exception:
-            cur_sq = False
-        self.squircle = Gtk.Switch(active=bool(s["squircle"]) if "squircle" in s else cur_sq)
-        r_sq = self.row("Squircle corners", self.squircle, "Experimental · the smooth corner shape macOS uses, instead of a plain arc")
+        self.squircle = Gtk.Switch(active=bool(s["squircle"]) if "squircle" in s else True)   # on by default
+        r_sq = self.row("Squircle corners", self.squircle, "The smooth corner shape macOS uses, instead of a plain arc")
 
         # window shadow (drawn by the Rounded Corners extension)
         try:

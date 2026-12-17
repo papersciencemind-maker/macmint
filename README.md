@@ -25,7 +25,7 @@ Rounded corners are drawn by the Rounded Corners extension. MacMint changes its 
 
 Corner radius, outline and shadow are previewed live too (the extension is reloaded as you change them); closing the window without Apply puts them back.
 
-**Squircle corners (experimental):** switch *Squircle corners* on for the smooth, continuous corner shape macOS uses instead of a plain circular arc. It is built into the bundled Rounded Corners extension (corners, outline and shadow all follow the shape) and is off by default.
+**Squircle corners:** on by default (switch it off in Appearance for plain circular arcs). It is the smooth, continuous corner shape macOS uses, built into the bundled Rounded Corners extension; corners, outline and shadow all follow the shape.
 
 ### Companion apps
 WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **Restore → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).
