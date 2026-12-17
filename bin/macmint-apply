@@ -244,7 +244,8 @@ want={"auto-include":True}
 if r!="": want["corner-radius"]=int(r)
 if black=="1": want.update({"border-mode":"custom-colors","border-width":1,"border-color":f"rgba(255,255,255,{ol/100:g})","border-color-unfocused":f"rgba(255,255,255,{ol/200:g})"})
 else: want.update({"border-mode":"match","border-color":"rgba(0,0,0,0.3)","border-color-unfocused":"rgba(0,0,0,0.15)"})
-sys.exit(0 if all(d[k]["value"]==v for k,v in want.items()) else 1)
+stale=any(e.get("application","").lower()=="wavedock.py" for e in d.get("windows-exclusion-list",{}).get("value",[]))
+sys.exit(0 if (not stale and all(d[k]["value"]==v for k,v in want.items())) else 1)
 PY
   then
     say "window outline / corner radius"
@@ -255,6 +256,9 @@ PY
 import json,sys
 f,r,black,ol=sys.argv[1:5]; ol=int(ol); d=json.load(open(f)); d["auto-include"]["value"]=True
 if "new-install" in d: d["new-install"]["value"]=0
+# the dock itself is a DOCK-type window (never rounded); only its Settings window shares the class, so it must not be excluded
+if "windows-exclusion-list" in d:
+    d["windows-exclusion-list"]["value"]=[e for e in d["windows-exclusion-list"]["value"] if e.get("application","").lower()!="wavedock.py"]
 if r!="": d["corner-radius"]["value"]=int(r)
 if black=="1":
     d["border-mode"]["value"]="custom-colors"; d["border-width"]["value"]=1

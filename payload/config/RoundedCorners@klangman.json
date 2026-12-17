@@ -240,14 +240,6 @@
             },
             {
                 "enabled": true,
-                "application": "Wavedock.py"
-            },
-            {
-                "enabled": true,
-                "application": "wavedock.py"
-            },
-            {
-                "enabled": true,
                 "application": "Glassdeck"
             },
             {
