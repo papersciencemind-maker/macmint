@@ -37,7 +37,7 @@ def make_css(ACCENT):
 .mm-title {{ font-size: 26px; font-weight: 700; }}
 .mm-section {{ font-size: 12px; font-weight: 600; opacity: .55; margin: 6px 6px 0 6px; }}
 .mm-card {{ background: alpha(@theme_fg_color, 0.06); border: 1px solid alpha(@theme_fg_color, 0.10); border-radius: 12px; }}
-.mm-row {{ padding: 10px 14px; }}
+.mm-row {{ padding: 10px 12px 10px 14px; }}
 .mm-sub {{ font-size: 12px; opacity: .6; }}
 .mm-badge {{ border-radius: 7px; min-width: 28px; min-height: 28px; color: #ffffff; }}
 .mm-b0 {{ background: {ACCENT}; }} .mm-b1 {{ background: #bf5af2; }} .mm-b2 {{ background: #30b0c7; }}
@@ -622,7 +622,7 @@ class Win(Gtk.Window):
             rc = json.load(open(HOME + "/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json"))
             cur_r = int(rc["corner-radius"]["value"])
         except Exception:
-            cur_r = 10
+            cur_r = 20
         self.radius = Gtk.SpinButton.new_with_range(0, 25, 1)
         self.radius.set_value(s.get("corner_radius") if s.get("corner_radius") is not None else cur_r)
         rbox = Gtk.Box(spacing=6); rbox.add(self.radius); rbox.add(Gtk.Label(label="px"))

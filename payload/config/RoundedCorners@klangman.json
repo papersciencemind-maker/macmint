@@ -141,7 +141,7 @@
         "step": 1,
         "units": "pixels",
         "tooltip": "The radius of the rounded corners applied to windows that are rounded by default (those not in the exclusion list).",
-        "value": 10
+        "value": 20
     },
     "corners-top": {
         "type": "switch",
