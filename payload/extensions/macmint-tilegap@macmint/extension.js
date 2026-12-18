@@ -15,7 +15,7 @@ class TileGap {
         this.file = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/tilegap.json")
         this.read()
         this.mon = this.file.monitor_file(Gio.FileMonitorFlags.NONE, null)
-        this.mon.connect("changed", () => this.read())
+        this.mon.connect("changed", () => { this.read(); this.relayout() })
         this.log = []
         this.sig0 = global.window_manager.connect("size-change", (wm, actor, change) => this.onChange(actor.meta_window, change))
         this.sig = global.window_manager.connect("size-changed", (wm, actor) => this.onSize(actor.meta_window))
@@ -71,10 +71,31 @@ class TileGap {
         this.timers.add(id)
     }
 
-    place(win, box) {
+    // Settings changed (live preview): move the windows we placed, and the ones still tiled, to the new gap.
+    relayout() {
+        if (this.relayTimer) Mainloop.source_remove(this.relayTimer)
+        this.relayTimer = Mainloop.timeout_add(120, () => {
+            this.relayTimer = 0
+            global.display.list_windows(0).forEach(w => {
+                try {
+                    if (w.minimized || w.get_window_type() !== Meta.WindowType.NORMAL) return
+                    let tiled = this.box(w.tile_mode)
+                    if (tiled && this.cfg.enabled) return this.place(w, tiled)
+                    if (w._mm_box && w._mm_rect) {
+                        let r = w.get_frame_rect(), o = w._mm_rect
+                        if (Math.abs(r.x - o[0]) < 3 && Math.abs(r.y - o[1]) < 3 && Math.abs(r.width - o[2]) < 3 && Math.abs(r.height - o[3]) < 3)
+                            this.place(w, w._mm_box, true)
+                    }
+                } catch (e) { global.logError(e) }
+            })
+            return false
+        })
+    }
+
+    place(win, box, force) {
         try {
-            if (!this.cfg.enabled || win.tile_mode !== undefined && !this.box(win.tile_mode)) return
-            let g = this.cfg.gap, e = this.cfg.edges ? g : 0
+            if (!force && (!this.cfg.enabled || win.tile_mode !== undefined && !this.box(win.tile_mode))) return
+            let g = this.cfg.enabled ? this.cfg.gap : 0, e = this.cfg.enabled && this.cfg.edges ? g : 0
             let wa = win.get_work_area_current_monitor()
             let l = wa.x + box[0] * wa.width, t = wa.y + box[1] * wa.height
             let r = wa.x + box[2] * wa.width, b = wa.y + box[3] * wa.height
@@ -84,6 +105,7 @@ class TileGap {
             this.busy.add(win); win._mm_placed = GLib.get_monotonic_time()
             win.unmaximize(3)    // leaves the tile (a tiled window ignores move_resize_frame)
             win.move_resize_frame(true, Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t))
+            win._mm_box = box; win._mm_rect = [Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t)]
             let id = Mainloop.timeout_add(250, () => { this.timers.delete(id); this.busy.delete(win); return false })
             this.timers.add(id)
         } catch (e) { this.busy.delete(win); global.logError(e) }
@@ -92,6 +114,7 @@ class TileGap {
     destroy() {
         global.window_manager.disconnect(this.sig); global.window_manager.disconnect(this.sig0)
         if (this.mon) this.mon.cancel()
+        if (this.relayTimer) Mainloop.source_remove(this.relayTimer)
         this.timers.forEach(i => Mainloop.source_remove(i))
     }
 }

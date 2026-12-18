@@ -21,6 +21,7 @@ BUTTONS = os.path.join(HERE, "macmint-buttons")
 PANELBG = os.path.join(HERE, "macmint-panelbg")
 MENUBAR_OPTS = os.path.expanduser("~/.config/macmint/menubar.json")
 TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
+SHADOW_LIVE = os.path.expanduser("~/.config/macmint/shadow-live.json")
 GLIMMER_CFG = os.path.expanduser("~/.config/glimmer/config.json")
 GLIMMER_DEFAULTS = {"files": True, "windows": True, "system": True, "web": True, "calc": True, "max_results": 8,
                     "engine": "https://duckduckgo.com/?q={q}", "width": 680, "shadow": "macmint", "shadow_size": 5,
@@ -351,7 +352,7 @@ FEATURES = [
      lambda: running("/usr/bin/glassdeck"), "glassdeck", "preferences-system-symbolic", 4),
     ("spotlight", "Glimmer", "Spotlight-style search. Press Super+Space, type, press Enter: apps, windows, files, maths and web.",
      lambda: running("bin/glimmer"), "glimmer", "system-search-symbolic", 5),
-    ("mackeys", "Mac-style shortcuts", "Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots.",
+    ("mackeys", "Mac-style shortcuts", "Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots. Takes effect when you press Apply.",
      lambda: "<Super>q" in gget("org.cinnamon.desktop.keybindings.wm", "close"), None, "input-keyboard-symbolic", 6),
     ("qtblack", "Black for Qt / KDE apps", "Experimental · Okular, Krita, Kdenlive… follow Matte / Pure black. Needs one of them on; log out and in to apply to every app.",
      lambda: os.path.exists(HOME + "/.config/kdeglobals") and "macmint-black" in open(HOME + "/.config/kdeglobals").read(), None, "applications-graphics-symbolic", 0),
@@ -616,7 +617,7 @@ class Win(Gtk.Window):
                                                               CURSOR_WANT.__setitem__(0, int(sp.get_value()) * 4 // 3),
                                                               self.update_cursor_preview(self.cursors.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
-        self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(), self.tilegap_restore(),
+        self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(), self.tilegap_restore(), self.feature_restore(True),
                                     subprocess.Popen([BUTTONS, "--clean", self.live_initial.get((WMP, "theme")) or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
                                     subprocess.Popen([BLACKIFY, "--clean", self.live_initial.get((IFACE, "gtk-theme")) or ""],
                                                                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
@@ -886,6 +887,13 @@ class Win(Gtk.Window):
             except OSError:
                 return False
         args = self.rc_args()
+        try:
+            sh = self.collect()["shadow"]
+            if sh != getattr(self, "_sh_last", None):
+                self._sh_last = sh
+                json.dump(sh, open(SHADOW_LIVE, "w")); self.gl_preview()
+        except (OSError, KeyError):
+            pass
         if not hasattr(self, "_rc_lock"):
             self._rc_lock = threading.Lock()
         def work():
@@ -897,6 +905,10 @@ class Win(Gtk.Window):
     def rc_restore(self, reload=True):
         """Put the extension's settings back as they were before previewing (reload=False when Apply is about to rewrite them)."""
         orig = getattr(self, "rc_orig", None)
+        try:
+            os.remove(SHADOW_LIVE)
+        except OSError:
+            pass
         if getattr(self, "_rc_timer", 0):
             GLib.source_remove(self._rc_timer); self._rc_timer = 0
         if orig is None:
@@ -1863,6 +1875,8 @@ class Win(Gtk.Window):
             sw.set_active(bool(sf[key]) if key in sf else bool(detect())) if not missing else None
             sw.set_sensitive(not missing)
             self.switches[key] = (sw, missing)
+            if key in self.LIVE_FEATURES:
+                sw.connect("notify::active", lambda w, _p, k=key: self.feature_live(k, w.get_active()))
             right = sw
             if key in self.FEATURE_APP:   # an app of the family: install it right here when it is missing
                 ak = self.FEATURE_APP[key]
@@ -1909,6 +1923,60 @@ class Win(Gtk.Window):
         self.apps_busy = False
         self.refresh_apps(); self.refresh_glimmer_key()
         return box
+
+    # ---- turning a feature on or off shows at once; closing without Apply puts it back
+    LIVE_FEATURES = ("blur", "transparent", "dock", "controlcenter", "spotlight")
+    EXT_UUID = {"blur": "BlurCinnamon@klangman", "transparent": "transparent-panels@germanfr"}
+
+    def feature_apply(self, key, on):
+        if key in self.EXT_UUID:
+            st = Gio.Settings.new("org.cinnamon"); cur = list(st.get_strv("enabled-extensions")); u = self.EXT_UUID[key]
+            if not hasattr(self, "ext_order"):
+                self.ext_order = list(cur)
+            if on and u not in cur:
+                cur.append(u)
+            elif not on and u in cur:
+                cur.remove(u)
+            else:
+                return
+            st.set_strv("enabled-extensions", cur); Gio.Settings.sync()
+        elif key == "dock" and shutil.which("wavedock"):
+            if on:
+                if not running("wavedock.py"):
+                    subprocess.Popen(["wavedock"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            else:
+                subprocess.Popen(["wavedock", "--quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif key == "controlcenter" and shutil.which("glassdeck"):
+            if on:
+                if not running("/usr/bin/glassdeck"):
+                    subprocess.Popen(["glassdeck"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            else:
+                subprocess.run(["pkill", "-f", "/usr/bin/glassdeck"])
+        elif key == "spotlight" and shutil.which("glimmer"):
+            if on:
+                if not running("bin/glimmer"):
+                    subprocess.Popen(["glimmer"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            else:
+                subprocess.run(["pkill", "-f", "bin/glimmer"])
+
+    def feature_live(self, key, on):
+        if not getattr(self, "live_ready", False):
+            return
+        if not hasattr(self, "feat_orig"):
+            self.feat_orig = {}
+        if key not in self.feat_orig:
+            self.feat_orig[key] = not on          # what it was before the first change
+        self.feature_apply(key, on)
+
+    def feature_restore(self, revert=True):
+        orig, self.feat_orig = getattr(self, "feat_orig", {}), {}
+        if revert:
+            for k, was in orig.items():
+                self.feature_apply(k, was)
+            if any(k in self.EXT_UUID for k in orig) and hasattr(self, "ext_order"):   # same order as before
+                st = Gio.Settings.new("org.cinnamon"); cur = list(st.get_strv("enabled-extensions"))
+                if sorted(cur) == sorted(self.ext_order):
+                    st.set_strv("enabled-extensions", self.ext_order); Gio.Settings.sync()
 
     # ---- expandable rows
     def chevron(self):
@@ -1987,6 +2055,18 @@ class Win(Gtk.Window):
         d[key] = val
         os.makedirs(os.path.dirname(GLIMMER_CFG), exist_ok=True)
         json.dump(d, open(GLIMMER_CFG, "w"), indent=2)
+        self.gl_preview()
+
+    def gl_preview(self):
+        """Show Glimmer for a few seconds so the change can be seen."""
+        if getattr(self, "_glp", 0):
+            GLib.source_remove(self._glp)
+        def go():
+            self._glp = 0
+            if shutil.which("glimmer") and running("bin/glimmer"):
+                subprocess.Popen(["glimmer", "--preview"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return False
+        self._glp = GLib.timeout_add(200, go)
 
     def glimmer_settings(self):
         c = self.gl_load()
@@ -2017,7 +2097,7 @@ class Win(Gtk.Window):
         for k_, title, sub in (("windows", "Open windows", "Switch to a window by its name."), ("files", "Files and folders", "Looks through your home folder."),
                                ("system", "System actions", "Lock, sleep, log out, dark mode…"), ("calc", "Calculator", "Type 2+3*4 or 15% of 200."),
                                ("web", "Web search", "Offered when nothing else matches.")):
-            sw = Gtk.Switch(active=bool(c[k_])); sw.connect("notify::active", lambda w, k=k_: self.gl_save(k, w.get_active()))
+            sw = Gtk.Switch(active=bool(c[k_])); sw.connect("notify::active", lambda w, _p, k=k_: self.gl_save(k, w.get_active()))
             rows.append(self.row(title, sw, sub))
         ent = Gtk.Entry(text=str(c["exclude_ext"]), width_chars=22, placeholder_text="log tmp pyc")
         ent.connect("changed", lambda e: self.gl_save("exclude_ext", e.get_text()))
@@ -2116,7 +2196,7 @@ class Win(Gtk.Window):
             if not ok:
                 return
         previewing = bool(self.live_cur)
-        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore()
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore(); self.feature_restore(False)
         self.live_revert()   # save what is applied, not a preview
         self.status.set_text("Saving…")
         def work():
@@ -2132,7 +2212,7 @@ class Win(Gtk.Window):
         return False
 
     def on_restore_setup(self, name):
-        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore(); self.live_revert()
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore(); self.feature_restore(False); self.live_revert()
         self.status.set_text(f"Restoring “{name}”…"); self.apply_btn.set_sensitive(False); self.spinner.start()
         def work():
             p = subprocess.run([APPLY, "--quiet", "--revert", name], capture_output=True, text=True)
@@ -2308,7 +2388,7 @@ class Win(Gtk.Window):
 
     def run(self, args, msg):
         previewing = bool(self.live_cur)
-        self.panel_restore(False); self.panelbg_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore()
+        self.panel_restore(False); self.panelbg_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore(); self.feature_restore(False)
         self.rc_restore(False)  # Apply rewrites the extension's settings itself; the return point must see the real before-state
         self.live_revert()  # the "previous" return point must record the real before-state, not a preview
         self.status.set_text(msg); self.apply_btn.set_sensitive(False); self.spinner.start()
