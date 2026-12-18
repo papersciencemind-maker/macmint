@@ -8,7 +8,6 @@
         "description": "Window Buttons Style  (Example: minimize:maximize:close:icon)",
         "default": "minimize:maximize:close"
     },
-    
     "buttons-theme": {
         "type": "combobox",
         "default": "default",
@@ -20,7 +19,12 @@
             "Radiance": "Radiance",
             "UniMetro": "UniMetro",
             "UniMetro-Black": "UniMetro-Black",
-            "Vimix": "Vimix"
+            "Vimix": "Vimix",
+            "MacMint plain": "MacMint-color",
+            "MacMint shaded": "MacMint-glossy",
+            "MacMint symbols": "MacMint-symbols",
+            "MacMint grey": "MacMint-grey",
+            "MacMint outline": "MacMint-outline"
         },
         "tooltip": "Please select a theme for window buttons"
     },

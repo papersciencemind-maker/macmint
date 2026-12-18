@@ -37,7 +37,7 @@ if c.get("mode") in ("dark","light"): o("MODE",c["mode"])
 if c.get("font"): o("FONT",c["font"])
 if c.get("dark_style") in ("standard","matte","black"): o("STYLE",c["dark_style"])
 if c.get("accent_border"): o("ACCENT_BORDER",1)
-if c.get("button_style") in ("color","symbols","grey","outline"): o("BTN_STYLE",c["button_style"])
+if c.get("button_style") in ("color","glossy","symbols","grey","outline"): o("BTN_STYLE",c["button_style"])
 if "squircle" in c: o("SQUIRCLE",1 if c["squircle"] else 0)
 if isinstance(c.get("shadow"),dict) and c["shadow"]: o("SHADOW_JSON",json.dumps(c["shadow"]))
 if re.fullmatch(r"#[0-9a-fA-F]{6}",str(c.get("accent") or "")): o("ACCENT",c["accent"].lower())
@@ -213,7 +213,7 @@ fi
 # Instance ids are fixed high numbers so we never collide with the user's own applets.
 say "building the macOS-style menu bar"
 L_BTN=9101; L_TITLE=9102; M_MENU=9103; M_SEP=9104
-BTNSTYLE='close:minimize:maximize'; BTNTHEME='Mac-OS-X'
+BTNSTYLE='close:minimize:maximize'; BTNTHEME="MacMint-$BTN_STYLE"
 [ "$BTN_LEFT" = 0 ] && { BTNSTYLE='minimize:maximize:close'; BTNTHEME='default'; }
 
 put_spice_id(){ local uuid=$1 id=$2 src=$3; local f="$SPICES/$uuid/$id.json"; run mkdir -p "$SPICES/$uuid"
@@ -227,6 +227,8 @@ json.dump(d,open(dst,"w"),indent=4)
 PY
   fi; }
 put_spice_id maximus-buttons@hanspr $L_BTN   "$PAYLOAD/config/maximus-buttons.json"
+# the panel buttons (shown when a window is maximized) follow the same button style
+[ "$DRY" = 1 ] || [ -z "$BB" ] || "$BB" --panel-theme "$BTNTHEME" || true
 put_spice_id maximus-title@hanspr   $L_TITLE "$PAYLOAD/config/maximus-title.json"
 
 APPLETS_VALUE="[\
