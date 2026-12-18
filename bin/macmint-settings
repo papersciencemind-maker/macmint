@@ -688,16 +688,18 @@ class Win(Gtk.Window):
         self.pb_color = Gtk.ColorButton(); self.pb_color.set_use_alpha(False)
         _c = Gdk.RGBA(); _c.parse(pb["color"]); self.pb_color.set_rgba(_c)
         csrc_box = Gtk.Box(spacing=8); csrc_box.pack_start(csrc, False, False, 0); csrc_box.pack_start(self.pb_color, False, False, 0)
-        def spin(v):
-            c = Gtk.ComboBoxText()
-            c.append("0", "Default")
-            for n in range(9, 25):
-                c.append(str(n), f"{n} pt")
-            c.set_active_id(str(v) if v and str(v) in [str(n) for n in range(9, 25)] else "0")
-            c.connect("changed", lambda *_: self.preview_panelbg())
-            c.get_value = lambda c=c: float(c.get_active_id() or 0)
-            return c
-        self.pb_title_size = spin(pb.get("title_size", 0)); self.pb_clock_size = spin(pb.get("clock_size", 0))
+        self._pb0 = pb
+        dflt = self.panel_text_defaults()
+        def spin(v, d):
+            sp = Gtk.SpinButton.new_with_range(8, 24, 1); sp.set_value(v if v else d); sp.set_width_chars(3)
+            sp._default = d
+            sp.connect("value-changed", lambda *_: self.preview_panelbg())
+            rb = Gtk.Button(label="Reset"); rb.get_style_context().add_class("mm-soft")
+            rb.connect("clicked", lambda *_, sp=sp: sp.set_value(sp._default))
+            box = Gtk.Box(spacing=8); box.pack_start(sp, False, False, 0); box.pack_start(Gtk.Label(label="pt"), False, False, 0); box.pack_start(rb, False, False, 0)
+            sp._box = box
+            return sp
+        self.pb_title_size = spin(pb.get("title_size", 0), dflt[0]); self.pb_clock_size = spin(pb.get("clock_size", 0), dflt[1])
         self.pb_widgets = (pseg, self.pb_strength, self.pb_tshadow, wseg, csrc_box, self.pb_opacity)
         self.pb_color.connect("color-set", lambda *_: (self.pbsrc_btns["custom"].set_active(True), self.preview_panelbg()))
         self.pb_opacity.connect("value-changed", lambda *_: self.preview_panelbg())
@@ -935,6 +937,34 @@ class Win(Gtk.Window):
         except ValueError:
             return {"style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular", "color": "#0a84ff", "color_src": "accent", "opacity": 60, "title_size": 0, "clock_size": 0}
 
+    @staticmethod
+    def size_val(sp):
+        v = int(sp.get_value())
+        return 0 if v == sp._default else v   # the theme's own size is stored as "default"
+
+    def panel_text_defaults(self):
+        """The theme's size in pt of the window title and of the clock text, measured on the real panel (fallbacks 12 and 9)."""
+        js = ("let r=[];let w=a=>{try{if(a.get_text&&a.get_text()&&a.get_theme_node){let f=a.get_theme_node().get_font();"
+              "let p=a.get_parent();r.push((p&&p.get_style_class_name&&/mm-title/.test(String(p.get_parent().get_style_class_name()))?'T':'')+"
+              "(/\\d{1,2}:\\d\\d/.test(a.get_text())?'C':'')+':'+f.get_size()/1024)}}catch(e){};"
+              "(a.get_children?a.get_children():[]).forEach(w)};Main.getPanels().forEach(p=>{if(p)w(p.actor)});r.join(',')")
+        t, c = 12, 9
+        st = getattr(self, "_pb0", None) or {}
+        if st.get("def_title") and st.get("def_clock"):   # measured earlier, while no custom size was applied
+            return st["def_title"], st["def_clock"]
+        try:
+            out = subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
+                                  "--method", "org.Cinnamon.Eval", js], capture_output=True, text=True, timeout=4).stdout
+            for m_ in re.finditer(r"([TC]):([0-9.]+)", out):
+                px = float(m_.group(2)); pt = max(8, min(24, round(px * 0.75)))
+                if m_.group(1) == "T": t = pt
+                else: c = pt
+        except Exception:
+            pass
+        if not st.get("title_size") and not st.get("clock_size"):
+            subprocess.run([PANELBG, "set-json", json.dumps({"def_title": t, "def_clock": c}), "--no-reload"], capture_output=True)
+        return t, c
+
     def panelbg_value(self):
         c = self.pb_color.get_rgba()
         custom = "#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
@@ -943,7 +973,7 @@ class Win(Gtk.Window):
                 "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight(),
                 "color_src": src, "color": (self.accent or DEFAULT_ACCENT) if src == "accent" else custom,
                 "opacity": int(self.pb_opacity.get_value()),
-                "title_size": int(self.pb_title_size.get_value()), "clock_size": int(self.pb_clock_size.get_value())}
+                "title_size": self.size_val(self.pb_title_size), "clock_size": self.size_val(self.pb_clock_size)}
 
     def _panelbg_run(self, val, reload=True):
         if not hasattr(self, "_pbg_lock"):
@@ -1052,8 +1082,8 @@ class Win(Gtk.Window):
         r_op = self.row("Opacity", opacity, "0 is see-through, 100 is solid · dark or light text is chosen to suit the color")
         self.card(box, [self.menubar_rows[1], r_str, r_col, r_op])
         self.section(box, "Text size")
-        self.card(box, [self.row("Window title", self.pb_title_size, "The app name or window title in the middle of the bar"),
-                        self.row("Clock and status text", self.pb_clock_size, "Date and time, and the small texts beside the icons")])
+        self.card(box, [self.row("Window title", self.pb_title_size._box, f"The app name or window title in the middle of the bar · theme size {self.pb_title_size._default} pt"),
+                        self.row("Clock and status text", self.pb_clock_size._box, f"Date and time, and the small texts beside the icons · theme size {self.pb_clock_size._default} pt")])
         self.section(box, "Text and icons")
         self.card(box, [self.row("Text shadow", tshadow, "A soft shadow under the clock, menus and icons so they stay readable"),
                         self.row("Text weight", wseg, "A little heavier text is easier to read over a picture")])

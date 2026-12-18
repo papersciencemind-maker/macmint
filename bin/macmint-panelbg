@@ -26,7 +26,7 @@ MAP = {"color": "panel-semi-transparent", "auto": "panel-transparent-with-shadow
 WEIGHT = {"regular": 400, "medium": 500, "semibold": 600}
 DEFAULT = {"style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
            "color": "#0a84ff", "color_src": "accent", "opacity": 60,
-           "title_size": 0, "clock_size": 0}
+           "title_size": 0, "clock_size": 0, "def_title": 0, "def_clock": 0}
 
 
 def load_state():
@@ -45,6 +45,8 @@ def load_state():
     d["text_shadow"] = max(0, min(100, int(d["text_shadow"])))
     d["weight"] = d["weight"] if d["weight"] in WEIGHT else "regular"
     d["opacity"] = max(0, min(100, int(d["opacity"])))
+    for k in ("def_title", "def_clock"):
+        d[k] = int(d[k]) if 8 <= int(d[k]) <= 24 else 0
     for k in ("title_size", "clock_size"):
         d[k] = int(d[k]) if 8 <= int(d[k]) <= 24 else 0
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(d["color"])):
