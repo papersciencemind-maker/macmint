@@ -140,6 +140,48 @@ def reload_ext():
     _eval("global.window_manager.emit('switch-workspace', global.screen.get_active_workspace_index(), global.screen.get_active_workspace_index(), 0); 'ok'")
 
 
+def _payload():
+    here = os.path.dirname(os.path.realpath(__file__))
+    for c in (os.path.join(here, "..", "payload"), "/usr/share/macmint/payload"):
+        if os.path.isdir(c):
+            return os.path.realpath(c)
+    return None
+
+
+def ensure():
+    """Make sure the running extension and title applet are the current MacMint copies, so every setting is live.
+    Copies the files if they differ, and reloads whatever is running an older version. Quick when all is current."""
+    import shutil, time
+    pl = _payload()
+    if not pl:
+        return 1
+    home = os.path.expanduser("~/.local/share/cinnamon")
+    reload_e = reload_a = False
+    for kind, uuid, files in (("extensions", UUID, ("extension.js", "stylesheet.css", "macmint-panel.css", "metadata.json")),
+                              ("applets", "maximus-title@hanspr", ("applet.js",))):
+        src, dst = os.path.join(pl, kind, uuid), os.path.join(home, kind, uuid)
+        if not os.path.isdir(src) or not os.path.isdir(dst):
+            continue
+        for f in files:
+            a, b = os.path.join(src, f), os.path.join(dst, f)
+            if os.path.exists(a) and (not os.path.exists(b) or open(a, "rb").read() != open(b, "rb").read()):
+                shutil.copy2(a, b)
+                if kind == "extensions": reload_e = True
+                else: reload_a = True
+    try:
+        ready = open(os.path.expanduser("~/.config/macmint/ext-ready")).read().strip() == "2"
+    except OSError:
+        ready = False
+    if reload_e or not ready:
+        reload_ext(); time.sleep(0.3)
+    has_title = "true" in _eval("let f=false;let w=a=>{try{if((a.get_style_class_name()||'').indexOf('mm-title')>=0)f=true}catch(e){};"
+                                "(a.get_children?a.get_children():[]).forEach(w)};Main.getPanels().forEach(p=>{if(p)w(p.actor)});f")
+    if reload_a or (not has_title and os.path.isdir(os.path.join(home, "applets", "maximus-title@hanspr"))):
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
+                        "--method", "org.Cinnamon.ReloadXlet", "maximus-title@hanspr", "APPLET"], capture_output=True)
+    return 0
+
+
 def set_state(new, reload=True):
     old = load_state()
     d = {**DEFAULT, **old, **{k: v for k, v in new.items() if k in DEFAULT and v is not None}}
@@ -161,6 +203,8 @@ def set_state(new, reload=True):
 def main(a):
     if a[:1] == ["get"]:
         print(json.dumps(load_state())); return 0
+    if a[:1] == ["ensure"]:
+        return ensure()
     if a[:1] == ["reload"]:
         reload_ext(); return 0
     reload = "--no-reload" not in a

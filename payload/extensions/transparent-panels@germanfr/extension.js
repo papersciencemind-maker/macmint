@@ -122,6 +122,7 @@ MyExtension.prototype = {
 			this._mm_mon = this._mm_file.monitor_file(Gio.FileMonitorFlags.NONE, null);
 			this._mm_mon.connect("changed", () => this._mm_refresh());
 			this._mm_read();
+			GLib.file_set_contents(dir + "/ext-ready", "2\n");   // tells MacMint Settings this copy can paint the bar live
 		} catch (e) { global.logError(e); }
 	},
 
