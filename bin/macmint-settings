@@ -24,7 +24,8 @@ TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
 SHADOW_LIVE = os.path.expanduser("~/.config/macmint/shadow-live.json")
 GLIMMER_CFG = os.path.expanduser("~/.config/glimmer/config.json")
 GLIMMER_DEFAULTS = {"files": True, "windows": True, "system": True, "web": True, "calc": True, "max_results": 8,
-                    "engine": "https://duckduckgo.com/?q={q}", "width": 680, "shadow": "macmint", "shadow_size": 5,
+                    "engine": "https://duckduckgo.com/?q={q}", "width": 680, "background": "white", "border": "accent",
+                    "border_color": "#0a84ff", "border_opacity": 60, "shadow": "macmint", "shadow_size": 5,
                     "shadow_offset": 3, "shadow_opacity": 20, "exclude_ext": "log tmp pyc o bak swp"}
 ENGINES = [("DuckDuckGo", "https://duckduckgo.com/?q={q}"), ("Google", "https://www.google.com/search?q={q}"),
            ("Bing", "https://www.bing.com/search?q={q}"), ("Brave", "https://search.brave.com/search?q={q}"),
@@ -2076,6 +2077,29 @@ class Win(Gtk.Window):
         gbox = Gtk.Box(spacing=10); gbox.pack_start(self.gl_msg, False, False, 0); gbox.pack_start(self.gl_btn, False, False, 0)
         self.gl_row = self.row("Shortcut", gbox, "Click, then press the keys you want (Alt + Super works too). Esc cancels, Backspace removes it.")
         rows = [self.gl_row]
+        # background and border
+        bseg, _gb, bbtns = self.segmented([("white", "White"), ("system", "System"), ("dark", "Dark")], c["background"])
+        for k_, b_ in bbtns.items():
+            b_.connect("toggled", lambda b, k=k_: b.get_active() and self.gl_save("background", k))
+        rows.append(self.row("Background", bseg, "White by default. System follows light or dark mode."))
+        brseg, get_br, brbtns = self.segmented([("accent", "Accent"), ("custom", "Custom"), ("none", "None")], c["border"])
+        cbtn = Gtk.ColorButton(); cbtn.set_use_alpha(False)
+        _rgba = Gdk.RGBA(); _rgba.parse(c["border_color"]); cbtn.set_rgba(_rgba)
+        def hexof(btn):
+            q = btn.get_rgba(); return "#%02x%02x%02x" % (round(q.red * 255), round(q.green * 255), round(q.blue * 255))
+        cbtn.connect("color-set", lambda b: self.gl_save("border_color", hexof(b)))
+        bopsc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5); bopsc.set_value(c["border_opacity"])
+        bopsc.set_size_request(180, -1); bopsc.set_draw_value(False)
+        bopsc.connect("value-changed", lambda sc: self.gl_save("border_opacity", int(sc.get_value())))
+        bbox = Gtk.Box(spacing=8); bbox.pack_start(brseg, False, False, 0); bbox.pack_start(cbtn, False, False, 0)
+        bor_rows = [self.row("Border color", cbtn), self.row("Border opacity", bopsc)]
+        def show_border():
+            for r_, vis in ((bor_rows[0], get_br() == "custom"), (bor_rows[1], get_br() != "none")):
+                r_.set_no_show_all(False); r_.show_all() if vis else r_.hide(); r_.set_no_show_all(True)
+        for k_, b_ in brbtns.items():
+            b_.connect("toggled", lambda b, k=k_: b.get_active() and (self.gl_save("border", k), show_border()))
+        rows.append(self.row("Border", brseg, "Accent uses your MacMint accent color."))
+        rows += bor_rows
         # shadow
         seg, get_sh, btns = self.segmented([("macmint", "Like windows"), ("custom", "Custom"), ("off", "Off")], c["shadow"])
         def spin(lo, hi, step, v):
@@ -2112,7 +2136,7 @@ class Win(Gtk.Window):
         sp_w = spin(480, 900, 20, int(c["width"])); sp_w.connect("value-changed", lambda sp: self.gl_save("width", int(sp.get_value())))
         rows.append(self.row("Results shown", sp_n)); rows.append(self.row("Window width", sp_w, "In pixels."))
         card = self.sub_card(rows)
-        card.show_all(); show_custom()
+        card.show_all(); show_custom(); show_border()
         return card
 
     # ------------------------------------------------------------------ Restore

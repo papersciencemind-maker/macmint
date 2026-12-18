@@ -41,7 +41,7 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Everything previews live:** colours, fonts, cursor size, menu bar, tile gaps (windows already tiled move to the new gap as you change it), Glimmer's look (it pops up while you change it), and switching Blur, Transparent menu bar, WaveDock, GlassDeck or Glimmer on and off. Closing Settings without *Apply* puts everything back. Only Mac-style shortcuts and Black for Qt wait for *Apply*.
 
-**App settings inside Features:** press the arrow on WaveDock, GlassDeck or Glimmer to open their settings right there (Glimmer: shortcut, shadow, what it searches, file types to skip, search engine, size; changes are live). *More to install* folds away until you open it. Appearance also has **Cursor size**.
+**App settings inside Features:** press the arrow on WaveDock, GlassDeck or Glimmer to open their settings right there (Glimmer: shortcut, background, border colour and opacity, shadow, what it searches, file types to skip, search engine, size; changes are live). *More to install* folds away until you open it. Appearance also has **Cursor size**.
 
 **Menu bar applet:** `macmint-menubar` is MacMint's own applet (window buttons and window title, one role per instance) replacing the two Maximus applets; the style, text size and background of the menu bar all follow your Settings live.
 
