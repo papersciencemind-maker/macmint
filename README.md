@@ -39,9 +39,9 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Tiling gaps:** Appearance → Tiling leaves a gap (in pixels) between tiled windows, optionally around the screen edges too; it applies the next time you tile a window. The menu bar turns solid whenever any window touches it, not only a maximized one.
 
-**Everything previews live:** colours, fonts, cursor size, menu bar, tile gaps (windows already tiled move to the new gap as you change it), Glimmer's look (it pops up while you change it), and switching Blur, Transparent menu bar, WaveDock, GlassDeck or Glimmer on and off. Closing Settings without *Apply* puts everything back. Only Mac-style shortcuts and Black for Qt wait for *Apply*.
+**Everything previews live:** colours, fonts, cursor size, menu bar, tile gaps (windows already tiled move to the new gap as you change it), and switching Blur, Transparent menu bar, WaveDock, GlassDeck or Glimmer on and off. Closing Settings without *Apply* puts everything back. Only Mac-style shortcuts and Black for Qt wait for *Apply*.
 
-**App settings inside Features:** press the arrow on WaveDock, GlassDeck or Glimmer to open their settings right there (Glimmer: shortcut, background, border colour and opacity, shadow, what it searches, file types to skip, search engine, size; changes are live). *More to install* folds away until you open it. Appearance also has **Cursor size**.
+**App settings inside Features:** press the arrow on WaveDock, GlassDeck or Glimmer to open their settings right there (Glimmer: shortcut, background, border colour and opacity, what it searches, file types to skip, search engine, size; changes save at once and apply the next time Glimmer opens). *More to install* folds away until you open it. Appearance also has **Cursor size**.
 
 **Apps that draw their own frame:** Appearance lists the apps MacMint must not add a second rounded frame to (Glimmer, Ulauncher-style launchers, tablet drivers…). Add one by its window class or press *Pick a window…* and click the app; it takes effect at once.
 

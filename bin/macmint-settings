@@ -21,12 +21,10 @@ BUTTONS = os.path.join(HERE, "macmint-buttons")
 PANELBG = os.path.join(HERE, "macmint-panelbg")
 MENUBAR_OPTS = os.path.expanduser("~/.config/macmint/menubar.json")
 TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
-SHADOW_LIVE = os.path.expanduser("~/.config/macmint/shadow-live.json")
 GLIMMER_CFG = os.path.expanduser("~/.config/glimmer/config.json")
 GLIMMER_DEFAULTS = {"files": True, "windows": True, "system": True, "web": True, "calc": True, "max_results": 8,
                     "engine": "https://duckduckgo.com/?q={q}", "width": 680, "background": "white", "bg_color": "#ffffff", "bg_opacity": 97, "border": "accent",
-                    "border_color": "#0a84ff", "border_opacity": 60, "shadow": "macmint", "shadow_size": 5,
-                    "shadow_offset": 3, "shadow_opacity": 20, "exclude_ext": "log tmp pyc o bak swp"}
+                    "border_color": "#0a84ff", "border_opacity": 60, "exclude_ext": "log tmp pyc o bak swp"}
 ENGINES = [("DuckDuckGo", "https://duckduckgo.com/?q={q}"), ("Google", "https://www.google.com/search?q={q}"),
            ("Bing", "https://www.bing.com/search?q={q}"), ("Brave", "https://search.brave.com/search?q={q}"),
            ("Ecosia", "https://www.ecosia.org/search?q={q}")]
@@ -940,13 +938,6 @@ class Win(Gtk.Window):
             except OSError:
                 return False
         args = self.rc_args()
-        try:
-            sh = self.collect()["shadow"]
-            if sh != getattr(self, "_sh_last", None):
-                self._sh_last = sh
-                json.dump(sh, open(SHADOW_LIVE, "w")); self.gl_preview()
-        except (OSError, KeyError):
-            pass
         if not hasattr(self, "_rc_lock"):
             self._rc_lock = threading.Lock()
         def work():
@@ -958,10 +949,6 @@ class Win(Gtk.Window):
     def rc_restore(self, reload=True):
         """Put the extension's settings back as they were before previewing (reload=False when Apply is about to rewrite them)."""
         orig = getattr(self, "rc_orig", None)
-        try:
-            os.remove(SHADOW_LIVE)
-        except OSError:
-            pass
         if getattr(self, "_rc_timer", 0):
             GLib.source_remove(self._rc_timer); self._rc_timer = 0
         if orig is None:
@@ -2108,18 +2095,6 @@ class Win(Gtk.Window):
         d[key] = val
         os.makedirs(os.path.dirname(GLIMMER_CFG), exist_ok=True)
         json.dump(d, open(GLIMMER_CFG, "w"), indent=2)
-        self.gl_preview()
-
-    def gl_preview(self):
-        """Show Glimmer for a few seconds so the change can be seen."""
-        if getattr(self, "_glp", 0):
-            GLib.source_remove(self._glp)
-        def go():
-            self._glp = 0
-            if shutil.which("glimmer") and running("bin/glimmer"):
-                subprocess.Popen(["glimmer", "--preview"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return False
-        self._glp = GLib.timeout_add(200, go)
 
     def glimmer_settings(self):
         c = self.gl_load()
@@ -2159,23 +2134,8 @@ class Win(Gtk.Window):
             b_.connect("toggled", lambda b, k=k_: b.get_active() and brsw.get_active() and (self.gl_save("border", k), show_border()))
         rows.append(self.row("Border", brsw, "A thin line around the search bar."))
         rows += bor_rows
-        # shadow
-        seg, get_sh, btns = self.segmented([("macmint", "Like windows"), ("custom", "Custom"), ("off", "Off")], c["shadow"])
         def spin(lo, hi, step, v):
             sp = Gtk.SpinButton.new_with_range(lo, hi, step); sp.set_value(v); sp.set_width_chars(3); return sp
-        sp_size, sp_off, sp_op = spin(0, 20, 1, c["shadow_size"]), spin(0, 20, 1, c["shadow_offset"]), spin(0, 100, 5, c["shadow_opacity"])
-        custom = [self.row("Shadow size", sp_size), self.row("Shadow offset", sp_off), self.row("Shadow strength", sp_op)]
-        def show_custom():
-            for r_ in custom:
-                r_.set_no_show_all(False)
-                r_.show_all() if get_sh() == "custom" else r_.hide()
-                r_.set_no_show_all(True)
-        for k_, b_ in btns.items():
-            b_.connect("toggled", lambda b, k=k_: b.get_active() and (self.gl_save("shadow", k), show_custom()))
-        for sp_, k_ in ((sp_size, "shadow_size"), (sp_off, "shadow_offset"), (sp_op, "shadow_opacity")):
-            sp_.connect("value-changed", lambda sp, k=k_: self.gl_save(k, int(sp.get_value())))
-        rows.append(self.row("Shadow", seg, "Like windows follows the window shadow you set in Appearance."))
-        rows += custom
         # sources
         for k_, title, sub in (("windows", "Open windows", "Switch to a window by its name."), ("files", "Files and folders", "Looks through your home folder."),
                                ("system", "System actions", "Lock, sleep, log out, dark mode…"), ("calc", "Calculator", "Type 2+3*4 or 15% of 200."),
@@ -2195,7 +2155,7 @@ class Win(Gtk.Window):
         sp_w = spin(480, 900, 20, int(c["width"])); sp_w.connect("value-changed", lambda sp: self.gl_save("width", int(sp.get_value())))
         rows.append(self.row("Results shown", sp_n)); rows.append(self.row("Window width", sp_w, "In pixels."))
         card = self.sub_card(rows)
-        card.show_all(); show_custom(); show_border(); show_bg()
+        card.show_all(); show_border(); show_bg()
         return card
 
     # ------------------------------------------------------------------ Restore
