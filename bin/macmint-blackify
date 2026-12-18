@@ -91,6 +91,10 @@ def clean(keep):
             shutil.rmtree(os.path.join(THEMES, n), ignore_errors=True)
 
 
+# the window manager takes the title bar's height from the GTK theme: a touch taller than WhiteSur's 32px
+TITLEBAR_CSS = "\nheaderbar.default-decoration { min-height: 36px; }\n"
+
+
 def main(argv):
     if argv[:1] == ["--clean"]:
         clean(set(argv[1:])); return 0
@@ -129,7 +133,8 @@ def main(argv):
         for fn in ("gtk-dark.css", "gtk.css"):
             css = subprocess.run(["gresource", "extract", gr, f"/org/gnome/theme/{fn}"], capture_output=True, text=True)
             if css.returncode == 0 and css.stdout:
-                open(os.path.join(d, fn), "w").write(recolor(css.stdout, black, shift, hexmap, rgbmap))
+                extra = TITLEBAR_CSS if sub == "gtk-3.0" else ""
+                open(os.path.join(d, fn), "w").write(recolor(css.stdout, black, shift, hexmap, rgbmap) + extra)
     # GTK2 theme (also what Qt5 apps use through the "gtk2" platform theme)
     for root_, _, files in os.walk(os.path.join(dst, "gtk-2.0")):
         for fn in files:

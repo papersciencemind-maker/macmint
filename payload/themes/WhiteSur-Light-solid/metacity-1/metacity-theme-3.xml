@@ -29,8 +29,8 @@
 	<distance name="right_titlebar_edge" value="6" />
 	<distance name="title_vertical_pad" value="0" />
 	<aspect_ratio name="button" value="1.0" />
-	<border name="title_border" left="10" right="10" top="6" bottom="6" />
-	<border name="button_border" left="2" right="2" top="6" bottom="6" />
+	<border name="title_border" left="10" right="10" top="8" bottom="8" />
+	<border name="button_border" left="2" right="2" top="8" bottom="8" />
 </frame_geometry>
 
 <frame_geometry name="normal_unfocused" title_scale="medium" rounded_top_left="10" rounded_top_right="10" parent="normal" />
@@ -82,8 +82,8 @@
 
 <frame_geometry name="modal" title_scale="medium" hide_buttons="false" rounded_top_left="10" rounded_top_right="10" rounded_bottom_right="false" rounded_bottom_left="false" parent="small">
 	<distance name="title_vertical_pad" value="0" />
-	<border name="title_border" left="10" right="10" top="6" bottom="6" />
-	<border name="button_border" left="2" right="2" top="6" bottom="6" />
+	<border name="title_border" left="10" right="10" top="8" bottom="8" />
+	<border name="button_border" left="2" right="2" top="8" bottom="8" />
 </frame_geometry>
 
 <frame_geometry name="attached" title_scale="small" hide_buttons="true" rounded_top_left="8" rounded_top_right="8" parent="small">
