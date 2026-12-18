@@ -1,0 +1,28 @@
+/* ===================================================================
+ * MacMint: text on the transparent menu bar. The extension adds these helper classes to the panel
+ * (chosen in MacMint Settings > Menu bar) and paints the bar's background itself.
+ * ===================================================================*/
+#panel.mm-dark StLabel, #panel.mm-dark .panel-button, #panel.mm-dark .applet-label, #panel.mm-dark .system-status-icon, #panel.mm-dark StIcon { color: #1d1d1f; }
+#panel.mm-sh0 StLabel { text-shadow: none; }
+#panel.mm-sh0 StIcon { icon-shadow: none; }
+#panel.mm-sh0.mm-dark StLabel { text-shadow: none; }
+#panel.mm-sh0.mm-dark StIcon { icon-shadow: none; }
+#panel.mm-sh1 StLabel { text-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+#panel.mm-sh1 StIcon { icon-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+#panel.mm-sh1.mm-dark StLabel { text-shadow: 0 1px 3px rgba(255,255,255,0.12); }
+#panel.mm-sh1.mm-dark StIcon { icon-shadow: 0 1px 3px rgba(255,255,255,0.12); }
+#panel.mm-sh2 StLabel { text-shadow: 0 1px 3px rgba(0,0,0,0.45); }
+#panel.mm-sh2 StIcon { icon-shadow: 0 1px 3px rgba(0,0,0,0.45); }
+#panel.mm-sh2.mm-dark StLabel { text-shadow: 0 1px 3px rgba(255,255,255,0.23); }
+#panel.mm-sh2.mm-dark StIcon { icon-shadow: 0 1px 3px rgba(255,255,255,0.23); }
+#panel.mm-sh3 StLabel { text-shadow: 0 1px 3px rgba(0,0,0,0.65); }
+#panel.mm-sh3 StIcon { icon-shadow: 0 1px 3px rgba(0,0,0,0.65); }
+#panel.mm-sh3.mm-dark StLabel { text-shadow: 0 1px 3px rgba(255,255,255,0.33); }
+#panel.mm-sh3.mm-dark StIcon { icon-shadow: 0 1px 3px rgba(255,255,255,0.33); }
+#panel.mm-sh4 StLabel { text-shadow: 0 1px 3px rgba(0,0,0,0.85); }
+#panel.mm-sh4 StIcon { icon-shadow: 0 1px 3px rgba(0,0,0,0.85); }
+#panel.mm-sh4.mm-dark StLabel { text-shadow: 0 1px 3px rgba(255,255,255,0.42); }
+#panel.mm-sh4.mm-dark StIcon { icon-shadow: 0 1px 3px rgba(255,255,255,0.42); }
+#panel.mm-w4 StLabel { font-weight: 400; }
+#panel.mm-w5 StLabel { font-weight: 500; }
+#panel.mm-w6 StLabel { font-weight: 600; }

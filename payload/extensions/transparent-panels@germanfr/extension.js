@@ -21,6 +21,7 @@ const UUID = "transparent-panels@germanfr";
 
 const Gettext = imports.gettext;
 const GLib = imports.gi.GLib;
+const Gio = imports.gi.Gio;
 const Main = imports.ui.main;
 const MessageTray = imports.ui.messageTray;
 const Panel = imports.ui.panel;
@@ -82,7 +83,50 @@ MyExtension.prototype = {
 		Gettext.bindtextdomain(meta.uuid, GLib.get_home_dir() + "/.local/share/locale");
 	},
 
+	// ---- MacMint: look of the transparent panel, read from ~/.config/macmint/panelbg.style and applied live.
+	// Line 1: style declarations for the panel itself; line 2: helper classes (text colour, text shadow, weight).
+	_mm_read: function () {
+		try {
+			let [ok, bytes] = this._mm_file.load_contents(null);
+			let lines = ok ? imports.byteArray.toString(bytes).split("\n") : [];
+			this._mm_style = (lines[0] || "").trim();
+			this._mm_classes = (lines[1] || "").trim().split(/\s+/).filter(c => c.indexOf("mm-") === 0);
+		} catch (e) { this._mm_style = ""; this._mm_classes = []; }
+	},
+
+	_mm_apply: function (panel, on) {
+		let a = panel.actor;
+		(a.get_style_class_name() || "").split(" ").filter(c => c.indexOf("mm-") === 0).forEach(c => a.remove_style_class_name(c));
+		a.set_style(on ? this._mm_style : "");
+		if(on)
+			this._mm_classes.forEach(c => a.add_style_class_name(c));
+	},
+
+	_mm_refresh: function () {
+		this._mm_read();
+		Main.getPanels().forEach(panel => {
+			if(panel) this._mm_apply(panel, !!this._panel_status[panel.panelId-1]);
+		});
+	},
+
+	_mm_watch: function () {
+		try {
+			// a second stylesheet with MacMint's text rules, loaded by path so Cinnamon always parses the current copy
+			this._mm_sheet = this.meta.path + "/macmint-panel.css";
+			let theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+			try { theme.unload_stylesheet(this._mm_sheet); } catch (e) {}
+			theme.load_stylesheet(this._mm_sheet);
+			let dir = GLib.get_user_config_dir() + "/macmint";
+			GLib.mkdir_with_parents(dir, 0o755);
+			this._mm_file = Gio.File.new_for_path(dir + "/panelbg.style");
+			this._mm_mon = this._mm_file.monitor_file(Gio.FileMonitorFlags.NONE, null);
+			this._mm_mon.connect("changed", () => this._mm_refresh());
+			this._mm_read();
+		} catch (e) { global.logError(e); }
+	},
+
 	enable: function () {
+		this._mm_watch();
 		this._update_filter();
 		this.policy.enable();
 
@@ -94,6 +138,8 @@ MyExtension.prototype = {
 
 	disable: function () {
 		this.policy.disable();
+		if(this._mm_mon) { this._mm_mon.cancel(); this._mm_mon = null; }
+		try { St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._mm_sheet); } catch (e) {}
 		this.settings.finalize();
 		this.settings = null;
 		this._signals.disconnectAllSignals();
@@ -116,7 +162,9 @@ MyExtension.prototype = {
 			if(this.opacify)
 				this._set_background_opacity(panel, 0);
 			panel.actor.add_style_class_name(this._classname);
+			this._mm_apply(panel, true);
 		} else {
+			this._mm_apply(panel, false);
 			if(this.opacify)
 				this._set_background_opacity(panel, 255);
 			panel.actor.remove_style_class_name(this._classname);

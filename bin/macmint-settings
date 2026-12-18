@@ -675,14 +675,24 @@ class Win(Gtk.Window):
 
         pb = self.panelbg_state()
         pseg, self.get_panelbg, self.panelbg_btns = self.segmented(
-            [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted")], pb["style"])
+            [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted"), ("color", "Color")], pb["style"])
         self.pb_strength = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
         self.pb_strength.set_value(pb["strength"]); self.pb_strength.set_size_request(180, -1); self.pb_strength.set_draw_value(False)
         self.pb_tshadow = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
         self.pb_tshadow.set_value(pb["text_shadow"]); self.pb_tshadow.set_size_request(180, -1); self.pb_tshadow.set_draw_value(False)
         wseg, self.get_pbweight, self.pbweight_btns = self.segmented(
             [("regular", "Regular"), ("medium", "Medium"), ("semibold", "Semibold")], pb["weight"])
-        self.pb_widgets = (pseg, self.pb_strength, self.pb_tshadow, wseg)
+        self.pb_opacity = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+        self.pb_opacity.set_value(pb["opacity"]); self.pb_opacity.set_size_request(180, -1); self.pb_opacity.set_draw_value(False)
+        csrc, self.get_pbsrc, self.pbsrc_btns = self.segmented([("accent", "Accent"), ("custom", "Custom")], pb["color_src"])
+        self.pb_color = Gtk.ColorButton(); self.pb_color.set_use_alpha(False)
+        _c = Gdk.RGBA(); _c.parse(pb["color"]); self.pb_color.set_rgba(_c)
+        csrc_box = Gtk.Box(spacing=8); csrc_box.pack_start(csrc, False, False, 0); csrc_box.pack_start(self.pb_color, False, False, 0)
+        self.pb_widgets = (pseg, self.pb_strength, self.pb_tshadow, wseg, csrc_box, self.pb_opacity)
+        self.pb_color.connect("color-set", lambda *_: (self.pbsrc_btns["custom"].set_active(True), self.preview_panelbg()))
+        self.pb_opacity.connect("value-changed", lambda *_: self.preview_panelbg())
+        for bt in list(self.pbsrc_btns.values()):
+            bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
         for bt in list(self.panelbg_btns.values()) + list(self.pbweight_btns.values()):
             bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
         self.pb_strength.connect("value-changed", lambda *_: self.preview_panelbg())
@@ -691,7 +701,7 @@ class Win(Gtk.Window):
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
                         self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_out,
                         r_sh, r_shsize, r_shoff, r_shop, r_shcol])
-        self.menubar_rows = [self.row("Menu bar height", hbox), self.row("Menu bar background", pseg, "Auto adapts to the wallpaper, like macOS · Shadow and Tinted are fixed · Clear is fully transparent")]
+        self.menubar_rows = [self.row("Menu bar height", hbox), self.row("Menu bar background", pseg, "Auto: bright wallpaper gets dark text and no bar, otherwise white text · Color paints the bar with a color of your choice")]
 
         def sync_vis(*_):
             dark = self.dark.get_active()
@@ -857,6 +867,8 @@ class Win(Gtk.Window):
 
     def set_accent(self, hexs):
         self.accent = hexs; self.mark_dots(); self.restyle(); self.preview_theme()
+        if hasattr(self, "pb_opacity") and self.get_panelbg() == "color" and self.get_pbsrc() == "accent":
+            self.preview_panelbg()
         if hasattr(self, "sync_out"):
             self.sync_out()
 
@@ -911,11 +923,16 @@ class Win(Gtk.Window):
         try:
             return json.loads(subprocess.run([PANELBG, "get"], capture_output=True, text=True).stdout)
         except ValueError:
-            return {"style": "shadow", "strength": 65, "text_shadow": 80, "weight": "regular"}
+            return {"style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular", "color": "#0a84ff", "color_src": "accent", "opacity": 60}
 
     def panelbg_value(self):
+        c = self.pb_color.get_rgba()
+        custom = "#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
+        src = self.get_pbsrc()
         return {"style": self.get_panelbg(), "strength": int(self.pb_strength.get_value()),
-                "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight()}
+                "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight(),
+                "color_src": src, "color": (self.accent or DEFAULT_ACCENT) if src == "accent" else custom,
+                "opacity": int(self.pb_opacity.get_value())}
 
     def _panelbg_run(self, val, reload=True):
         if not hasattr(self, "_pbg_lock"):
@@ -1017,10 +1034,12 @@ class Win(Gtk.Window):
         box = self.page("Menu bar")
         self.section(box, "Size")
         self.card(box, [self.menubar_rows[0]])
-        pseg, strength, tshadow, wseg = self.pb_widgets
+        pseg, strength, tshadow, wseg, csrc_box, opacity = self.pb_widgets
         self.section(box, "Background")
         r_str = self.row("Darkness", strength, "How dark the fade (Shadow) or the bar (Tinted) is · helps on bright wallpapers")
-        self.card(box, [self.menubar_rows[1], r_str])
+        r_col = self.row("Color", csrc_box, "Accent follows your accent color · Custom lets you pick any color")
+        r_op = self.row("Opacity", opacity, "0 is see-through, 100 is solid · dark or light text is chosen to suit the color")
+        self.card(box, [self.menubar_rows[1], r_str, r_col, r_op])
         self.section(box, "Text and icons")
         self.card(box, [self.row("Text shadow", tshadow, "A soft shadow under the clock, menus and icons so they stay readable"),
                         self.row("Text weight", wseg, "A little heavier text is easier to read over a picture")])
@@ -1028,6 +1047,7 @@ class Win(Gtk.Window):
         note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
         def sync(*_):
             self.vis(r_str, self.get_panelbg() in ("shadow", "tinted"))
+            self.vis(r_col, self.get_panelbg() == "color"); self.vis(r_op, self.get_panelbg() == "color")
         for b in self.panelbg_btns.values():
             b.connect("toggled", sync)
         sync()

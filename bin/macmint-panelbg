@@ -5,24 +5,25 @@
   macmint-panelbg set-json JSON [--no-reload]
   macmint-panelbg set STYLE [--strength N] [--text-shadow N] [--weight W] [--no-reload]
 
-  STYLE        auto | shadow | transparent | tinted
+  STYLE        auto | shadow | transparent | tinted | color
+               color paints the bar with --color #rrggbb at --opacity 0-100 (text turns dark or light to suit the colour)
                auto looks at the top of the wallpaper (like macOS) and picks the darkness and text shadow for it
   strength     0-100  how dark the fade (shadow) or the bar (tinted) is
   text-shadow  0-100  how strong the soft shadow under the text and icons is
   weight       regular | medium | semibold   weight of the menu bar text
 
-The look is written as a marked block at the end of the Transparent Panels stylesheet, and the extension reloads.
+The look is written to ~/.config/macmint/panelbg.style, which the patched Transparent Panels extension watches, so changes show at once.
 """
 import json, os, re, subprocess, sys
 
 UUID = "transparent-panels@germanfr"
 SPICE = os.path.expanduser(f"~/.config/cinnamon/spices/{UUID}/{UUID}.json")
-SHEET = os.path.expanduser(f"~/.local/share/cinnamon/extensions/{UUID}/stylesheet.css")
 STATE = os.path.expanduser("~/.config/macmint/panelbg.json")
-MAP = {"auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
+STYLE_FILE = os.path.expanduser("~/.config/macmint/panelbg.style")
+MAP = {"color": "panel-semi-transparent", "auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
 WEIGHT = {"regular": 400, "medium": 500, "semibold": 600}
-DEFAULT = {"style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular"}
-BEGIN, END = "/* >>> macmint (generated) */", "/* <<< macmint */"
+DEFAULT = {"style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
+           "color": "#0a84ff", "color_src": "accent", "opacity": 60}
 
 
 def load_state():
@@ -40,6 +41,10 @@ def load_state():
     d["strength"] = max(0, min(100, int(d["strength"])))
     d["text_shadow"] = max(0, min(100, int(d["text_shadow"])))
     d["weight"] = d["weight"] if d["weight"] in WEIGHT else "regular"
+    d["opacity"] = max(0, min(100, int(d["opacity"])))
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(d["color"])):
+        d["color"] = DEFAULT["color"]
+    d["color_src"] = "custom" if d["color_src"] == "custom" else "accent"
     return d
 
 
@@ -57,11 +62,21 @@ def wallpaper_luma():
         return None
 
 
+def _lum(hexc):
+    r, g, b = (int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
 def resolve(d):
     """auto -> a concrete look chosen from the wallpaper, like macOS:
        bright picture  -> no dark scrim, dark text and icons
        mid picture     -> soft dark fade, light text with a shadow
        dark picture    -> hardly any fade, light text"""
+    if d["style"] == "color":
+        dark = d["opacity"] >= 40 and _lum(d["color"]) > 0.6
+        if d["opacity"] < 40:   # barely any colour: judge by the wallpaper instead
+            l = wallpaper_luma(); dark = l is not None and l >= 0.62
+        return {**d, "dark_text": dark, "text_shadow": min(d["text_shadow"], 35) if dark else d["text_shadow"]}
     if d["style"] != "auto":
         return {**d, "dark_text": False}
     l = wallpaper_luma()
@@ -72,68 +87,63 @@ def resolve(d):
     return {**d, "style": "shadow", "strength": round(12 + 50 * t), "text_shadow": round(45 + 40 * t), "dark_text": False}
 
 
-def css(d):
+def look(d):
+    """-> (panel style declarations, helper classes) for the resolved look."""
     d = resolve(d)
     a = d["strength"] / 100
-    top = f"rgba(0,0,0,{a:.2f})"; bot = f"rgba(0,0,0,{a * 0.25:.2f})"
-    ts = d["text_shadow"] / 100
-    dark = d["dark_text"]
-    sh_rgb = "255,255,255" if dark else "0,0,0"
-    shadow = f"0 1px 3px rgba({sh_rgb},{ts:.2f})" if ts > 0 else "none"
-    names = (".panel-transparent__internal", ".panel-transparent-with-shadow__internal", ".panel-semi-transparent__internal")
-    def sel(suffix):
-        return ",".join(f"#panel{c} {suffix}" for c in names)
-    out = [BEGIN,
-           ".panel-transparent-with-shadow__internal.panel-top, #panel.panel-transparent-with-shadow__internal.panel-top,"
-           " #panel.panel-transparent-with-shadow__internal.panel-top:highlight {"
-           f" background-gradient-start: {top}; background-gradient-end: {bot}; }}",
-           ".panel-semi-transparent__internal, #panel.panel-semi-transparent__internal, #panel.panel-semi-transparent__internal:highlight {"
-           f" background-gradient-start: {top}; background-gradient-end: {top}; background-color: {top}; }}",
-           f"{sel('StLabel')} {{ text-shadow: {shadow}; }}",
-           f"{sel('StIcon')} {{ icon-shadow: {shadow}; }}"]
-    if dark:   # dark text and icons for a bright wallpaper
-        c = "#1d1d1f"
-        out += [f"{sel('StLabel')}, {sel('.panel-button')}, {sel('.applet-label')}, {sel('.system-status-icon')}, {sel('StIcon')} {{ color: {c}; }}",
-                f"{sel('.panel-button:hover')}, {sel('.panel-button:active')} {{ color: {c}; }}"]
-    out += [f"#panel StLabel {{ font-weight: {WEIGHT[d['weight']]}; }}", END, ""]
-    return "\n".join(out)
+    if d["style"] == "transparent":
+        top = bot = "rgba(0,0,0,0)"
+    elif d["style"] == "tinted":
+        top = bot = f"rgba(0,0,0,{a:.2f})"
+    elif d["style"] == "color":
+        c = d["color"].lstrip("#"); top = bot = "rgba(%d,%d,%d,%.2f)" % (int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), d["opacity"] / 100)
+    else:   # shadow
+        top, bot = f"rgba(0,0,0,{a:.2f})", f"rgba(0,0,0,{a * 0.25:.2f})"
+    decl = (f"background-gradient-direction: vertical; background-gradient-start: {top}; background-gradient-end: {bot};"
+            f" background-color: {top}; box-shadow: none;")
+    lvl = min(4, round(d["text_shadow"] / 25))
+    cls = [f"mm-sh{lvl}", f"mm-w{ {'regular': 4, 'medium': 5, 'semibold': 6}[d['weight']] }"]
+    if d["dark_text"]:
+        cls.insert(0, "mm-dark")
+    return decl, cls
 
 
-def write_sheet(d):
-    try:
-        s = open(SHEET).read()
-    except OSError:
-        return False
-    s = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", "", s, flags=re.S).rstrip("\n") + "\n\n" + css(d)
-    open(SHEET, "w").write(s)
-    return True
+def write_style(d):
+    decl, cls = look(d)
+    os.makedirs(os.path.dirname(STYLE_FILE), exist_ok=True)
+    open(STYLE_FILE, "w").write(decl + "\n" + " ".join(cls) + "\n")
+
+
+def _eval(js):
+    return subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
+                           "--method", "org.Cinnamon.Eval", js], capture_output=True, text=True).stdout
 
 
 def reload_ext():
-    # a reload can leave the old instance's class on the panel: clear them so the new look is the only one
-    subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method", "org.Cinnamon.Eval",
-                    "Main.getPanels().forEach(p=>['panel-transparent__internal','panel-transparent-with-shadow__internal',"
-                    "'panel-semi-transparent__internal'].forEach(c=>p.actor.remove_style_class_name(c)))"], capture_output=True)
+    """Only needed when the extension itself was updated: reload it and make it look at the windows again."""
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
                     "--method", "org.Cinnamon.ReloadXlet", UUID, "EXTENSION"], capture_output=True)
+    import time; time.sleep(0.8)
+    _eval("Main.getPanels().forEach(p=>{if(p)['panel-transparent-with-shadow__internal','panel-semi-transparent__internal']"
+          ".forEach(c=>p.actor.remove_style_class_name(c))})")   # classes of the previous type the old copy left behind
+    _eval("global.window_manager.emit('switch-workspace', global.screen.get_active_workspace_index(), global.screen.get_active_workspace_index(), 0); 'ok'")
 
 
 def set_state(new, reload=True):
     old = load_state()
-    d = {**old, **{k: v for k, v in new.items() if k in DEFAULT and v is not None}}
-    d = {**DEFAULT, **d}
+    d = {**DEFAULT, **old, **{k: v for k, v in new.items() if k in DEFAULT and v is not None}}
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     json.dump(d, open(STATE, "w"))
     d = load_state()
-    changed = d != old
-    try:
+    try:   # the extension paints the bar from the style file; its own type just has to be "fully transparent"
         j = json.load(open(SPICE))
-        if j["transparency-type"]["value"] != MAP[d["style"]]:
-            j["transparency-type"]["value"] = MAP[d["style"]]; json.dump(j, open(SPICE, "w"), indent=4); changed = True
+        if j["transparency-type"]["value"] != "panel-transparent":
+            j["transparency-type"]["value"] = "panel-transparent"; json.dump(j, open(SPICE, "w"), indent=4)
+            if reload:
+                reload_ext()
     except (OSError, ValueError, KeyError):
         pass
-    if write_sheet(d) and reload:
-        reload_ext()
+    write_style(d)
     return 0
 
 
@@ -148,7 +158,7 @@ def main(a):
             return 2
     if a[:1] == ["set"] and len(a) > 1 and a[1] in MAP:
         new = {"style": a[1]}
-        for flag, key, conv in (("--strength", "strength", int), ("--text-shadow", "text_shadow", int), ("--weight", "weight", str)):
+        for flag, key, conv in (("--color", "color", str), ("--opacity", "opacity", int), ("--color-src", "color_src", str), ("--strength", "strength", int), ("--text-shadow", "text_shadow", int), ("--weight", "weight", str)):
             if flag in a:
                 new[key] = conv(a[a.index(flag) + 1])
         return set_state(new, reload)

@@ -104,20 +104,3 @@
 	background-gradient-end: rgba(0,0,0,0.5);
 	background-color: rgba(0,0,0,0.5);
 }
-
-
-/* ===================================================================
- * MacMint: keep the menu bar's text and icons readable on bright wallpapers
- * ===================================================================*/
-
-.panel-transparent__internal StLabel,
-.panel-transparent-with-shadow__internal StLabel,
-.panel-semi-transparent__internal StLabel {
-	text-shadow: 0 1px 3px rgba(0,0,0,0.8);
-}
-
-.panel-transparent__internal StIcon,
-.panel-transparent-with-shadow__internal StIcon,
-.panel-semi-transparent__internal StIcon {
-	icon-shadow: 0 1px 3px rgba(0,0,0,0.8);
-}
