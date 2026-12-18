@@ -100,12 +100,70 @@ MyExtension.prototype = {
 		a.set_style(on ? this._mm_style : "");
 		if(on)
 			this._mm_classes.forEach(c => a.add_style_class_name(c));
+		this._mm_tray(panel, on);
+	},
+
+	// Tray icons that are plain black (Claude, some Electron apps) vanish on a dark bar: show their dark pixels as white.
+	// Coloured icons are left alone. Only applies while the bar's text is light.
+	_mm_light: function (panel, on) {
+		let a = panel.actor;
+		if(on)
+			return this._mm_classes.indexOf("mm-dark") < 0;
+		try {
+			let c = a.get_theme_node().get_background_color();
+			return c.alpha > 40 && (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) < 128;
+		} catch (e) { return false; }
+	},
+
+	_mm_shader: "uniform sampler2D tex;\n" +
+		"void main() {\n" +
+		"  vec4 c = texture2D(tex, cogl_tex_coord_in[0].st);\n" +
+		"  vec3 u = c.a > 0.001 ? c.rgb / c.a : vec3(0.0);\n" +
+		"  float hi = max(u.r, max(u.g, u.b)); float lo = min(u.r, min(u.g, u.b));\n" +
+		"  float k = (1.0 - smoothstep(0.30, 0.55, hi)) * (1.0 - smoothstep(0.10, 0.25, hi - lo));\n" +
+		"  cogl_color_out = vec4(mix(c.rgb, vec3(c.a), k), c.a) * cogl_color_in;\n" +
+		"}\n",
+
+	_mm_tray: function (panel, on) {
+		let want = this._mm_light(panel, on);
+		let visit = (actor) => {
+			let n = actor.constructor.name || "";
+			let isIcon = n === "St_Icon" || n === "Cinnamon_TrayIcon" || (n === "Clutter_Actor" && actor.get_n_children() === 0 && actor.content);   // status icons that are drawn from a picture
+			if(isIcon) {
+				let name = actor.icon_name || "";
+				let symbolic = name.indexOf("symbolic") >= 0 || (actor.gicon && actor.gicon.to_string && actor.gicon.to_string().indexOf("symbolic") >= 0);
+				if(!symbolic) {
+					let has = actor.get_effect("mm-tray") !== null;
+					if(want && !has) {
+						let fx = new imports.gi.Clutter.ShaderEffect({ shader_type: imports.gi.Clutter.ShaderType.FRAGMENT_SHADER });
+						fx.set_shader_source(this._mm_shader);
+						actor.add_effect_with_name("mm-tray", fx);
+					} else if(!want && has) {
+						actor.remove_effect_by_name("mm-tray");
+					}
+				}
+				return;
+			}
+			if(actor.get_children) actor.get_children().forEach(visit);
+		};
+		try {
+			let box = panel._rightBox;
+			if(box) box.get_children().forEach(visit);
+		} catch (e) { global.logError(e); }
 	},
 
 	_mm_refresh: function () {
 		this._mm_read();
 		Main.getPanels().forEach(panel => {
 			if(panel) this._mm_apply(panel, !!this._panel_status[panel.panelId-1]);
+		});
+	},
+
+	// icons appear and disappear while you work: look again every few seconds
+	_mm_rescan: function () {
+		this._mm_scan = imports.mainloop.timeout_add_seconds(3, () => {
+			Main.getPanels().forEach(panel => { if(panel) this._mm_tray(panel, !!this._panel_status[panel.panelId-1]); });
+			return true;
 		});
 	},
 
@@ -128,6 +186,7 @@ MyExtension.prototype = {
 
 	enable: function () {
 		this._mm_watch();
+		this._mm_rescan();
 		this._update_filter();
 		this.policy.enable();
 
@@ -138,6 +197,9 @@ MyExtension.prototype = {
 	},
 
 	disable: function () {
+		if(this._mm_scan) { imports.mainloop.source_remove(this._mm_scan); this._mm_scan = 0; }
+		this._mm_light = () => false;
+		Main.getPanels().forEach(panel => { if(panel) this._mm_tray(panel, false); });
 		this.policy.disable();
 		if(this._mm_mon) { this._mm_mon.cancel(); this._mm_mon = null; }
 		try { St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._mm_sheet); } catch (e) {}
