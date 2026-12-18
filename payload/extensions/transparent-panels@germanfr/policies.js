@@ -20,6 +20,10 @@
 const Meta = imports.gi.Meta;
 const SignalManager = imports.misc.signalManager;
 const config = imports.misc.config;
+const Main = imports.ui.main;
+const Mainloop = imports.mainloop;
+const GLib = imports.gi.GLib;
+const Gio = imports.gi.Gio;
 
 const META_WINDOW_MAXIMIZED = (Meta.MaximizeFlags.VERTICAL | Meta.MaximizeFlags.HORIZONTAL);
 
@@ -79,6 +83,10 @@ MaximizedPolicy.prototype = {
 	},
 
 	disable: function () {
+		if (this._mm_timer) { Mainloop.source_remove(this._mm_timer); this._mm_timer = 0; }
+		global.display.list_windows(0).forEach(w => {
+			if (w._mm_ids) { w._mm_ids.forEach(i => { try { w.disconnect(i) } catch (e) {} }); w._mm_ids = null; w._mm_watched = false; }
+		});
 		this._signals.disconnectAllSignals();
 		this._signals = null;
 
@@ -120,7 +128,7 @@ MaximizedPolicy.prototype = {
 	_on_window_added_startup: function (display, win) {
 		if(win.get_window_type() === Meta.WindowType.DESKTOP) {
 			this._signals.connect(win, "focus", this._on_desktop_focused, this);
-		} else if(this._is_window_maximized(win)) {
+		} else if(this._watch_window(win), this._is_window_maximized(win)) {
 			let monitor = win.get_monitor();
 			if(this.transparent[monitor]) {
 				this.transparent[monitor] = false;
@@ -129,14 +137,48 @@ MaximizedPolicy.prototype = {
 		}
 	},
 
+	// MacMint: a window "counts" when it is maximized or touches the top panel (tiled, snapped or dragged up there),
+	// so the menu bar turns solid whenever a window is against it, not only when one is maximized.
+	_tile_gap: function () {
+		try {
+			let [ok, bytes] = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/tilegap.json").load_contents(null);
+			let d = JSON.parse(imports.byteArray.toString(bytes));
+			return d.enabled ? (parseInt(d.gap) || 0) : 0;
+		} catch (e) { return 0; }
+	},
+
+	_panel_bottom: function (monitor) {
+		let b = null;
+		Main.getPanels().forEach(p => {
+			if (p && p.monitorIndex == monitor && p.panelPosition == 0 /* top */) b = p.actor.get_y() + p.actor.get_height();
+		});
+		return b;
+	},
+
 	_is_window_maximized: function (win) {
-		return !win.minimized &&
-			(win.get_maximized() & META_WINDOW_MAXIMIZED) === META_WINDOW_MAXIMIZED &&
-			win.get_window_type() !== Meta.WindowType.DESKTOP;
+		if (win.minimized || win.get_window_type() === Meta.WindowType.DESKTOP) return false;
+		if ((win.get_maximized() & META_WINDOW_MAXIMIZED) === META_WINDOW_MAXIMIZED) return true;
+		let t = win.get_window_type();
+		if (t !== Meta.WindowType.NORMAL && t !== Meta.WindowType.DIALOG && t !== Meta.WindowType.MODAL_DIALOG) return false;
+		let bottom = this._panel_bottom(win.get_monitor());
+		if (bottom === null) return false;
+		let r = win.get_frame_rect();
+		return r.y <= bottom + 2 + this._tile_gap();
+	},
+
+	_watch_window: function (win) {
+		if (!win || win._mm_watched || win.get_window_type() === Meta.WindowType.DESKTOP) return;
+		win._mm_watched = true;
+		let again = () => {
+			if (this._mm_timer) return;
+			this._mm_timer = Mainloop.timeout_add(80, () => { this._mm_timer = 0; this.lookup_all_monitors(); return false; });
+		};
+		win._mm_ids = [win.connect("position-changed", again), win.connect("size-changed", again)];
 	},
 
 	_on_window_appeared: function (wm, win) {
 		let metawin = win.get_meta_window();
+		this._watch_window(metawin);
 		let monitor = metawin.get_monitor();
 		if(this._is_window_maximized(metawin) && this.transparent[monitor]) {
 			this.transparent[monitor] = false;

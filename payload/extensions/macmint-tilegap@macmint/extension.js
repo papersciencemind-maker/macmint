@@ -1,0 +1,86 @@
+// MacMint Tile Gaps: when a window is tiled (drag to an edge, or Super+Arrow), place it with a gap instead of flush.
+// Settings live in ~/.config/macmint/tilegap.json: {"enabled":true,"gap":12,"edges":true}
+const Meta = imports.gi.Meta;
+const Gio = imports.gi.Gio;
+const GLib = imports.gi.GLib;
+const Mainloop = imports.mainloop;
+
+let ext = null;
+
+class TileGap {
+    constructor() {
+        this.cfg = { enabled: false, gap: 12, edges: true }
+        this.busy = new Set()
+        this.timers = new Set()
+        this.file = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/tilegap.json")
+        this.read()
+        this.mon = this.file.monitor_file(Gio.FileMonitorFlags.NONE, null)
+        this.mon.connect("changed", () => this.read())
+        this.sig = global.window_manager.connect("size-changed", (wm, actor) => this.onSize(actor.meta_window))
+    }
+
+    read() {
+        try {
+            let [ok, bytes] = this.file.load_contents(null)
+            let d = JSON.parse(imports.byteArray.toString(bytes))
+            this.cfg = { enabled: !!d.enabled, gap: Math.max(0, parseInt(d.gap) || 0), edges: d.edges !== false }
+        } catch (e) { this.cfg = { enabled: false, gap: 12, edges: true } }
+    }
+
+    // fractions of the work area for each tile mode: [left, top, right, bottom], 0..1
+    box(mode) {
+        let T = Meta.TileMode
+        switch (mode) {
+            case T.LEFT: return [0, 0, .5, 1]
+            case T.RIGHT: return [.5, 0, 1, 1]
+            case T.ULC: return [0, 0, .5, .5]
+            case T.LLC: return [0, .5, .5, 1]
+            case T.URC: return [.5, 0, 1, .5]
+            case T.LRC: return [.5, .5, 1, 1]
+            case T.TOP: return [0, 0, 1, .5]
+            case T.BOTTOM: return [0, .5, 1, 1]
+        }
+        return null
+    }
+
+    onSize(win) {
+        if (!this.cfg.enabled || !win || this.busy.has(win)) return
+        let box = this.box(win.tile_mode)
+        if (!box || win.get_window_type() !== Meta.WindowType.NORMAL) return
+        // let the tiling animation settle, then replace the flush tile by a gapped one
+        let id = Mainloop.timeout_add(60, () => {
+            this.timers.delete(id)
+            this.place(win, box)
+            return false
+        })
+        this.timers.add(id)
+    }
+
+    place(win, box) {
+        try {
+            if (!this.cfg.enabled || win.tile_mode !== undefined && !this.box(win.tile_mode)) return
+            let g = this.cfg.gap, e = this.cfg.edges ? g : 0
+            let wa = win.get_work_area_current_monitor()
+            let l = wa.x + box[0] * wa.width, t = wa.y + box[1] * wa.height
+            let r = wa.x + box[2] * wa.width, b = wa.y + box[3] * wa.height
+            // outer sides use the edge gap, sides shared with another tile use half the gap
+            l += box[0] == 0 ? e : g / 2; t += box[1] == 0 ? e : g / 2
+            r -= box[2] == 1 ? e : g / 2; b -= box[3] == 1 ? e : g / 2
+            this.busy.add(win)
+            win.unmaximize(3)    // leaves the tile (a tiled window ignores move_resize_frame)
+            win.move_resize_frame(true, Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t))
+            let id = Mainloop.timeout_add(250, () => { this.timers.delete(id); this.busy.delete(win); return false })
+            this.timers.add(id)
+        } catch (e) { this.busy.delete(win); global.logError(e) }
+    }
+
+    destroy() {
+        global.window_manager.disconnect(this.sig)
+        if (this.mon) this.mon.cancel()
+        this.timers.forEach(i => Mainloop.source_remove(i))
+    }
+}
+
+function init() {}
+function enable() { ext = new TileGap() }
+function disable() { if (ext) { ext.destroy(); ext = null } }

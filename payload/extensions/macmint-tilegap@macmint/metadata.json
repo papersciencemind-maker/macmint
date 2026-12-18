@@ -1,0 +1,8 @@
+{
+    "uuid": "macmint-tilegap@macmint",
+    "name": "MacMint Tile Gaps",
+    "description": "Leaves a gap between tiled windows (and optionally around the screen edges). Set it in MacMint Settings.",
+    "version": "1.0.0",
+    "url": "https://github.com/papersciencemind-maker/macmint",
+    "cinnamon-version": ["6.0", "6.2", "6.4", "6.6"]
+}

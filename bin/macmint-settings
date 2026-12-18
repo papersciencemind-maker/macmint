@@ -20,6 +20,7 @@ BLACKIFY = os.path.join(HERE, "macmint-blackify")
 BUTTONS = os.path.join(HERE, "macmint-buttons")
 PANELBG = os.path.join(HERE, "macmint-panelbg")
 MENUBAR_OPTS = os.path.expanduser("~/.config/macmint/menubar.json")
+TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
 RCTOOL = os.path.join(HERE, "macmint-rc")
 RC_JSON = HOME + "/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json"
 if not os.path.exists(BLACKIFY):
@@ -596,7 +597,7 @@ class Win(Gtk.Window):
         self.live_commit()
         self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set(IFACE, "icon-theme", c.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
-        self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(),
+        self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(), self.tilegap_restore(),
                                     subprocess.Popen([BUTTONS, "--clean", self.live_initial.get((WMP, "theme")) or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
                                     subprocess.Popen([BLACKIFY, "--clean", self.live_initial.get((IFACE, "gtk-theme")) or ""],
                                                                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
@@ -608,6 +609,23 @@ class Win(Gtk.Window):
         self.card(box, [self.row("Icon pack", self.icons, "Shown right away · press Apply to keep it"), strip_row,
                         self.row("Cursor", self.cursors), cstrip_row,
                         self.row("Install a pack", ib, "Icon or cursor theme from a .tar.gz, .tar.xz or .zip")])
+
+        self.section(box, "Tiling")
+        try:
+            tg = json.load(open(TILEGAP_FILE))
+        except (OSError, ValueError):
+            tg = {}
+        tg = {**{"enabled": False, "gap": 12, "edges": True}, **(self.saved.get("tilegap") or tg)}
+        self.tg_orig = None
+        self.tg_on = Gtk.Switch(active=bool(tg["enabled"]))
+        self.tg_gap = Gtk.SpinButton.new_with_range(0, 60, 2); self.tg_gap.set_value(int(tg["gap"])); self.tg_gap.set_width_chars(3)
+        self.tg_edges = Gtk.Switch(active=bool(tg["edges"]))
+        for w_, sig in ((self.tg_on, "notify::active"), (self.tg_gap, "value-changed"), (self.tg_edges, "notify::active")):
+            w_.connect(sig, lambda *_: self.preview_tilegap())
+        self.tg_rows = [self.row("Gap between tiled windows", self.tg_gap, "In pixels. Applies the next time you tile a window (drag it to a screen edge or press Super + arrow)."),
+                        self.row("Gap at the screen edges", self.tg_edges, "Also leave the same gap around the screen and under the menu bar.")]
+        self.card(box, [self.row("Gaps when tiling", self.tg_on, "Leave space around tiled windows instead of placing them flush."), *self.tg_rows])
+        self.tg_sync()
 
         self.section(box, "Windows")
         layout = gget("org.cinnamon.desktop.wm.preferences", "button-layout", "close,minimize,maximize:")
@@ -963,6 +981,38 @@ class Win(Gtk.Window):
         if orig:
             Gio.Settings.new("org.cinnamon").set_strv("panels-height", orig); Gio.Settings.sync()
         self._height_orig = None
+
+    def tilegap_value(self):
+        return {"enabled": self.tg_on.get_active(), "gap": int(self.tg_gap.get_value()), "edges": self.tg_edges.get_active()}
+
+    def tg_sync(self):
+        for r_ in self.tg_rows:
+            r_.set_no_show_all(False)   # hidden, not greyed out, when it is off
+            if self.tg_on.get_active():
+                r_.show_all()
+            else:
+                r_.hide()
+            r_.set_no_show_all(True)
+
+    def preview_tilegap(self):
+        self.tg_sync()
+        if not self.live_ready:
+            return
+        if self.tg_orig is None:
+            try:
+                self.tg_orig = open(TILEGAP_FILE).read()
+            except OSError:
+                self.tg_orig = ""
+        os.makedirs(os.path.dirname(TILEGAP_FILE), exist_ok=True)
+        json.dump(self.tilegap_value(), open(TILEGAP_FILE, "w"))
+
+    def tilegap_restore(self):
+        if self.tg_orig is not None:
+            if self.tg_orig:
+                open(TILEGAP_FILE, "w").write(self.tg_orig)
+            elif os.path.exists(TILEGAP_FILE):
+                os.remove(TILEGAP_FILE)
+        self.tg_orig = None
 
     def menubar_value(self):
         return {"only_max": self.mb_only.get_active(), "title_len": int(self.mb_len.get_value()), "strip_urls": self.mb_urls.get_active()}
@@ -1712,38 +1762,45 @@ class Win(Gtk.Window):
                 self.gl_btn.set_label("Not set")
 
     def on_glimmer_key(self):
-        dlg = Gtk.Dialog(title="Glimmer shortcut", transient_for=self, modal=True)
-        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Remove shortcut", Gtk.ResponseType.REJECT)
-        box = dlg.get_content_area(); box.set_spacing(10); box.set_border_width(18)
-        lab = Gtk.Label(label="Press the new shortcut…"); lab.get_style_context().add_class("mm-title")
-        hint = Gtk.Label(label="Use at least one of Ctrl, Alt, Super (e.g. Super+Space or Alt+Space).", xalign=0)
-        hint.get_style_context().add_class("mm-sub")
-        msg = Gtk.Label(xalign=0, wrap=True); box.pack_start(lab, False, False, 0); box.pack_start(hint, False, False, 0); box.pack_start(msg, False, False, 0)
-        def key(w, ev):
-            if ev.keyval in (Gdk.KEY_Escape,):
-                dlg.response(Gtk.ResponseType.CANCEL); return True
-            if ev.keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R, Gdk.KEY_Alt_L, Gdk.KEY_Alt_R, Gdk.KEY_Super_L, Gdk.KEY_Super_R,
-                             Gdk.KEY_Shift_L, Gdk.KEY_Shift_R, Gdk.KEY_ISO_Level3_Shift, Gdk.KEY_Meta_L, Gdk.KEY_Meta_R):
-                return True
-            mods = ev.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK
-                               | Gdk.ModifierType.MOD4_MASK | Gdk.ModifierType.SHIFT_MASK)
-            if mods & Gdk.ModifierType.MOD4_MASK:
-                mods = (mods & ~Gdk.ModifierType.MOD4_MASK) | Gdk.ModifierType.SUPER_MASK
-            if not mods & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK):
-                msg.set_text("Add Ctrl, Alt or Super so it does not get in the way of typing."); return True
-            accel = Gtk.accelerator_name(Gdk.keyval_to_lower(ev.keyval), mods)
-            r = subprocess.run(["glimmer", "--bind", accel], capture_output=True, text=True)
-            if r.returncode == 0:
-                dlg.response(Gtk.ResponseType.OK)
-            else:
-                msg.set_text((r.stdout or r.stderr).strip() + "\nTry another combination.")
-            return True
-        dlg.connect("key-press-event", key)
-        dlg.show_all()
-        resp = dlg.run(); dlg.destroy()
-        if resp == Gtk.ResponseType.REJECT:
-            subprocess.run(["glimmer", "--unbind"], capture_output=True)
+        """Like Mint's keyboard settings: click, press the keys (Esc cancels, Backspace clears)."""
+        if getattr(self, "gl_grab", False):
+            return self.gl_end()
+        seat = Gdk.Display.get_default().get_default_seat()
+        win = self.get_window()
+        st = seat.grab(win, Gdk.SeatCapabilities.KEYBOARD, False, None, None, None, None)
+        if st != Gdk.GrabStatus.SUCCESS:
+            self.gl_msg.set_text("Could not listen to the keyboard. Try again."); return
+        self.gl_grab = True; self.gl_seat = seat
+        self.gl_btn.set_label("Press the keys…  (Esc cancels, ⌫ clears)")
+        self.gl_msg.set_text("")
+        self.gl_kid = self.connect("key-press-event", self.gl_key)
+
+    def gl_end(self):
+        if getattr(self, "gl_grab", False):
+            self.gl_seat.ungrab(); self.gl_grab = False
+            self.disconnect(self.gl_kid)
         self.refresh_glimmer_key()
+
+    def gl_key(self, w, ev):
+        mod_keys = (Gdk.KEY_Control_L, Gdk.KEY_Control_R, Gdk.KEY_Alt_L, Gdk.KEY_Alt_R, Gdk.KEY_Super_L, Gdk.KEY_Super_R,
+                    Gdk.KEY_Shift_L, Gdk.KEY_Shift_R, Gdk.KEY_ISO_Level3_Shift, Gdk.KEY_Meta_L, Gdk.KEY_Meta_R, Gdk.KEY_Hyper_L, Gdk.KEY_Hyper_R)
+        if ev.keyval in mod_keys:
+            return True
+        if ev.keyval == Gdk.KEY_Escape:
+            self.gl_end(); return True
+        if ev.keyval == Gdk.KEY_BackSpace:
+            subprocess.run(["glimmer", "--unbind"], capture_output=True)
+            self.gl_msg.set_text("Shortcut removed."); self.gl_end(); return True
+        want = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.SHIFT_MASK
+        mods = ev.state & want
+        if ev.state & Gdk.ModifierType.MOD4_MASK:
+            mods |= Gdk.ModifierType.SUPER_MASK
+        if not mods & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK):
+            self.gl_msg.set_text("Add Ctrl, Alt or Super so it does not get in the way of typing."); return True
+        accel = Gtk.accelerator_name(Gdk.keyval_to_lower(ev.keyval), mods)
+        r = subprocess.run(["glimmer", "--bind", accel], capture_output=True, text=True)
+        self.gl_msg.set_text("" if r.returncode == 0 else (r.stdout or r.stderr).strip().replace("shortcut ", "") + " Try another.")
+        self.gl_end(); return True
 
     FEATURE_APP = {"dock": "wavedock", "controlcenter": "glassdeck", "spotlight": "glimmer"}
 
@@ -1773,7 +1830,9 @@ class Win(Gtk.Window):
         # Glimmer's shortcut: shown once it is installed
         self.gl_btn = Gtk.Button(); self.gl_btn.get_style_context().add_class("mm-soft")
         self.gl_btn.connect("clicked", lambda *_: self.on_glimmer_key())
-        self.gl_row = self.row("Glimmer shortcut", self.gl_btn, "Click, then press the keys you want. It refuses a combination that is already used.")
+        self.gl_msg = Gtk.Label(xalign=1); self.gl_msg.get_style_context().add_class("mm-sub")
+        gbox = Gtk.Box(spacing=10); gbox.pack_start(self.gl_msg, False, False, 0); gbox.pack_start(self.gl_btn, False, False, 0)
+        self.gl_row = self.row("Glimmer shortcut", gbox, "Click, then press the keys you want. Esc cancels, Backspace removes it.")
         rows_app.insert(3, self.gl_row)
         self.section(box, "Desktop effects"); self.card(box, rows_ext)
         self.section(box, "Apps"); self.card(box, rows_app)
@@ -1883,7 +1942,7 @@ class Win(Gtk.Window):
             if not ok:
                 return
         previewing = bool(self.live_cur)
-        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore()
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore()
         self.live_revert()   # save what is applied, not a preview
         self.status.set_text("Saving…")
         def work():
@@ -1899,7 +1958,7 @@ class Win(Gtk.Window):
         return False
 
     def on_restore_setup(self, name):
-        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.live_revert()
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore(); self.live_revert()
         self.status.set_text(f"Restoring “{name}”…"); self.apply_btn.set_sensitive(False); self.spinner.start()
         def work():
             p = subprocess.run([APPLY, "--quiet", "--revert", name], capture_output=True, text=True)
@@ -1955,7 +2014,7 @@ class Win(Gtk.Window):
             "cursor_theme": self.cursors.get_active_text() or "",
             "buttons": self.get_buttons(),
             "button_style": self.get_bstyle(),
-            "panel": self.panelbg_value(), "menubar": self.menubar_value(),
+            "panel": self.panelbg_value(), "menubar": self.menubar_value(), "tilegap": self.tilegap_value(),
             "wallpaper": self.sel_path if (self.sel_path and self.sel_path != self.wall_initial) else "",
             "albums": self.albums,
             "wallpaper_options": self.fit.get_active_id() or "zoom",
@@ -2074,7 +2133,7 @@ class Win(Gtk.Window):
 
     def run(self, args, msg):
         previewing = bool(self.live_cur)
-        self.panel_restore(False); self.panelbg_restore(False); self.height_restore(); self.menubar_restore()
+        self.panel_restore(False); self.panelbg_restore(False); self.height_restore(); self.menubar_restore(); self.tilegap_restore()
         self.rc_restore(False)  # Apply rewrites the extension's settings itself; the return point must see the real before-state
         self.live_revert()  # the "previous" return point must record the real before-state, not a preview
         self.status.set_text(msg); self.apply_btn.set_sensitive(False); self.spinner.start()

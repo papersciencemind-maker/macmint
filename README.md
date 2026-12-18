@@ -37,6 +37,8 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Features page:** every app of the family has its switch, and a button to install it when it is missing: WaveDock and GlassDeck (latest `.deb` from their GitHub releases), **Glimmer** (Spotlight-style search, Super+Space). Below, *More to install* adds WhiteSur icons and cursors (into your home folder), the Inter font and Papirus icons, and *Install everything that is missing*. Nothing is downloaded until you press a button, and installing a package asks for your password. `install.sh` offers the same for WaveDock and GlassDeck.
 
+**Tiling gaps:** Appearance → Tiling leaves a gap (in pixels) between tiled windows, optionally around the screen edges too; it applies the next time you tile a window. The menu bar turns solid whenever any window touches it, not only a maximized one.
+
 **Menu bar applet:** `macmint-menubar` is MacMint's own applet (window buttons and window title, one role per instance) replacing the two Maximus applets; the style, text size and background of the menu bar all follow your Settings live.
 
 ### Companion apps
