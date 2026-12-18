@@ -1757,7 +1757,8 @@ class Win(Gtk.Window):
             k = self.glimmer_key()
             if k:
                 key, mods = Gtk.accelerator_parse(k)
-                self.gl_btn.set_label(Gtk.accelerator_get_label(key, mods) or k)
+                lab = Gtk.accelerator_get_label(key, mods) or k
+                self.gl_btn.set_label(lab.replace(" L", "").replace(" R", "") if k.endswith(("_L", "_R")) else lab)
             else:
                 self.gl_btn.set_label("Not set")
 
@@ -1774,18 +1775,43 @@ class Win(Gtk.Window):
         self.gl_btn.set_label("Press the keys…  (Esc cancels, ⌫ clears)")
         self.gl_msg.set_text("")
         self.gl_kid = self.connect("key-press-event", self.gl_key)
+        self.gl_kid2 = self.connect("key-release-event", self.gl_release)
+        self.gl_held = []
 
     def gl_end(self):
         if getattr(self, "gl_grab", False):
             self.gl_seat.ungrab(); self.gl_grab = False
-            self.disconnect(self.gl_kid)
+            self.disconnect(self.gl_kid); self.disconnect(self.gl_kid2)
         self.refresh_glimmer_key()
+
+    def gl_release(self, w, ev):
+        """Alt+Super and the like: modifiers only, accepted when they are let go without another key."""
+        peak = getattr(self, "gl_peak", [])
+        if ev.keyval in self.gl_held:
+            self.gl_held.remove(ev.keyval)
+        if len(peak) >= 2 and not self.gl_held:
+            names = {Gdk.KEY_Control_L: "<Control>", Gdk.KEY_Control_R: "<Control>", Gdk.KEY_Alt_L: "<Alt>", Gdk.KEY_Alt_R: "<Alt>",
+                     Gdk.KEY_Shift_L: "<Shift>", Gdk.KEY_Shift_R: "<Shift>", Gdk.KEY_Super_L: "<Super>", Gdk.KEY_Super_R: "<Super>"}
+            last = peak[-1]
+            mods = "".join(dict.fromkeys(names.get(k, "") for k in peak[:-1] if names.get(k)))
+            key = Gdk.keyval_name(Gdk.KEY_Super_L if last == Gdk.KEY_Super_R else last)
+            accel = mods + key
+            self.gl_peak = []
+            r = subprocess.run(["glimmer", "--bind", accel], capture_output=True, text=True)
+            self.gl_msg.set_text("" if r.returncode == 0 else (r.stdout or r.stderr).strip().replace("shortcut ", "") + " Try another.")
+            self.gl_end()
+        return True
 
     def gl_key(self, w, ev):
         mod_keys = (Gdk.KEY_Control_L, Gdk.KEY_Control_R, Gdk.KEY_Alt_L, Gdk.KEY_Alt_R, Gdk.KEY_Super_L, Gdk.KEY_Super_R,
                     Gdk.KEY_Shift_L, Gdk.KEY_Shift_R, Gdk.KEY_ISO_Level3_Shift, Gdk.KEY_Meta_L, Gdk.KEY_Meta_R, Gdk.KEY_Hyper_L, Gdk.KEY_Hyper_R)
         if ev.keyval in mod_keys:
+            if ev.keyval not in self.gl_held:
+                self.gl_held.append(ev.keyval)
+            self.gl_msg.set_text("Now press another key, or let go for a shortcut made of modifiers only." if len(self.gl_held) > 1 else "")
+            self.gl_peak = list(self.gl_held)
             return True
+        self.gl_peak = []
         if ev.keyval == Gdk.KEY_Escape:
             self.gl_end(); return True
         if ev.keyval == Gdk.KEY_BackSpace:
