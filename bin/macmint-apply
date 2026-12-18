@@ -27,7 +27,7 @@ SPICES="$HOME/.config/cinnamon/spices"
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; ICON_PICK=""; CURSOR_PICK=""
-F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; SQUIRCLE=1
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; SQUIRCLE=1; BTN_STYLE=color
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
 import json,sys,shlex,re
@@ -37,6 +37,7 @@ if c.get("mode") in ("dark","light"): o("MODE",c["mode"])
 if c.get("font"): o("FONT",c["font"])
 if c.get("dark_style") in ("standard","matte","black"): o("STYLE",c["dark_style"])
 if c.get("accent_border"): o("ACCENT_BORDER",1)
+if c.get("button_style") in ("color","symbols","grey","outline"): o("BTN_STYLE",c["button_style"])
 if "squircle" in c: o("SQUIRCLE",1 if c["squircle"] else 0)
 if isinstance(c.get("shadow"),dict) and c["shadow"]: o("SHADOW_JSON",json.dumps(c["shadow"]))
 if re.fullmatch(r"#[0-9a-fA-F]{6}",str(c.get("accent") or "")): o("ACCENT",c["accent"].lower())
@@ -155,7 +156,13 @@ if [ "$BASE" = black ] || [ "$BASE" = matte ] || [ -n "$ACCENT" ]; then   # thes
 fi
 say "theme: $GTK"
 gs org.cinnamon.desktop.interface gtk-theme "$GTK"
-gs org.cinnamon.desktop.wm.preferences theme "$GTK"
+WMT="$GTK"   # window frame: the same theme, or a copy of it with another button style
+BB="$SELF_DIR/macmint-buttons"; [ -x "$BB" ] || BB="$(command -v macmint-buttons || true)"
+if [ "$BTN_STYLE" != color ] && [ -n "$BB" ]; then
+  if [ "$DRY" = 1 ]; then WMT="$GTK-btn$BTN_STYLE"; else WMT=$("$BB" --base "$GTK" --style "$BTN_STYLE" 2>/dev/null) || WMT="$GTK"; fi
+fi
+gs org.cinnamon.desktop.wm.preferences theme "$WMT"
+[ "$DRY" = 1 ] || [ -z "$BB" ] || "$BB" --clean "$WMT" >/dev/null 2>&1 || true
 gs org.cinnamon.theme name 'CBlack'
 [ "$DRY" = 1 ] || [ -z "$BL" ] || "$BL" --clean "$GTK" >/dev/null 2>&1 || true   # drop accent themes no longer in use
 has_schema org.gnome.desktop.interface && gs org.gnome.desktop.interface color-scheme "$SCHEME" || true
