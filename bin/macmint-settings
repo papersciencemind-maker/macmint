@@ -689,10 +689,14 @@ class Win(Gtk.Window):
         _c = Gdk.RGBA(); _c.parse(pb["color"]); self.pb_color.set_rgba(_c)
         csrc_box = Gtk.Box(spacing=8); csrc_box.pack_start(csrc, False, False, 0); csrc_box.pack_start(self.pb_color, False, False, 0)
         def spin(v):
-            sp = Gtk.SpinButton.new_with_range(0, 24, 1); sp.set_value(v if v else 0)
-            sp.connect("output", lambda w: (w.set_text("Default" if w.get_value_as_int() < 8 else f"{w.get_value_as_int()} pt"), True)[1])
-            sp.connect("value-changed", lambda w: (w.set_value(8) if 0 < w.get_value() < 8 else None, self.preview_panelbg()))
-            return sp
+            c = Gtk.ComboBoxText()
+            c.append("0", "Default")
+            for n in range(9, 25):
+                c.append(str(n), f"{n} pt")
+            c.set_active_id(str(v) if v and str(v) in [str(n) for n in range(9, 25)] else "0")
+            c.connect("changed", lambda *_: self.preview_panelbg())
+            c.get_value = lambda c=c: float(c.get_active_id() or 0)
+            return c
         self.pb_title_size = spin(pb.get("title_size", 0)); self.pb_clock_size = spin(pb.get("clock_size", 0))
         self.pb_widgets = (pseg, self.pb_strength, self.pb_tshadow, wseg, csrc_box, self.pb_opacity)
         self.pb_color.connect("color-set", lambda *_: (self.pbsrc_btns["custom"].set_active(True), self.preview_panelbg()))
