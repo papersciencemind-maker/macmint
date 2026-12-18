@@ -3,7 +3,7 @@
 # Needs inkscape; run from the repo root. The result is committed under payload/.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$HERE/payload/applets/maximus-buttons@hanspr/themes"
+OUT="$HERE/payload/applets/macmint-menubar@macmint/themes"
 BASE=WhiteSur-Dark-solid
 rm -rf "$OUT"/MacMint "$OUT"/MacMint-*; mkdir -p "$OUT/MacMint"
 for st in color glossy symbols grey outline; do

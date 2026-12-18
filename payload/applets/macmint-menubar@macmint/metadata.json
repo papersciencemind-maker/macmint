@@ -1,0 +1,9 @@
+{
+    "uuid": "macmint-menubar@macmint",
+    "name": "MacMint Menu Bar",
+    "description": "macOS-style menu bar pieces: window buttons (shown while a window is maximized) and the window title. Add it twice and pick a role for each.",
+    "version": "1.0.0",
+    "max-instances": -1,
+    "author": "MacMint",
+    "website": "https://github.com/papersciencemind-maker/macmint"
+}

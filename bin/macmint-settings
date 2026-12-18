@@ -333,6 +333,8 @@ FEATURES = [
      lambda: running("wavedock.py"), "wavedock", "view-app-grid-symbolic", 3),
     ("controlcenter", "GlassDeck", "Control Center — move the pointer to the top-right corner.",
      lambda: running("/usr/bin/glassdeck"), "glassdeck", "preferences-system-symbolic", 4),
+    ("spotlight", "Glimmer", "Spotlight-style search. Press Super+Space, type, press Enter: apps, windows, files, maths and web.",
+     lambda: running("bin/glimmer"), "glimmer", "system-search-symbolic", 5),
     ("launcher", "Ulauncher", "Spotlight-style launcher (Ctrl+Space by default).",
      lambda: running("ulauncher"), "ulauncher", "system-search-symbolic", 5),
     ("mackeys", "Mac-style shortcuts", "Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots.",
@@ -401,7 +403,6 @@ class Win(Gtk.Window):
                  ("fonts", "Fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
                  ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
-                 ("apps", "Get apps", "system-software-install-symbolic", 0, self.page_apps),
                  ("restore", "Restore", "document-revert-symbolic", 4, self.page_restore),
                  ("updates", "Updates", "software-update-available-symbolic", 1, self.page_updates)]
         self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
@@ -1357,7 +1358,8 @@ class Win(Gtk.Window):
         # key, title, what it does, kind, extra
         ("wavedock", "WaveDock", "The macOS-style dock with magnification, bounce and stacks.", "ghdeb", "wavedock"),
         ("glassdeck", "GlassDeck", "The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.", "ghdeb", "glassdeck"),
-        ("ulauncher", "Ulauncher", "Spotlight-style launcher (⌘ Space). Installed from its own website.", "web", "https://ulauncher.io/#Download"),
+        ("glimmer", "Glimmer", "Spotlight-style search for apps, windows, files, maths and the web.", "ghdeb", "glimmer"),
+        ("ulauncher", "Ulauncher", "An alternative launcher. Installed from its own website.", "web", "https://ulauncher.io/#Download"),
         ("whitesur", "WhiteSur icons and cursors", "The macOS icon and cursor set. Installed into your home folder, no admin rights.", "whitesur", ""),
         ("inter", "Inter font", "The closest free match to San Francisco.", "apt", "fonts-inter"),
         ("papirus", "Papirus icons", "Fallback icon set used when WhiteSur is not installed.", "apt", "papirus-icon-theme"),
@@ -1380,40 +1382,30 @@ class Win(Gtk.Window):
             return "installed" if ok else ""
         return ""
 
-    def page_apps(self):
-        box = self.page("Get apps")
-        note = Gtk.Label(label="MacMint works on its own; these add the rest of the macOS experience. Downloads come from the projects' official pages and nothing is installed until you press the button. Installing a package asks for your password.", xalign=0, wrap=True)
-        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
-        self.app_rows = {}
-        rows = []
-        for key, title, sub, kind, extra in self.APPS:
-            st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
-            btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
-            right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0)
-            btn.connect("clicked", lambda _b, k=key: self.app_action(k))
-            rows.append(self.row(title, right, sub))
-            self.app_rows[key] = (st, btn)
-        self.card(box, rows)
-        allb = Gtk.Button(label="Install everything that is missing"); allb.get_style_context().add_class("mm-primary")
-        allb.connect("clicked", lambda *_: self.app_action("*"))
-        self.apps_status = Gtk.Label(xalign=0, wrap=True); self.apps_status.get_style_context().add_class("mm-status")
-        bar = Gtk.Box(spacing=12); bar.pack_start(allb, False, False, 0); bar.pack_start(self.apps_status, True, True, 0)
-        box.pack_start(bar, False, False, 6)
-        self.apps_busy = False
-        self.refresh_apps()
-        return box
-
     def refresh_apps(self):
         for key, title, sub, kind, extra in self.APPS:
-            st, btn = self.app_rows[key]
             v = self.app_installed(key, kind, extra)
-            if v:
-                st.set_text("Installed" + (f" · {v}" if v not in ("installed",) else ""))
-                btn.set_label("Open page" if kind == "web" else ("Check for update" if kind == "ghdeb" else "Installed"))
-                btn.set_sensitive(kind in ("ghdeb", "web"))
-            else:
-                st.set_text("Not installed")
-                btn.set_label("Open page" if kind == "web" else "Install"); btn.set_sensitive(True)
+            if key in self.app_rows:
+                st, btn = self.app_rows[key]
+                if v:
+                    st.set_text("Installed" + (f" · {v}" if v != "installed" else ""))
+                    btn.set_label("Open page" if kind == "web" else ("Check for update" if kind == "ghdeb" else "Installed"))
+                    btn.set_sensitive(kind in ("ghdeb", "web"))
+                else:
+                    st.set_text("Not installed"); btn.set_label("Open page" if kind == "web" else "Install"); btn.set_sensitive(True)
+        for fkey, ak in self.FEATURE_APP.items():
+            if fkey not in self.feat_rows or len(self.feat_rows[fkey]) < 4:
+                continue
+            sw, btn, desc, row = self.feat_rows[fkey]
+            a = next(x for x in self.APPS if x[0] == ak)
+            have = bool(self.app_installed(a[0], a[3], a[4]))
+            if a[3] == "web":
+                have = shutil.which("ulauncher") is not None
+            sw.set_sensitive(have)
+            if have and self.switches[fkey][1]:   # just installed: switch it on
+                self.switches[fkey] = (sw, False); sw.set_active(True)
+            btn.set_label("Open page" if a[3] == "web" else "Install")
+            btn.set_no_show_all(True); btn.set_visible(not have)
 
     def app_action(self, key):
         if self.apps_busy:
@@ -1431,7 +1423,7 @@ class Win(Gtk.Window):
                 try:
                     msgs.append(self.app_install(k, title, kind, extra))
                 except Exception as e:
-                    msgs.append(f"{title}: {e}")
+                    msgs.append(f"{title} is not published yet" if "404" in str(e) else f"{title}: {e}")
             GLib.idle_add(self.apps_done, " · ".join(msgs))
         threading.Thread(target=work, daemon=True).start()
 
@@ -1670,25 +1662,56 @@ class Win(Gtk.Window):
         threading.Thread(target=work, daemon=True).start()
 
     # ------------------------------------------------------------------ Features
+    FEATURE_APP = {"dock": "wavedock", "controlcenter": "glassdeck", "spotlight": "glimmer", "launcher": "ulauncher"}
+
     def page_features(self):
         box = self.page("Features")
-        self.switches = {}
+        self.switches = {}; self.app_rows = {}; self.feat_rows = {}
         sf = self.saved.get("features", {})
         rows_ext, rows_app, rows_misc, rows_exp = [], [], [], []
         for key, label, desc, detect, cmd, ic, color in FEATURES:
             sw = Gtk.Switch()
             missing = cmd is not None and shutil.which(cmd) is None
-            if missing:
-                sw.set_sensitive(False); desc += "  Not installed."
-            else:
-                sw.set_active(bool(sf[key]) if key in sf else bool(detect()))
+            sw.set_active(bool(sf[key]) if key in sf else bool(detect())) if not missing else None
+            sw.set_sensitive(not missing)
             self.switches[key] = (sw, missing)
-            r = self.row(label, sw, desc, left=badge(ic, color))
+            right = sw
+            if key in self.FEATURE_APP:   # an app of the family: install it right here when it is missing
+                ak = self.FEATURE_APP[key]
+                btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
+                btn.connect("clicked", lambda _b, k=ak: self.app_action(k))
+                right = Gtk.Box(spacing=10); right.pack_start(btn, False, False, 0); right.pack_start(sw, False, False, 0)
+                self.feat_rows[key] = (sw, btn, desc)
+            r = self.row(label, right, desc, left=badge(ic, color))
+            self.feat_rows.setdefault(key, (sw, None, desc))
             (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(r)
+            if key in self.FEATURE_APP:
+                self.feat_rows[key] = (sw, btn, desc, r)
         self.section(box, "Desktop effects"); self.card(box, rows_ext)
         self.section(box, "Apps"); self.card(box, rows_app)
+        # the rest of the family and its companions
+        self.section(box, "More to install")
+        rows = []
+        for key, title, sub, kind, extra in self.APPS:
+            if key in self.FEATURE_APP.values():
+                continue
+            st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
+            btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
+            right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0)
+            btn.connect("clicked", lambda _b, k=key: self.app_action(k))
+            rows.append(self.row(title, right, sub)); self.app_rows[key] = (st, btn)
+        self.card(box, rows)
+        allb = Gtk.Button(label="Install everything that is missing"); allb.get_style_context().add_class("mm-primary")
+        allb.connect("clicked", lambda *_: self.app_action("*"))
+        self.apps_status = Gtk.Label(xalign=0, wrap=True); self.apps_status.get_style_context().add_class("mm-status")
+        bar = Gtk.Box(spacing=12); bar.pack_start(allb, False, False, 0); bar.pack_start(self.apps_status, True, True, 0)
+        box.pack_start(bar, False, False, 2)
+        note = Gtk.Label(label="Downloads come from the projects' official pages; nothing is installed until you press a button, and installing a package asks for your password.", xalign=0, wrap=True)
+        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
         self.section(box, "Keyboard"); self.card(box, rows_misc)
         self.section(box, "Experimental"); self.card(box, rows_exp)
+        self.apps_busy = False
+        self.refresh_apps()
         return box
 
     # ------------------------------------------------------------------ Restore

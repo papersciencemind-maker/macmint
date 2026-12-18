@@ -18,7 +18,6 @@ THEMES = os.path.expanduser("~/.themes")
 KINDS = ("close", "minimize", "maximize", "unmaximize")
 GREY = "#8e8e93"
 STYLES = ("color", "glossy", "symbols", "grey", "outline")
-PANEL_UUID = "maximus-buttons@hanspr"
 
 
 def find_theme(name):
@@ -109,44 +108,29 @@ def clean(keep):
             shutil.rmtree(os.path.join(THEMES, n), ignore_errors=True)
 
 
-def _panel_files():
-    d = os.path.expanduser("~/.config/cinnamon/spices/" + PANEL_UUID)
-    return [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".json")] if os.path.isdir(d) else []
+PANEL_FILE = os.path.expanduser("~/.config/macmint/panel-buttons")
 
 
 def panel_get():
-    import json
-    for f in _panel_files():
-        try:
-            return json.load(open(f))["buttons-theme"]["value"]
-        except (OSError, ValueError, KeyError):
-            pass
-    return ""
+    """The style the menu bar buttons use now, as a theme name (MacMint-<style>)."""
+    try:
+        v = open(PANEL_FILE).read().strip()
+    except OSError:
+        v = ""
+    return "MacMint-" + (v if v in ("color", "glossy", "symbols", "grey", "outline") else "color")
 
 
 def panel_set(theme, reload=True):
-    """The panel applet shows these buttons (when a window is maximized); give it the same style.
-    MacMint's copy of the applet switches theme live when the setting changes (reload is unused)."""
-    import json
-    changed = False
-    try:   # the applet watches this file, so the buttons change at once
-        os.makedirs(os.path.expanduser("~/.config/macmint"), exist_ok=True)
-        style = theme[len("MacMint-"):] if theme.startswith("MacMint-") else ""
-        open(os.path.expanduser("~/.config/macmint/panel-buttons"), "w").write(style + "\n")
+    """The menu bar applet watches this file, so the buttons change at once (nothing to reload)."""
+    style = theme[len("MacMint-"):] if theme.startswith("MacMint-") else "color"
+    if style not in ("color", "glossy", "symbols", "grey", "outline"):
+        style = "color"
+    try:
+        os.makedirs(os.path.dirname(PANEL_FILE), exist_ok=True)
+        open(PANEL_FILE, "w").write(style + "\n")
     except OSError:
-        pass
-    for f in _panel_files():
-        try:
-            d = json.load(open(f))
-            if d["buttons-theme"]["value"] != theme:
-                d["buttons-theme"]["value"] = theme; json.dump(d, open(f, "w"), indent=4); changed = True
-        except (OSError, ValueError, KeyError):
-            pass
-    if changed and not theme.startswith("MacMint-"):   # an older theme needs its stylesheet loaded: reload the applet
-        import subprocess
-        subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
-                        "--method", "org.Cinnamon.ReloadXlet", PANEL_UUID, "APPLET"], capture_output=True)
-    return changed
+        return False
+    return True
 
 
 def main(a):

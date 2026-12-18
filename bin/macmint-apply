@@ -28,7 +28,7 @@ SPICES="$HOME/.config/cinnamon/spices"
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; FONT_SET=""; FONT_DESKTOP=""; FONT_TITLE=""; FONT_DOC=""; FONT_MONO=""; TEXT_SCALE=""; FR_HINT=""; FR_AA=""; FR_RGBA=""; ICON_PICK=""; CURSOR_PICK=""
-F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; SQUIRCLE=1; BTN_STYLE=color; PANEL_JSON='{"style":"auto"}'
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_spotlight=1; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; SQUIRCLE=1; BTN_STYLE=color; PANEL_JSON='{"style":"auto"}'
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
 import json,sys,shlex,re
@@ -68,7 +68,7 @@ if isinstance(sl,dict):
     o("SLIDE_DELAY",int(sl.get("delay") or 15)); o("SLIDE_RANDOM","true" if sl.get("random") else "false")
 o("ICON_PICK",c.get("icon_theme","")); o("CURSOR_PICK",c.get("cursor_theme",""))
 if c.get("buttons") in ("left","right"): o("BTN_LEFT",1 if c["buttons"]=="left" else 0)
-for k in ("blur","rounded","transparent","dock","controlcenter","launcher","mackeys","pureblack","qtblack"):
+for k in ("blur","rounded","transparent","dock","controlcenter","launcher","spotlight","mackeys","pureblack","qtblack"):
     if k in f: o("F_"+k,1 if f[k] else 0)
 PY
 )"; fi
@@ -149,7 +149,7 @@ fi
 say "installing themes, applets and extensions into your home folder"
 run mkdir -p "$THEMES" "$APPLETS" "$EXTS" "$SPICES"
 for d in "$PAYLOAD"/themes/*;     do run cp -rT "$d" "$THEMES/$(basename "$d")"; done
-MT_RELOAD=0; cmp -s "$PAYLOAD/applets/maximus-title@hanspr/applet.js" "$APPLETS/maximus-title@hanspr/applet.js" || MT_RELOAD=1
+MT_RELOAD=0; cmp -s "$PAYLOAD/applets/macmint-menubar@macmint/applet.js" "$APPLETS/macmint-menubar@macmint/applet.js" || MT_RELOAD=1
 for d in "$PAYLOAD"/applets/*;    do run cp -rT "$d" "$APPLETS/$(basename "$d")"; done
 TP_RELOAD=0
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/extension.js" "$EXTS/transparent-panels@germanfr/extension.js" || TP_RELOAD=1
@@ -257,21 +257,30 @@ put_spice_id(){ local uuid=$1 id=$2 src=$3; local f="$SPICES/$uuid/$id.json"; ru
 import json,sys
 src,dst,style,theme,uuid=sys.argv[1:6]
 d=json.load(open(src))
-if uuid.startswith("maximus-buttons"):
-    d["buttons-style"]["value"]=style; d["buttons-theme"]["value"]=theme
+if uuid.startswith("macmint-menubar") and d.get("role",{}).get("value")=="buttons":
+    d["buttons-order"]["value"]=style
 json.dump(d,open(dst,"w"),indent=4)
 PY
   fi; }
-put_spice_id maximus-buttons@hanspr $L_BTN   "$PAYLOAD/config/maximus-buttons.json"
+put_spice_id macmint-menubar@macmint $L_BTN   "$PAYLOAD/config/macmint-menubar-buttons.json"
+# keep the button order in step with the layout choice (left = macOS order, right = Windows order)
+[ "$DRY" = 1 ] || python3 - "$SPICES/macmint-menubar@macmint/$L_BTN.json" "$BTNSTYLE" <<'PY'
+import json,sys
+try:
+    d=json.load(open(sys.argv[1]))
+    if d["buttons-order"]["value"]!=sys.argv[2]:
+        d["buttons-order"]["value"]=sys.argv[2]; json.dump(d,open(sys.argv[1],"w"),indent=4)
+except (OSError,ValueError,KeyError): pass
+PY
 # the panel buttons (shown when a window is maximized) follow the same button style
 [ "$DRY" = 1 ] || [ -z "$BB" ] || "$BB" --panel-theme "$BTNTHEME" || true
-put_spice_id maximus-title@hanspr   $L_TITLE "$PAYLOAD/config/maximus-title.json"
+put_spice_id macmint-menubar@macmint $L_TITLE "$PAYLOAD/config/macmint-menubar-title.json"
 
 APPLETS_VALUE="[\
 'panel1:left:0:menu@cinnamon.org:$M_MENU',\
 'panel1:left:1:separator@cinnamon.org:$M_SEP',\
-'panel1:left:2:maximus-buttons@hanspr:$L_BTN',\
-'panel1:center:0:maximus-title@hanspr:$L_TITLE',\
+'panel1:left:2:macmint-menubar@macmint:$L_BTN',\
+'panel1:center:0:macmint-menubar@macmint:$L_TITLE',\
 'panel1:right:0:systray@cinnamon.org:9110',\
 'panel1:right:1:xapp-status@cinnamon.org:9111',\
 'panel1:right:2:notifications@cinnamon.org:9112',\
@@ -371,7 +380,7 @@ if [ "$F_transparent" = 1 ] && [ "$DRY" = 0 ] && [ -n "$PB" ]; then
   [ "$TP_RELOAD" = 1 ] && "$PB" reload >/dev/null 2>&1 || true
   "$PB" set-json "$PANEL_JSON" || true
 fi
-[ "$MT_RELOAD" = 1 ] && [ "$DRY" = 0 ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ReloadXlet 'maximus-title@hanspr' 'APPLET' >/dev/null 2>&1 || true
+[ "$MT_RELOAD" = 1 ] && [ "$DRY" = 0 ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ReloadXlet 'macmint-menubar@macmint' 'APPLET' >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------- 4b. Qt / KDE apps (experimental)
 # Qt apps ignore GTK themes. KDE-style apps (Okular, Krita, Kdenlive…) read ~/.config/kdeglobals for colours and
@@ -487,6 +496,18 @@ if command -v glassdeck >/dev/null; then
     fi
   else say "GlassDeck: OFF"; [ "$DRY" = 1 ] || pkill -f '/usr/bin/glassdeck' 2>/dev/null || true; autostart glassdeck off; fi
 else say "GlassDeck not installed — skipped"; fi
+
+if command -v glimmer >/dev/null; then
+  if [ "$F_spotlight" = 1 ]; then
+    say "Glimmer (Spotlight): ON"; autostart glimmer on
+    if [ "$DRY" = 0 ]; then
+      pgrep -f '/bin/glimmer\|bin/glimmer' >/dev/null || start_bg glimmer
+      gsettings get org.cinnamon.desktop.keybindings custom-list 2>/dev/null | grep -q "'glimmer'" || glimmer --bind '<Super>space' >/dev/null 2>&1 || say "  (Super+Space is taken — set another with: glimmer --bind '<Alt>space')"
+    fi
+  else
+    say "Glimmer (Spotlight): OFF"; [ "$DRY" = 1 ] || { glimmer --unbind >/dev/null 2>&1 || true; pkill -f 'bin/glimmer' 2>/dev/null || true; }; autostart glimmer off
+  fi
+fi
 
 if command -v ulauncher >/dev/null; then
   if [ "$F_launcher" = 1 ]; then say "Ulauncher: ON"; autostart ulauncher on; pgrep -x ulauncher >/dev/null || start_bg ulauncher --hide-window

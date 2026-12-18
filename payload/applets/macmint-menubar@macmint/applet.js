@@ -1,0 +1,176 @@
+// MacMint Menu Bar: window buttons and window title in one applet (two instances, one role each).
+// Window handling follows the Maximus applets by hanspr (GPL-3.0); styling, live style switching and sizing are MacMint's.
+const Main = imports.ui.main
+const Applet = imports.ui.applet
+const Settings = imports.ui.settings
+const SignalManager = imports.misc.signalManager
+const Cinnamon = imports.gi.Cinnamon
+const St = imports.gi.St
+const Gio = imports.gi.Gio
+const GLib = imports.gi.GLib
+
+const tracker = Cinnamon.WindowTracker.get_default()
+const STYLES = /^(color|glossy|symbols|grey|outline)$/
+
+class MenuBar extends Applet.TextIconApplet {
+    constructor(metadata, orientation, panelHeight, instanceId) {
+        super(orientation, panelHeight, instanceId)
+        try {
+            this.metadata = metadata
+            this.instanceId = instanceId
+            this.appletPath = metadata.path
+            this.mmStyle = "color"
+            this.button = {}
+            this.regex = null
+            this.settings = new Settings.AppletSettings(this, metadata.uuid, instanceId)
+            this.settings.bind("role", "role", this.rebuild)
+            this.settings.bind("buttons-order", "order", this.rebuild)
+            this.settings.bind("only-maximized", "onlyMax", this.refresh)
+            this.settings.bind("title-len", "titleLen", this.refresh)
+            this.settings.bind("title-regex", "titleRegex", () => { this.makeRegex(); this.refresh() })
+            this.signals = new SignalManager.SignalManager(null)
+            this.makeRegex()
+            this.watchStyle()
+            this.rebuild()
+            this.signals.connect(global.display, "notify::focus-window", this.onFocus, this)
+            this.signals.connect(global.window_manager, "size-change", this.refresh, this)
+            this.signals.connect(global.screen, "monitors-changed", this.refresh, this)
+            this.signals.connect(global.settings, "changed::panel-edit-mode", this.onEditMode, this)
+        } catch (e) { global.logError(e) }
+    }
+
+    // ---- look
+    sheet() { return this.appletPath + "/themes/MacMint/style.css" }
+
+    loadSheet() {
+        let theme = St.ThemeContext.get_for_stage(global.stage).get_theme()
+        try { theme.unload_stylesheet(this.sheet()) } catch (e) {}
+        theme.load_stylesheet(this.sheet())
+    }
+
+    // MacMint Settings writes the style to ~/.config/macmint/panel-buttons; watching it makes the preview instant
+    watchStyle() {
+        try {
+            let dir = GLib.get_user_config_dir() + "/macmint"
+            GLib.mkdir_with_parents(dir, 0o755)
+            this.styleFile = Gio.File.new_for_path(dir + "/panel-buttons")
+            this.readStyle()
+            this.styleMon = this.styleFile.monitor_file(Gio.FileMonitorFlags.NONE, null)
+            this.styleMon.connect("changed", () => { this.readStyle(); this.restyle() })
+        } catch (e) { global.logError(e) }
+    }
+
+    readStyle() {
+        try {
+            let [ok, bytes] = this.styleFile.load_contents(null)
+            let v = ok ? imports.byteArray.toString(bytes).trim() : ""
+            this.mmStyle = STYLES.test(v) ? v : "color"
+        } catch (e) { this.mmStyle = "color" }
+    }
+
+    restyle() {
+        for (let k in this.button)
+            this.button[k].set_style_class_name(k + " window-button mm-" + this.mmStyle)
+    }
+
+    // ---- build for the chosen role
+    rebuild() {
+        for (let k in this.button) this.button[k].destroy()
+        this.button = {}
+        if (this.role == "title") {
+            this.actor.add_style_class_name("mm-title")
+            this.hide_applet_icon && this.hide_applet_icon()
+            this.hide_applet_label(false)
+        } else {
+            this.actor.remove_style_class_name("mm-title")
+            this.hide_applet_label(true)
+            this.set_applet_label("")
+            this.loadSheet()
+            this.actor.set_style_class_name("window-buttons")
+            let ok = ["close", "minimize", "maximize"]
+            let order = (this.order || "close:minimize:maximize").split(":").filter(n => ok.indexOf(n) >= 0)
+            for (let name of order) this.addButton(name)
+            this.onEditMode()
+        }
+        this.refresh()
+    }
+
+    addButton(name) {
+        let b = new St.Button({ name: "windowButton", style_class: name + " window-button mm-" + this.mmStyle, reactive: true })
+        b.connect("button-press-event", (actor, ev) => {
+            if (ev.get_button() == 1) this.act(name)
+            else if (ev.get_button() == 3) this._applet_context_menu.toggle()
+            return true
+        })
+        this.actor.add(b)
+        this.button[name] = b
+    }
+
+    act(name) {
+        let w = global.display.focus_window
+        if (!w || this.button[name].opacity < 255 || !tracker.get_window_app(w)) return
+        if (name == "minimize") w.minimize()
+        else if (name == "close") w.delete(global.get_current_time())
+        else if (w.get_maximized()) w.unmaximize(3)
+        else w.maximize(3)
+    }
+
+    onEditMode() {
+        let reactive = !global.settings.get_boolean("panel-edit-mode")
+        for (let k in this.button) this.button[k].reactive = reactive
+    }
+
+    // ---- follow the focused window
+    onFocus() {
+        let w = global.display.focus_window
+        if (this.watched) { try { this.watched[0].disconnect(this.watched[1]) } catch (e) {} this.watched = null }
+        if (w && this.role == "title") this.watched = [w, w.connect("notify::title", () => this.refresh())]
+        this.refresh()
+    }
+
+    makeRegex() {
+        try { this.regex = this.titleRegex ? new RegExp(this.titleRegex, "g") : null } catch (e) { this.regex = null }
+    }
+
+    topWindow() {
+        let wins = global.get_window_actors()
+        for (let i = wins.length - 1; i >= 0; i--) {
+            let m = wins[i].metaWindow
+            if (m.get_monitor() != this.panel.monitorIndex || m.get_window_type() > 10 || m.get_window_type() == 1 || m.minimized) continue
+            return m
+        }
+        return null
+    }
+
+    refresh() {
+        if (!this.role) return
+        let w = global.display.focus_window
+        if (w && w.get_monitor() != this.panel.monitorIndex) w = this.topWindow()
+        if (this.role == "title") {
+            let t = ""
+            if (w && w.get_window_type() != 1) t = w.get_title() || ""
+            if (this.regex) t = t.replace(this.regex, "")
+            this.set_applet_label(t.substring(0, parseInt(this.titleLen) || 60))
+            return
+        }
+        let t = w ? w.get_window_type() : -1
+        let show = !!w && t < 5 && t != 1 && !!tracker.get_window_app(w) && (!this.onlyMax || !!w.get_maximized())
+        for (let k in this.button) {
+            // dialogs only get a close button
+            let b = this.button[k]
+            b.opacity = show && (t == 0 || k == "close") ? 255 : 0
+        }
+    }
+
+    on_applet_removed_from_panel() {
+        if (this.styleMon) { this.styleMon.cancel(); this.styleMon = null }
+        if (this.watched) { try { this.watched[0].disconnect(this.watched[1]) } catch (e) {} }
+        this.signals.disconnectAllSignals()
+        try { St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this.sheet()) } catch (e) {}
+        this.settings.finalize()
+    }
+}
+
+function main(metadata, orientation, panelHeight, instanceId) {
+    return new MenuBar(metadata, orientation, panelHeight, instanceId)
+}

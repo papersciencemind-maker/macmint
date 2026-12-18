@@ -8,7 +8,7 @@ Bundles everything from your hand-made setup into one pack:
 |---|---|
 | WhiteSur Dark/Light (GTK + window borders) | macOS windows, traffic-light buttons on the left |
 | CBlack + transparent-panels + BlurCinnamon | translucent blurred menu bar |
-| maximus-buttons / maximus-title / cinnamon-maximus | traffic lights + app title in the menu bar when a window is maximized |
+| macmint-menubar (own applet) + cinnamon-maximus | traffic lights (when a window is maximized) and the window title in the menu bar |
 | Clock `Thu Dec 17  08:44`, status icons on the right | macOS menu-bar layout |
 | **WaveDock** config | bottom dock, wave magnification, transparent |
 | **GlassDeck** config | Control Center from the top-right hot corner |
@@ -35,7 +35,9 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Fonts page:** default, desktop, window-title, document and monospace fonts, text scaling, hinting, antialiasing and subpixel order (all live), a *Make it look like macOS* button (Inter + slight hinting + grayscale), and a small **font manager**: add fonts or font archives (.ttf, .otf, .zip, .tar…), remove your own, search, preview, and use one as the default. Fonts go to `~/.local/share/fonts/MacMint` (no admin rights). GlassDeck now follows the system font.
 
-**Get apps page:** one place to install the rest of the family: WaveDock and GlassDeck (latest `.deb` from their GitHub releases), WhiteSur icons and cursors (into your home folder), the Inter font and Papirus icons, and a link for Ulauncher. Nothing is downloaded until you press a button, and installing a package asks for your password. `install.sh` offers the same for WaveDock and GlassDeck.
+**Features page:** every app of the family has its switch, and a button to install it when it is missing: WaveDock and GlassDeck (latest `.deb` from their GitHub releases), **Glimmer** (Spotlight-style search, Super+Space), and a link for Ulauncher. Below, *More to install* adds WhiteSur icons and cursors (into your home folder), the Inter font and Papirus icons, and *Install everything that is missing*. Nothing is downloaded until you press a button, and installing a package asks for your password. `install.sh` offers the same for WaveDock and GlassDeck.
+
+**Menu bar applet:** `macmint-menubar` is MacMint's own applet (window buttons and window title, one role per instance) replacing the two Maximus applets; the style, text size and background of the menu bar all follow your Settings live.
 
 ### Companion apps
 WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **Restore → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).

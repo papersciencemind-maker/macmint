@@ -1,0 +1,35 @@
+{
+    "role": {
+        "type": "combobox",
+        "default": "buttons",
+        "description": "What this one shows",
+        "options": {
+            "Window buttons": "buttons",
+            "Window title": "title"
+        }
+    },
+    "buttons-order": {
+        "type": "entry",
+        "description": "Window buttons, in order (close, minimize, maximize)",
+        "default": "close:minimize:maximize",
+        "dependency": "role=buttons"
+    },
+    "only-maximized": {
+        "type": "switch",
+        "default": true,
+        "description": "Show the buttons only when the focused window is maximized",
+        "dependency": "role=buttons"
+    },
+    "title-len": {
+        "type": "entry",
+        "description": "Maximum title length",
+        "default": "60",
+        "dependency": "role=title"
+    },
+    "title-regex": {
+        "type": "entry",
+        "description": "Remove this text from the title (regular expression)",
+        "default": "(?:https?|about):.+? - ?",
+        "dependency": "role=title"
+    }
+}

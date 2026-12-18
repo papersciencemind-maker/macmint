@@ -1,0 +1,27 @@
+{
+    "role": {
+        "type": "combobox",
+        "default": "buttons",
+        "value": "title"
+    },
+    "buttons-order": {
+        "type": "entry",
+        "default": "close:minimize:maximize",
+        "value": "close:minimize:maximize"
+    },
+    "only-maximized": {
+        "type": "switch",
+        "default": true,
+        "value": true
+    },
+    "title-len": {
+        "type": "entry",
+        "default": "60",
+        "value": "60"
+    },
+    "title-regex": {
+        "type": "entry",
+        "default": "(?:https?|about):.+? - ?",
+        "value": "(?:https?|about):.+? - ?"
+    }
+}
