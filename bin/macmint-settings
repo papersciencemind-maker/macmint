@@ -397,6 +397,8 @@ class Win(Gtk.Window):
         # ---- pages
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
         pages = [("appearance", "Appearance", "applications-graphics-symbolic", 0, self.page_appearance),
+                 ("menubar", "Menu bar", "view-list-symbolic", 1, self.page_menubar),
+                 ("fonts", "Fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
                  ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
                  ("restore", "Restore", "document-revert-symbolic", 4, self.page_restore),
@@ -572,9 +574,7 @@ class Win(Gtk.Window):
         for b in self.style_btns.values():
             b.connect("toggled", lambda *_: self.preview_theme())
 
-        self.section(box, "Text and icons")
-        self.font = Gtk.FontButton(); self.font.set_use_font(True)
-        self.font.set_font(s.get("font") or gget("org.cinnamon.desktop.interface", "font-name", "Inter 12"))
+        self.section(box, "Icons and cursor")
         self.icons = ThemePicker()
         self.icons.set_items(theme_dirs("icons"), s.get("icon_theme") or gget(IFACE, "icon-theme"))
         self.icon_strip = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER)
@@ -587,13 +587,12 @@ class Win(Gtk.Window):
         self.update_cursor_preview(self.cursors.get_active_text())
         # live preview: what you pick is shown at once; Apply keeps it, closing without Apply puts it back
         self.live_cur = {}
-        self.live_initial = {(IFACE, "icon-theme"): None, (IFACE, "cursor-theme"): None, (IFACE, "font-name"): None,
+        self.live_initial = {(IFACE, "icon-theme"): None, (IFACE, "cursor-theme"): None, 
                              (BG, "picture-uri"): None, (BG, "picture-options"): None, (SS, "slideshow-enabled"): None,
                              (IFACE, "gtk-theme"): None, (WMP, "theme"): None, (GNOME_IF, "color-scheme"): None, (PORTAL, "color-scheme"): None, (WMP, "button-layout"): None}
         self.live_commit()
         self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set(IFACE, "icon-theme", c.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
-        self.font.connect("font-set", lambda f: self.live_set(IFACE, "font-name", f.get_font()))
         self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True),
                                     subprocess.Popen([BUTTONS, "--clean", self.live_initial.get((WMP, "theme")) or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
                                     subprocess.Popen([BLACKIFY, "--clean", self.live_initial.get((IFACE, "gtk-theme")) or ""],
@@ -603,12 +602,11 @@ class Win(Gtk.Window):
         web = Gtk.Button(label="Browse online"); web.get_style_context().add_class("mm-soft")
         web.connect("clicked", lambda *_: subprocess.Popen(["xdg-open", "https://www.gnome-look.org/browse?cat=132"]))
         ib = Gtk.Box(spacing=8); ib.pack_start(web, False, False, 0); ib.pack_start(inst, False, False, 0)
-        self.card(box, [self.row("Font", self.font, "Used by apps and window titles"),
-                        self.row("Icon pack", self.icons, "Shown right away · press Apply to keep it"), strip_row,
+        self.card(box, [self.row("Icon pack", self.icons, "Shown right away · press Apply to keep it"), strip_row,
                         self.row("Cursor", self.cursors), cstrip_row,
                         self.row("Install a pack", ib, "Icon or cursor theme from a .tar.gz, .tar.xz or .zip")])
 
-        self.section(box, "Windows and menu bar")
+        self.section(box, "Windows")
         layout = gget("org.cinnamon.desktop.wm.preferences", "button-layout", "close,minimize,maximize:")
         cur = s.get("buttons") or ("left" if layout.split(":")[0] else "right")
         seg, self.get_buttons, self.layout_btns = self.segmented([("left", "Left (macOS)"), ("right", "Right (Windows)")], cur)
@@ -675,17 +673,25 @@ class Win(Gtk.Window):
         r_shcol = self.row("Shadow color", scol)
         self.shadow_rows = [r_shsize, r_shoff, r_shop, r_shcol]
 
-        cur_pbg = s.get("panel_bg") or (subprocess.run([PANELBG, "get"], capture_output=True, text=True).stdout.strip() or "shadow")
+        pb = self.panelbg_state()
         pseg, self.get_panelbg, self.panelbg_btns = self.segmented(
-            [("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted")], cur_pbg if cur_pbg in ("shadow", "transparent", "tinted") else "shadow")
-        for bt in self.panelbg_btns.values():
+            [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted")], pb["style"])
+        self.pb_strength = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+        self.pb_strength.set_value(pb["strength"]); self.pb_strength.set_size_request(180, -1); self.pb_strength.set_draw_value(False)
+        self.pb_tshadow = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+        self.pb_tshadow.set_value(pb["text_shadow"]); self.pb_tshadow.set_size_request(180, -1); self.pb_tshadow.set_draw_value(False)
+        wseg, self.get_pbweight, self.pbweight_btns = self.segmented(
+            [("regular", "Regular"), ("medium", "Medium"), ("semibold", "Semibold")], pb["weight"])
+        self.pb_widgets = (pseg, self.pb_strength, self.pb_tshadow, wseg)
+        for bt in list(self.panelbg_btns.values()) + list(self.pbweight_btns.values()):
             bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
+        self.pb_strength.connect("value-changed", lambda *_: self.preview_panelbg())
+        self.pb_tshadow.connect("value-changed", lambda *_: self.preview_panelbg())
         self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
                         self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_out,
-                        r_sh, r_shsize, r_shoff, r_shop, r_shcol,
-                        self.row("Menu bar height", hbox),
-                        self.row("Menu bar background", pseg, "When no window is maximized · Shadow keeps the clock readable on bright wallpapers")])
+                        r_sh, r_shsize, r_shoff, r_shop, r_shcol])
+        self.menubar_rows = [self.row("Menu bar height", hbox), self.row("Menu bar background", pseg, "Auto adapts to the wallpaper, like macOS · Shadow and Tinted are fixed · Clear is fully transparent")]
 
         def sync_vis(*_):
             dark = self.dark.get_active()
@@ -767,8 +773,11 @@ class Win(Gtk.Window):
         if not self._has(schema):
             return
         st = Gio.Settings.new(schema)
-        if st.get_value(key).get_type_string() == "b":
+        t = st.get_value(key).get_type_string()
+        if t == "b":
             st.set_boolean(key, val in (True, "true"))
+        elif t == "d":
+            st.set_double(key, float(val))
         else:
             st.set_string(key, val)
 
@@ -898,27 +907,45 @@ class Win(Gtk.Window):
                 subprocess.run([BUTTONS, "--panel-theme", self._panel_want], capture_output=True)
         threading.Thread(target=work, daemon=True).start()
 
+    def panelbg_state(self):
+        try:
+            return json.loads(subprocess.run([PANELBG, "get"], capture_output=True, text=True).stdout)
+        except ValueError:
+            return {"style": "shadow", "strength": 65, "text_shadow": 80, "weight": "regular"}
+
+    def panelbg_value(self):
+        return {"style": self.get_panelbg(), "strength": int(self.pb_strength.get_value()),
+                "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight()}
+
+    def _panelbg_run(self, val, reload=True):
+        if not hasattr(self, "_pbg_lock"):
+            self._pbg_lock = threading.Lock()
+        with self._pbg_lock:
+            subprocess.run([PANELBG, "set-json", json.dumps(val)] + ([] if reload else ["--no-reload"]), capture_output=True)
+
     def preview_panelbg(self):
         if not self.live_ready:
             return
         if getattr(self, "panelbg_orig", None) is None:
-            self.panelbg_orig = subprocess.run([PANELBG, "get"], capture_output=True, text=True).stdout.strip() or "shadow"
-        v = self.get_panelbg()
-        if not hasattr(self, "_pbg_lock"):
-            self._pbg_lock = threading.Lock()
+            self.panelbg_orig = self.panelbg_state()
+        self._pbg_want = self.panelbg_value()
+        if getattr(self, "_pbg_busy", False):
+            return
+        self._pbg_busy = True
         def work():
-            with self._pbg_lock:
-                subprocess.run([PANELBG, "set", v], capture_output=True)
+            while True:
+                v = self._pbg_want; self._pbg_want = None
+                if v is None:
+                    break
+                self._panelbg_run(v)
+            self._pbg_busy = False
         threading.Thread(target=work, daemon=True).start()
 
     def panelbg_restore(self, reload=True):
         orig = getattr(self, "panelbg_orig", None)
         if orig:
-            if hasattr(self, "_pbg_lock"):
-                with self._pbg_lock:
-                    subprocess.run([PANELBG, "set", orig] + ([] if reload else ["--no-reload"]), capture_output=True)
-            else:
-                subprocess.run([PANELBG, "set", orig] + ([] if reload else ["--no-reload"]), capture_output=True)
+            self._pbg_want = None
+            self._panelbg_run(orig, reload)
         self.panelbg_orig = None
 
     def panel_restore(self, reload=True):
@@ -984,6 +1011,248 @@ class Win(Gtk.Window):
             combo.append_text(current); items = items + [current]
         if current in items:
             combo.set_active(items.index(current))
+
+    # ------------------------------------------------------------------ Menu bar
+    def page_menubar(self):
+        box = self.page("Menu bar")
+        self.section(box, "Size")
+        self.card(box, [self.menubar_rows[0]])
+        pseg, strength, tshadow, wseg = self.pb_widgets
+        self.section(box, "Background")
+        r_str = self.row("Darkness", strength, "How dark the fade (Shadow) or the bar (Tinted) is · helps on bright wallpapers")
+        self.card(box, [self.menubar_rows[1], r_str])
+        self.section(box, "Text and icons")
+        self.card(box, [self.row("Text shadow", tshadow, "A soft shadow under the clock, menus and icons so they stay readable"),
+                        self.row("Text weight", wseg, "A little heavier text is easier to read over a picture")])
+        note = Gtk.Label(label="Shown while no window is maximized. When a window is maximized the bar is solid, like on macOS.", xalign=0, wrap=True)
+        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
+        def sync(*_):
+            self.vis(r_str, self.get_panelbg() in ("shadow", "tinted"))
+        for b in self.panelbg_btns.values():
+            b.connect("toggled", sync)
+        sync()
+        return box
+
+    # ------------------------------------------------------------------ Fonts
+    FONT_DIR = os.path.join(HOME, ".local/share/fonts/MacMint")
+    FONT_EXT = (".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2", ".pfb")
+
+    def page_fonts(self):
+        s = self.saved; fs = s.get("fonts") or {}
+        box = self.page("Fonts")
+        CI = "org.cinnamon.desktop.interface"; GI = "org.gnome.desktop.interface"
+        def fb(val):
+            b = Gtk.FontButton(); b.set_use_font(True); b.set_font(val); b.set_size_request(230, -1); return b
+        self.font = fb(s.get("font") or gget(CI, "font-name", "Inter 12"))
+        self.font_desk = fb(fs.get("desktop") or gget("org.nemo.desktop", "font", "") or self.font.get_font())
+        self.font_title = fb(fs.get("titlebar") or gget(WMP, "titlebar-font", "") or "Inter Bold 12")
+        self.font_doc = fb(fs.get("document") or gget(GI, "document-font-name", "") or "Sans 10")
+        self.font_mono = fb(fs.get("monospace") or gget(GI, "monospace-font-name", "") or "Monospace 10")
+        self.text_scale = Gtk.SpinButton.new_with_range(0.5, 3.0, 0.05); self.text_scale.set_digits(2)
+        try:
+            self.text_scale.set_value(float(s.get("text_scale") or gget(CI, "text-scaling-factor", "1.0")))
+        except ValueError:
+            self.text_scale.set_value(1.0)
+        XS = "org.cinnamon.settings-daemon.plugins.xsettings"; fr = s.get("font_render") or {}
+        def combo(opts, cur):
+            c = Gtk.ComboBoxText()
+            for k, label in opts:
+                c.append(k, label)
+            c.set_active_id(cur if cur in dict(opts) else opts[0][0]); return c
+        hint = combo([("none", "None"), ("slight", "Slight"), ("medium", "Medium"), ("full", "Full")], fr.get("hinting") or gget(XS, "hinting", "slight"))
+        aa = combo([("none", "None"), ("grayscale", "Grayscale"), ("rgba", "Subpixel (RGBA)")], fr.get("antialiasing") or gget(XS, "antialiasing", "grayscale"))
+        rgba = combo([("rgb", "RGB"), ("bgr", "BGR"), ("vrgb", "VRGB"), ("vbgr", "VBGR")], fr.get("rgba_order") or gget(XS, "rgba-order", "rgb"))
+        self.get_hint, self.get_aa, self.get_rgba = hint.get_active_id, aa.get_active_id, rgba.get_active_id
+
+        # live preview (kept only if Apply is pressed)
+        for key in ((CI, "font-name"), (WMP, "titlebar-font"), ("org.nemo.desktop", "font"), (GI, "document-font-name"),
+                    (GI, "monospace-font-name"), (CI, "text-scaling-factor"), (XS, "hinting"), (XS, "antialiasing"), (XS, "rgba-order")):
+            self.live_initial[key] = self._gio_get(*key)
+        self.font.connect("font-set", lambda f: self.live_set(CI, "font-name", f.get_font()))
+        self.font_title.connect("font-set", lambda f: self.live_set(WMP, "titlebar-font", f.get_font()))
+        self.font_desk.connect("font-set", lambda f: self.live_set("org.nemo.desktop", "font", f.get_font()))
+        self.font_doc.connect("font-set", lambda f: self.live_set(GI, "document-font-name", f.get_font()))
+        self.font_mono.connect("font-set", lambda f: self.live_set(GI, "monospace-font-name", f.get_font()))
+        self.text_scale.connect("value-changed", lambda w: self.live_set(CI, "text-scaling-factor", round(w.get_value(), 2)))
+        hint.connect("changed", lambda c: self.live_set(XS, "hinting", c.get_active_id()))
+        aa.connect("changed", lambda c: self.live_set(XS, "antialiasing", c.get_active_id()))
+        rgba.connect("changed", lambda c: self.live_set(XS, "rgba-order", c.get_active_id()))
+
+        self.section(box, "Font selection")
+        self.card(box, [self.row("Default font", self.font, "Apps and menus · the menu bar follows it"),
+                        self.row("Desktop font", self.font_desk, "Icon labels on the desktop"),
+                        self.row("Window title font", self.font_title, "Title bars"),
+                        self.row("Document font", self.font_doc),
+                        self.row("Monospace font", self.font_mono, "Terminals and code")])
+        self.section(box, "Font settings")
+        self.card(box, [self.row("Text scaling", self.text_scale, "1.00 is normal size"),
+                        self.row("Hinting", hint, "Slight keeps letter shapes closest to macOS"),
+                        self.row("Antialiasing", aa, "Grayscale is smoother and closest to macOS; Subpixel is sharper on some screens"),
+                        self.row("Subpixel order", rgba, "Only used with Subpixel antialiasing")])
+        mac = Gtk.Button(label="Make it look like macOS"); mac.get_style_context().add_class("mm-soft")
+        def mac_look(*_):
+            if self.font_ok("Inter"):
+                self.font.set_font("Inter 12"); self.font_desk.set_font("Inter 12"); self.font_title.set_font("Inter Bold 12")
+                for f in (self.font, self.font_desk, self.font_title):
+                    f.emit("font-set")
+            hint.set_active_id("slight"); aa.set_active_id("grayscale"); self.text_scale.set_value(1.0)
+        mac.connect("clicked", mac_look)
+        self.card(box, [self.row("Closest to macOS", mac, "Inter, slight hinting and grayscale smoothing give the clean, even text of macOS")])
+
+        # ---- font manager
+        self.section(box, "Font manager")
+        self.fm_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=170, max_content_height=170)
+        sc.add(self.fm_list)
+        self.fm_search = Gtk.SearchEntry(placeholder_text="Search fonts")
+        self.fm_scope = Gtk.ComboBoxText()
+        self.fm_scope.append("mine", "My fonts"); self.fm_scope.append("all", "All installed fonts"); self.fm_scope.set_active_id("mine")
+        top = Gtk.Box(spacing=8); top.pack_start(self.fm_search, True, True, 0); top.pack_start(self.fm_scope, False, False, 0)
+        self.fm_preview = Gtk.Label(label="The quick brown fox jumps over the lazy dog 0123456789", xalign=0, wrap=True)
+        self.fm_preview.set_margin_top(6)
+        add = Gtk.Button(label="Add fonts…"); add.get_style_context().add_class("mm-soft")
+        rem = Gtk.Button(label="Remove"); rem.get_style_context().add_class("mm-soft")
+        use = Gtk.Button(label="Use as default font"); use.get_style_context().add_class("mm-soft")
+        bar = Gtk.Box(spacing=8); [bar.pack_start(b, False, False, 0) for b in (add, rem, use)]
+        if shutil.which("font-manager"):
+            more = Gtk.Button(label="Open Font Manager"); more.get_style_context().add_class("mm-soft")
+            more.connect("clicked", lambda *_: subprocess.Popen(["font-manager"])); bar.pack_end(more, False, False, 0)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); inner.get_style_context().add_class("mm-row")
+        for w in (top, sc, self.fm_preview, bar):
+            inner.pack_start(w, False, False, 0)
+        self.fm_status = Gtk.Label(xalign=0); self.fm_status.get_style_context().add_class("mm-status")
+        inner.pack_start(self.fm_status, False, False, 0)
+        self.card(box, [inner])
+        hintl = Gtk.Label(label="Fonts you add are kept in your home folder (no admin rights needed) and are available to every app after a moment.", xalign=0, wrap=True)
+        hintl.get_style_context().add_class("mm-sub"); box.pack_start(hintl, False, False, 0)
+        self.fm_search.connect("search-changed", lambda *_: self.fm_fill())
+        self.fm_scope.connect("changed", lambda *_: self.fm_fill())
+        self.fm_list.connect("row-selected", self.fm_selected)
+        add.connect("clicked", lambda *_: self.fm_add())
+        rem.connect("clicked", lambda *_: self.fm_remove())
+        use.connect("clicked", lambda *_: self.fm_use())
+        self.fm_fill()
+        return box
+
+    @staticmethod
+    def font_ok(fam):
+        return fam.lower() in subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout.lower()
+
+    def fm_scan(self):
+        """{family: [files]} for My fonts, or all installed fonts."""
+        mine = self.fm_scope.get_active_id() == "mine"
+        out = subprocess.run(["fc-list", "--format", "%{family[0]}\t%{file}\n"], capture_output=True, text=True).stdout
+        fams = {}
+        user = os.path.join(HOME, ".local/share/fonts")
+        for ln in out.splitlines():
+            if "\t" not in ln:
+                continue
+            fam, f = ln.split("\t", 1)
+            if mine and not f.startswith(user):
+                continue
+            fams.setdefault(fam.strip(), set()).add(f)
+        return fams
+
+    def fm_fill(self):
+        for r in self.fm_list.get_children():
+            self.fm_list.remove(r)
+        q = self.fm_search.get_text().lower().strip()
+        self.fm_fams = self.fm_scan()
+        for fam in sorted(self.fm_fams, key=str.lower):
+            if q and q not in fam.lower():
+                continue
+            r = Gtk.ListBoxRow(); r.fam = fam
+            l = Gtk.Label(label=fam, xalign=0, margin=6); r.add(l); self.fm_list.add(r)
+        self.fm_list.show_all()
+        n = len(self.fm_list.get_children())
+        self.fm_status.set_text(f"{n} font famil{'y' if n == 1 else 'ies'}" + ("" if n else " · use Add fonts… to install some"))
+
+    def fm_selected(self, lb, row):
+        if row is None:
+            return
+        self.fm_preview.set_markup(f'<span font_family="{GLib.markup_escape_text(row.fam)}" size="x-large">'
+                                   'The quick brown fox jumps over the lazy dog 0123456789</span>')
+
+    def fm_add(self):
+        dlg = Gtk.FileChooserDialog(title="Add fonts", parent=self, action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK); dlg.set_select_multiple(True)
+        ff = Gtk.FileFilter(); ff.set_name("Fonts and archives")
+        for e in self.FONT_EXT + (".zip", ".tar", ".gz", ".xz", ".tgz"):
+            ff.add_pattern("*" + e); ff.add_pattern("*" + e.upper())
+        dlg.add_filter(ff)
+        if dlg.run() == Gtk.ResponseType.OK:
+            files = dlg.get_filenames(); dlg.destroy()
+            self.fm_status.set_text("Installing…")
+            def work():
+                try:
+                    n = self.fm_install(files); msg = f"Added {n} font file{'s' if n != 1 else ''}." if n else "No font files found."
+                except Exception as e:
+                    msg = "Could not add: " + str(e)
+                GLib.idle_add(lambda: (self.fm_fill(), self.fm_status.set_text(msg), False)[2])
+            threading.Thread(target=work, daemon=True).start()
+        else:
+            dlg.destroy()
+
+    def fm_install(self, files):
+        import tempfile, zipfile, tarfile
+        os.makedirs(self.FONT_DIR, exist_ok=True); n = 0
+        def put(src):
+            nonlocal n
+            if src.lower().endswith(self.FONT_EXT):
+                shutil.copy2(src, os.path.join(self.FONT_DIR, os.path.basename(src))); n += 1
+        for f in files:
+            low = f.lower()
+            if low.endswith(".zip") or low.endswith((".tar", ".gz", ".xz", ".tgz")):
+                with tempfile.TemporaryDirectory() as td:
+                    if low.endswith(".zip"):
+                        z = zipfile.ZipFile(f)
+                        for m in z.namelist():   # never trust paths inside an archive
+                            if m.lower().endswith(self.FONT_EXT) and not m.endswith("/"):
+                                with z.open(m) as a, open(os.path.join(td, os.path.basename(m)), "wb") as b:
+                                    shutil.copyfileobj(a, b)
+                    else:
+                        t = tarfile.open(f)
+                        for m in t.getmembers():
+                            if m.isfile() and m.name.lower().endswith(self.FONT_EXT):
+                                a = t.extractfile(m)
+                                with open(os.path.join(td, os.path.basename(m.name)), "wb") as b:
+                                    shutil.copyfileobj(a, b)
+                    for g in os.listdir(td):
+                        put(os.path.join(td, g))
+            else:
+                put(f)
+        subprocess.run(["fc-cache", "-f", self.FONT_DIR], capture_output=True)
+        return n
+
+    def fm_remove(self):
+        r = self.fm_list.get_selected_row()
+        if r is None:
+            return
+        user = os.path.join(HOME, ".local/share/fonts")
+        files = [f for f in self.fm_fams.get(r.fam, []) if f.startswith(user)]
+        if not files:
+            self.fm_status.set_text("That font is installed for the whole system; switch to My fonts to remove your own."); return
+        dlg = Gtk.MessageDialog(parent=self, message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
+                                text=f"Remove “{r.fam}”?")
+        dlg.format_secondary_text(f"{len(files)} file(s) in your fonts folder will be deleted.")
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Remove", Gtk.ResponseType.OK)
+        ok = dlg.run() == Gtk.ResponseType.OK; dlg.destroy()
+        if ok:
+            for f in files:
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+            subprocess.run(["fc-cache", "-f", user], capture_output=True)
+            self.fm_fill(); self.fm_status.set_text(f"Removed {r.fam}.")
+
+    def fm_use(self):
+        r = self.fm_list.get_selected_row()
+        if r is None:
+            return
+        size = self.font.get_font().rsplit(" ", 1)[-1]
+        self.font.set_font(f"{r.fam} {size if size.replace('.', '').isdigit() else 12}"); self.font.emit("font-set")
+        self.fm_status.set_text(f"Default font set to {r.fam} (shown now; press Apply to keep it).")
 
     # ------------------------------------------------------------------ Wallpaper
     IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".svg")
@@ -1240,11 +1509,15 @@ class Win(Gtk.Window):
         return {
             "mode": "light" if self.light.get_active() else "dark",
             "font": self.font.get_font(),
+            "fonts": {"desktop": self.font_desk.get_font(), "titlebar": self.font_title.get_font(),
+                      "document": self.font_doc.get_font(), "monospace": self.font_mono.get_font()},
+            "text_scale": round(self.text_scale.get_value(), 2),
+            "font_render": {"hinting": self.get_hint(), "antialiasing": self.get_aa(), "rgba_order": self.get_rgba()},
             "icon_theme": self.icons.get_active_text() or "",
             "cursor_theme": self.cursors.get_active_text() or "",
             "buttons": self.get_buttons(),
             "button_style": self.get_bstyle(),
-            "panel_bg": self.get_panelbg(),
+            "panel": self.panelbg_value(),
             "wallpaper": self.sel_path if (self.sel_path and self.sel_path != self.wall_initial) else "",
             "albums": self.albums,
             "wallpaper_options": self.fit.get_active_id() or "zoom",

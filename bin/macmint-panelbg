@@ -1,39 +1,143 @@
 #!/usr/bin/env python3
-"""macmint-panelbg — what the menu bar looks like when no window is maximized.
+"""macmint-panelbg — how the menu bar looks (background when no window is maximized, and its text).
 
-  macmint-panelbg get                    print shadow | transparent | tinted
-  macmint-panelbg set STYLE [--no-reload]
+  macmint-panelbg get                        print the current settings as JSON
+  macmint-panelbg set-json JSON [--no-reload]
+  macmint-panelbg set STYLE [--strength N] [--text-shadow N] [--weight W] [--no-reload]
 
-  shadow       transparent with a soft dark fade at the top, so the clock and icons stay readable on bright wallpapers
-  transparent  fully transparent
-  tinted       a steady dark translucent bar
+  STYLE        auto | shadow | transparent | tinted
+               auto looks at the top of the wallpaper (like macOS) and picks the darkness and text shadow for it
+  strength     0-100  how dark the fade (shadow) or the bar (tinted) is
+  text-shadow  0-100  how strong the soft shadow under the text and icons is
+  weight       regular | medium | semibold   weight of the menu bar text
+
+The look is written as a marked block at the end of the Transparent Panels stylesheet, and the extension reloads.
 """
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 
 UUID = "transparent-panels@germanfr"
-F = os.path.expanduser(f"~/.config/cinnamon/spices/{UUID}/{UUID}.json")
-MAP = {"shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
+SPICE = os.path.expanduser(f"~/.config/cinnamon/spices/{UUID}/{UUID}.json")
+SHEET = os.path.expanduser(f"~/.local/share/cinnamon/extensions/{UUID}/stylesheet.css")
+STATE = os.path.expanduser("~/.config/macmint/panelbg.json")
+MAP = {"auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
+WEIGHT = {"regular": 400, "medium": 500, "semibold": 600}
+DEFAULT = {"style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular"}
+BEGIN, END = "/* >>> macmint (generated) */", "/* <<< macmint */"
+
+
+def load_state():
+    d = dict(DEFAULT)
+    try:
+        s = json.load(open(STATE))
+        d.update({k: s[k] for k in DEFAULT if k in s})
+    except (OSError, ValueError):
+        try:   # first run: start from what the extension has now
+            v = json.load(open(SPICE))["transparency-type"]["value"]
+            d["style"] = next((k for k, x in MAP.items() if x == v and k != "auto"), "shadow")
+        except (OSError, ValueError, KeyError):
+            pass
+    d["style"] = d["style"] if d["style"] in MAP else "auto"
+    d["strength"] = max(0, min(100, int(d["strength"])))
+    d["text_shadow"] = max(0, min(100, int(d["text_shadow"])))
+    d["weight"] = d["weight"] if d["weight"] in WEIGHT else "regular"
+    return d
+
+
+def wallpaper_luma():
+    """Average brightness 0..1 of the strip of wallpaper behind the menu bar (None if it cannot be read)."""
+    try:
+        uri = subprocess.run(["gsettings", "get", "org.cinnamon.desktop.background", "picture-uri"], capture_output=True, text=True).stdout.strip().strip("'")
+        from urllib.parse import unquote
+        path = unquote(uri[7:]) if uri.startswith("file://") else uri
+        from PIL import Image
+        im = Image.open(path).convert("L"); w, h = im.size
+        top = im.crop((0, 0, w, max(1, int(h * 0.04)))).resize((64, 4))
+        px = list(top.getdata()); return sum(px) / len(px) / 255
+    except Exception:
+        return None
+
+
+def resolve(d):
+    """auto -> a concrete shadow look: the brighter the wallpaper, the darker the fade and the stronger the text shadow."""
+    if d["style"] != "auto":
+        return d
+    l = wallpaper_luma()
+    l = 0.5 if l is None else l
+    t = max(0.0, min(1.0, (l - 0.30) / 0.45))
+    return {**d, "style": "shadow", "strength": round(15 + 55 * t), "text_shadow": round(45 + 45 * t)}
+
+
+def css(d):
+    d = resolve(d)
+    a = d["strength"] / 100
+    top = f"rgba(0,0,0,{a:.2f})"; bot = f"rgba(0,0,0,{a * 0.25:.2f})"
+    ts = d["text_shadow"] / 100
+    shadow = f"0 1px 3px rgba(0,0,0,{ts:.2f})" if ts > 0 else "none"
+    cls = ".panel-transparent__internal,.panel-transparent-with-shadow__internal,.panel-semi-transparent__internal"
+    lab = ",".join(f"{c} StLabel" for c in cls.split(","))
+    ico = ",".join(f"{c} StIcon" for c in cls.split(","))
+    out = [BEGIN,
+           ".panel-transparent-with-shadow__internal.panel-top, #panel.panel-transparent-with-shadow__internal.panel-top,"
+           " #panel.panel-transparent-with-shadow__internal.panel-top:highlight {"
+           f" background-gradient-start: {top}; background-gradient-end: {bot}; }}",
+           ".panel-semi-transparent__internal, #panel.panel-semi-transparent__internal, #panel.panel-semi-transparent__internal:highlight {"
+           f" background-gradient-start: {top}; background-gradient-end: {top}; background-color: {top}; }}",
+           f"{lab} {{ text-shadow: {shadow}; }}",
+           f"{ico} {{ icon-shadow: {shadow}; }}",
+           f"#panel StLabel {{ font-weight: {WEIGHT[d['weight']]}; }}",
+           END, ""]
+    return "\n".join(out)
+
+
+def write_sheet(d):
+    try:
+        s = open(SHEET).read()
+    except OSError:
+        return False
+    s = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", "", s, flags=re.S).rstrip("\n") + "\n\n" + css(d)
+    open(SHEET, "w").write(s)
+    return True
+
+
+def reload_ext():
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
+                    "--method", "org.Cinnamon.ReloadXlet", UUID, "EXTENSION"], capture_output=True)
+
+
+def set_state(new, reload=True):
+    old = load_state()
+    d = {**old, **{k: v for k, v in new.items() if k in DEFAULT and v is not None}}
+    d = {**DEFAULT, **d}
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    json.dump(d, open(STATE, "w"))
+    d = load_state()
+    changed = d != old
+    try:
+        j = json.load(open(SPICE))
+        if j["transparency-type"]["value"] != MAP[d["style"]]:
+            j["transparency-type"]["value"] = MAP[d["style"]]; json.dump(j, open(SPICE, "w"), indent=4); changed = True
+    except (OSError, ValueError, KeyError):
+        pass
+    if write_sheet(d) and reload:
+        reload_ext()
+    return 0
 
 
 def main(a):
     if a[:1] == ["get"]:
+        print(json.dumps(load_state())); return 0
+    reload = "--no-reload" not in a
+    if a[:1] == ["set-json"] and len(a) > 1:
         try:
-            v = json.load(open(F))["transparency-type"]["value"]
-        except (OSError, ValueError, KeyError):
-            v = ""
-        print(next((k for k, x in MAP.items() if x == v), "shadow")); return 0
+            return set_state(json.loads(a[1]), reload)
+        except ValueError:
+            return 2
     if a[:1] == ["set"] and len(a) > 1 and a[1] in MAP:
-        try:
-            d = json.load(open(F))
-        except (OSError, ValueError):
-            return 4
-        if d["transparency-type"]["value"] != MAP[a[1]]:
-            d["transparency-type"]["value"] = MAP[a[1]]
-            json.dump(d, open(F, "w"), indent=4)
-            if "--no-reload" not in a:
-                subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
-                                "--method", "org.Cinnamon.ReloadXlet", UUID, "EXTENSION"], capture_output=True)
-        return 0
+        new = {"style": a[1]}
+        for flag, key, conv in (("--strength", "strength", int), ("--text-shadow", "text_shadow", int), ("--weight", "weight", str)):
+            if flag in a:
+                new[key] = conv(a[a.index(flag) + 1])
+        return set_state(new, reload)
     print(__doc__); return 2
 
 
