@@ -184,8 +184,27 @@ MyExtension.prototype = {
 		} catch (e) { global.logError(e); }
 	},
 
+	// Auto picks dark or light text from the wallpaper: look again whenever the wallpaper changes
+	_mm_wallpaper: function () {
+		try {
+			this._mm_bg = new Gio.Settings({ schema_id: "org.cinnamon.desktop.background" });
+			this._mm_bgid = this._mm_bg.connect("changed::picture-uri", () => this._mm_bg_changed());
+			this._mm_bg_changed();
+		} catch (e) { global.logError(e); }
+	},
+
+	_mm_bg_changed: function () {
+		if(this._mm_bgt) imports.mainloop.source_remove(this._mm_bgt);
+		this._mm_bgt = imports.mainloop.timeout_add(1200, () => {
+			this._mm_bgt = 0;
+			try { Util.spawn(["macmint-panelbg", "refresh"]); } catch (e) {}
+			return false;
+		});
+	},
+
 	enable: function () {
 		this._mm_watch();
+		this._mm_wallpaper();
 		this._mm_rescan();
 		this._update_filter();
 		this.policy.enable();
@@ -197,6 +216,8 @@ MyExtension.prototype = {
 	},
 
 	disable: function () {
+		if(this._mm_bgt) { imports.mainloop.source_remove(this._mm_bgt); this._mm_bgt = 0; }
+		if(this._mm_bg && this._mm_bgid) { this._mm_bg.disconnect(this._mm_bgid); this._mm_bgid = 0; }
 		if(this._mm_scan) { imports.mainloop.source_remove(this._mm_scan); this._mm_scan = 0; }
 		this._mm_light = () => false;
 		Main.getPanels().forEach(panel => { if(panel) this._mm_tray(panel, false); });

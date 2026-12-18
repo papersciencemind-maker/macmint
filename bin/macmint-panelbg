@@ -157,7 +157,7 @@ def ensure():
         return 1
     home = os.path.expanduser("~/.local/share/cinnamon")
     reload_e = reload_a = False
-    for kind, uuid, files in (("extensions", UUID, ("extension.js", "stylesheet.css", "macmint-panel.css", "metadata.json")),
+    for kind, uuid, files in (("extensions", UUID, ("extension.js", "policies.js", "stylesheet.css", "macmint-panel.css", "metadata.json")),
                               ("applets", "macmint-menubar@macmint", ("applet.js", "metadata.json", "settings-schema.json"))):
         src, dst = os.path.join(pl, kind, uuid), os.path.join(home, kind, uuid)
         if not os.path.isdir(src) or not os.path.isdir(dst):
@@ -203,6 +203,8 @@ def set_state(new, reload=True):
 def main(a):
     if a[:1] == ["get"]:
         print(json.dumps(load_state())); return 0
+    if a[:1] == ["refresh"]:   # look at the wallpaper again (Auto picks dark or light text from it)
+        write_style(load_state()); return 0
     if a[:1] == ["ensure"]:
         return ensure()
     if a[:1] == ["reload"]:
