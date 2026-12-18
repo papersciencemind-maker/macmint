@@ -29,6 +29,8 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Window button style:** Plain (flat three colours, the default), Shaded (glossy), Symbols (symbols always showing), Grey (grey until hovered) or Outline. It applies to the title bar *and* to the buttons shown in the menu bar when a window is maximized, and the button layout and style both preview live. The pictures are drawn by `macmint-buttons` (title bar) and rendered with `tools/gen-panel-buttons.sh` (menu bar).
 
+**Menu bar background:** what the menu bar looks like when no window is maximized: *Shadow* (the default: transparent with a soft dark fade and shadowed text, so the clock and icons stay readable on bright wallpapers), *Clear* (fully transparent) or *Tinted* (a steady dark translucent bar). Previews live.
+
 ### Companion apps
 WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **Restore → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).
 

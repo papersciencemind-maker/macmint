@@ -15,6 +15,7 @@
 set -euo pipefail
 
 SELF_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+BB="$SELF_DIR/macmint-buttons"; [ -x "$BB" ] || BB="$(command -v macmint-buttons || true)"
 if   [ -d "$SELF_DIR/../payload" ];            then PAYLOAD="$(cd "$SELF_DIR/../payload" && pwd)"
 elif [ -d /usr/share/macmint/payload ];        then PAYLOAD=/usr/share/macmint/payload
 else echo "macmint: payload not found" >&2; exit 1; fi
@@ -27,7 +28,7 @@ SPICES="$HOME/.config/cinnamon/spices"
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; ICON_PICK=""; CURSOR_PICK=""
-F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; SQUIRCLE=1; BTN_STYLE=color
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_launcher=0; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; SQUIRCLE=1; BTN_STYLE=color; PANEL_BG=shadow
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
 import json,sys,shlex,re
@@ -38,6 +39,7 @@ if c.get("font"): o("FONT",c["font"])
 if c.get("dark_style") in ("standard","matte","black"): o("STYLE",c["dark_style"])
 if c.get("accent_border"): o("ACCENT_BORDER",1)
 if c.get("button_style") in ("color","glossy","symbols","grey","outline"): o("BTN_STYLE",c["button_style"])
+if c.get("panel_bg") in ("shadow","transparent","tinted"): o("PANEL_BG",c["panel_bg"])
 if "squircle" in c: o("SQUIRCLE",1 if c["squircle"] else 0)
 if isinstance(c.get("shadow"),dict) and c["shadow"]: o("SHADOW_JSON",json.dumps(c["shadow"]))
 if re.fullmatch(r"#[0-9a-fA-F]{6}",str(c.get("accent") or "")): o("ACCENT",c["accent"].lower())
@@ -111,6 +113,7 @@ snap_restore(){
   dconf load /org/cinnamon/ < "$d/cinnamon.ini"
   [ -s "$d/gnome-interface.ini" ] && { dconf reset -f /org/gnome/desktop/interface/; dconf load /org/gnome/desktop/interface/ < "$d/gnome-interface.ini"; }
   [ -s "$d/portal.ini" ] && { dconf reset -f /org/x/apps/portal/; dconf load /org/x/apps/portal/ < "$d/portal.ini"; }
+  [ -n "${BB:-}" ] && "$BB" --panel-theme "$("$BB" --panel-get)" >/dev/null 2>&1 || true   # re-sync the panel buttons
   command -v wavedock >/dev/null && { nohup wavedock >/dev/null 2>&1 & disown; }
   say "restored. If the panel looks half-changed, press Alt+F2, type r, Enter."
 }
@@ -329,6 +332,9 @@ print(repr(cur))
 PY
 )
 gs org.cinnamon enabled-extensions "$new"
+# menu bar when nothing is maximized: shadow / transparent / tinted
+PB="$SELF_DIR/macmint-panelbg"; [ -x "$PB" ] || PB="$(command -v macmint-panelbg || true)"
+[ "$F_transparent" = 1 ] && [ "$DRY" = 0 ] && [ -n "$PB" ] && { "$PB" set "$PANEL_BG" || true; }
 
 # ---------------------------------------------------------------- 4b. Qt / KDE apps (experimental)
 # Qt apps ignore GTK themes. KDE-style apps (Okular, Krita, Kdenlive…) read ~/.config/kdeglobals for colours and

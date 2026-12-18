@@ -4,6 +4,8 @@ const Settings = imports.ui.settings
 const SignalManager = imports.misc.signalManager
 const Cinnamon = imports.gi.Cinnamon
 const St = imports.gi.St
+const Gio = imports.gi.Gio
+const GLib = imports.gi.GLib
 
 const APPNAME = 'Maximus Tittle Buttons'
 const tracker = Cinnamon.WindowTracker.get_default()
@@ -21,6 +23,7 @@ class MyApplet extends Applet.TextIconApplet {
             this.appletPath = metadata.path
             this.hide_applet_label(false)
             this.bindSettings()
+            this.mmWatch()
             this.initButtons()
             this.connectSignals()
             setTimeout(() => {
@@ -46,7 +49,7 @@ class MyApplet extends Applet.TextIconApplet {
         this.settings = new Settings.AppletSettings(this, this.uuid, this.instanceId)
 
         this.settings.bind("buttons-style", "buttons_style", this.on_settings_changed)
-        this.settings.bind("buttons-theme", "buttonsTheme")
+        this.settings.bind("buttons-theme", "buttonsTheme", this.on_theme_changed)
         this.settings.bind("only-maximized", "onlyMaximized", this.on_settings_changed)
         this.settings.bind("hide-buttons", "hideButtons", this.on_settings_changed)
     }
@@ -119,7 +122,48 @@ class MyApplet extends Applet.TextIconApplet {
         }
     }
 
+    // MacMint: the "MacMint-<style>" themes share one stylesheet; the style is an mm-<style> class on each button,
+    // so changing the style takes effect at once, without reloading the applet.
+    mmClass() {
+        if (this.mmStyle) return " mm-" + this.mmStyle
+        return (this.buttonsTheme || "").indexOf("MacMint-") == 0 ? " mm-" + this.buttonsTheme.substr(8) : ""
+    }
+
+    // MacMint Settings writes the style to ~/.config/macmint/panel-buttons; watching it makes the preview instant
+    mmWatch() {
+        try {
+            let dir = GLib.get_user_config_dir() + "/macmint"
+            GLib.mkdir_with_parents(dir, 0o755)
+            this.mmFile = Gio.File.new_for_path(dir + "/panel-buttons")
+            this.mmRead()
+            this.mmMon = this.mmFile.monitor_file(Gio.FileMonitorFlags.NONE, null)
+            this.mmMon.connect("changed", () => { this.mmRead(); this.on_theme_changed() })
+        } catch (e) { global.logError(e) }
+    }
+
+    mmRead() {
+        try {
+            let [ok, bytes] = this.mmFile.load_contents(null)
+            let v = ok ? imports.byteArray.toString(bytes).trim() : ""
+            this.mmStyle = /^(color|glossy|symbols|grey|outline)$/.test(v) ? v : ""
+        } catch (e) { this.mmStyle = "" }
+    }
+
+    on_applet_removed_from_panel() {
+        if (this.mmMon) { this.mmMon.cancel(); this.mmMon = null }
+    }
+
+    on_theme_changed() {
+        if (!this.button) return
+        for (let name in this.button) {
+            if (name != "icon" && this.button[name]) {
+                this.button[name].set_style_class_name(name + " window-button" + this.mmClass())
+            }
+        }
+    }
+
     getCssPath(theme) {
+        if (theme.indexOf("MacMint-") == 0) theme = "MacMint"
         let cssPath = this.appletPath + "/themes/" + theme + "/style.css"
         return cssPath
     }
@@ -153,7 +197,7 @@ class MyApplet extends Applet.TextIconApplet {
     minimizeButton() {
         this.button["minimize"] = new St.Button({
             name: "windowButton",
-            style_class: "minimize window-button",
+            style_class: "minimize window-button" + this.mmClass(),
             reactive: true
         })
         this.actor.add(this.button["minimize"])
@@ -185,7 +229,7 @@ class MyApplet extends Applet.TextIconApplet {
     maximizeButton() {
         this.button["maximize"] = new St.Button({
             name: "windowButton",
-            style_class: "maximize window-button",
+            style_class: "maximize window-button" + this.mmClass(),
             reactive: true
         })
         this.actor.add(this.button["maximize"])
@@ -224,7 +268,7 @@ class MyApplet extends Applet.TextIconApplet {
     closeButton() {
         this.button["close"] = new St.Button({
             name: "windowButton",
-            style_class: "close window-button",
+            style_class: "close window-button" + this.mmClass(),
             reactive: true
         })
         this.actor.add(this.button["close"])

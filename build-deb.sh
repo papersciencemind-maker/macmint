@@ -10,6 +10,7 @@ install -m755 "$HERE/bin/macmint-settings" "$P/usr/bin/macmint-settings"
 install -m755 "$HERE/bin/macmint-blackify" "$P/usr/bin/macmint-blackify"
 install -m755 "$HERE/bin/macmint-rc" "$P/usr/bin/macmint-rc"
 install -m755 "$HERE/bin/macmint-buttons" "$P/usr/bin/macmint-buttons"
+install -m755 "$HERE/bin/macmint-panelbg" "$P/usr/bin/macmint-panelbg"
 install -m755 "$HERE/bin/macmint-update" "$P/usr/bin/macmint-update"
 echo "$VER" > "$P/usr/share/macmint/VERSION"
 cat > "$P/etc/xdg/autostart/macmint-firstrun.desktop" <<D

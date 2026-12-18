@@ -3,7 +3,7 @@
 
   macmint-buttons --base THEME --style glossy|symbols|grey|outline   build ~/.themes/THEME-btn<style> and print its name
   macmint-buttons --clean KEEP...                              remove button variants not in KEEP
-  macmint-buttons --panel STYLE                                use the same style for the buttons in the panel (reloads that applet)
+  macmint-buttons --panel STYLE                                use the same style for the buttons in the panel (nudges that applet)
   macmint-buttons --panel-theme NAME [--no-reload]             set the panel applet's theme by name; --panel-get prints it
 
 The variant only carries the window frame (metacity-1) of THEME with different button pictures; the GTK theme is untouched.
@@ -125,9 +125,16 @@ def panel_get():
 
 
 def panel_set(theme, reload=True):
-    """The panel applet shows these buttons (when a window is maximized); give it the same style."""
-    import json, subprocess
+    """The panel applet shows these buttons (when a window is maximized); give it the same style.
+    MacMint's copy of the applet switches theme live when the setting changes (reload is unused)."""
+    import json
     changed = False
+    try:   # the applet watches this file, so the buttons change at once
+        os.makedirs(os.path.expanduser("~/.config/macmint"), exist_ok=True)
+        style = theme[len("MacMint-"):] if theme.startswith("MacMint-") else ""
+        open(os.path.expanduser("~/.config/macmint/panel-buttons"), "w").write(style + "\n")
+    except OSError:
+        pass
     for f in _panel_files():
         try:
             d = json.load(open(f))
@@ -135,7 +142,8 @@ def panel_set(theme, reload=True):
                 d["buttons-theme"]["value"] = theme; json.dump(d, open(f, "w"), indent=4); changed = True
         except (OSError, ValueError, KeyError):
             pass
-    if changed and reload:
+    if changed and not theme.startswith("MacMint-"):   # an older theme needs its stylesheet loaded: reload the applet
+        import subprocess
         subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
                         "--method", "org.Cinnamon.ReloadXlet", PANEL_UUID, "APPLET"], capture_output=True)
     return changed

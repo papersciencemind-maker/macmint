@@ -18,6 +18,7 @@ if not os.path.exists(APPLY):
     APPLY = shutil.which("macmint-apply") or "/usr/bin/macmint-apply"
 BLACKIFY = os.path.join(HERE, "macmint-blackify")
 BUTTONS = os.path.join(HERE, "macmint-buttons")
+PANELBG = os.path.join(HERE, "macmint-panelbg")
 RCTOOL = os.path.join(HERE, "macmint-rc")
 RC_JSON = HOME + "/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json"
 if not os.path.exists(BLACKIFY):
@@ -593,7 +594,7 @@ class Win(Gtk.Window):
         self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set(IFACE, "icon-theme", c.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
         self.font.connect("font-set", lambda f: self.live_set(IFACE, "font-name", f.get_font()))
-        self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True),
+        self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True),
                                     subprocess.Popen([BUTTONS, "--clean", self.live_initial.get((WMP, "theme")) or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
                                     subprocess.Popen([BLACKIFY, "--clean", self.live_initial.get((IFACE, "gtk-theme")) or ""],
                                                                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
@@ -674,11 +675,17 @@ class Win(Gtk.Window):
         r_shcol = self.row("Shadow color", scol)
         self.shadow_rows = [r_shsize, r_shoff, r_shop, r_shcol]
 
+        cur_pbg = s.get("panel_bg") or (subprocess.run([PANELBG, "get"], capture_output=True, text=True).stdout.strip() or "shadow")
+        pseg, self.get_panelbg, self.panelbg_btns = self.segmented(
+            [("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted")], cur_pbg if cur_pbg in ("shadow", "transparent", "tinted") else "shadow")
+        for bt in self.panelbg_btns.values():
+            bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
         self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
                         self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_out,
                         r_sh, r_shsize, r_shoff, r_shop, r_shcol,
-                        self.row("Menu bar height", hbox)])
+                        self.row("Menu bar height", hbox),
+                        self.row("Menu bar background", pseg, "When no window is maximized · Shadow keeps the clock readable on bright wallpapers")])
 
         def sync_vis(*_):
             dark = self.dark.get_active()
@@ -890,6 +897,29 @@ class Win(Gtk.Window):
             with self._panel_lock:   # one at a time, always the latest choice
                 subprocess.run([BUTTONS, "--panel-theme", self._panel_want], capture_output=True)
         threading.Thread(target=work, daemon=True).start()
+
+    def preview_panelbg(self):
+        if not self.live_ready:
+            return
+        if getattr(self, "panelbg_orig", None) is None:
+            self.panelbg_orig = subprocess.run([PANELBG, "get"], capture_output=True, text=True).stdout.strip() or "shadow"
+        v = self.get_panelbg()
+        if not hasattr(self, "_pbg_lock"):
+            self._pbg_lock = threading.Lock()
+        def work():
+            with self._pbg_lock:
+                subprocess.run([PANELBG, "set", v], capture_output=True)
+        threading.Thread(target=work, daemon=True).start()
+
+    def panelbg_restore(self, reload=True):
+        orig = getattr(self, "panelbg_orig", None)
+        if orig:
+            if hasattr(self, "_pbg_lock"):
+                with self._pbg_lock:
+                    subprocess.run([PANELBG, "set", orig] + ([] if reload else ["--no-reload"]), capture_output=True)
+            else:
+                subprocess.run([PANELBG, "set", orig] + ([] if reload else ["--no-reload"]), capture_output=True)
+        self.panelbg_orig = None
 
     def panel_restore(self, reload=True):
         orig = getattr(self, "panel_orig", None)
@@ -1214,6 +1244,7 @@ class Win(Gtk.Window):
             "cursor_theme": self.cursors.get_active_text() or "",
             "buttons": self.get_buttons(),
             "button_style": self.get_bstyle(),
+            "panel_bg": self.get_panelbg(),
             "wallpaper": self.sel_path if (self.sel_path and self.sel_path != self.wall_initial) else "",
             "albums": self.albums,
             "wallpaper_options": self.fit.get_active_id() or "zoom",
@@ -1332,7 +1363,7 @@ class Win(Gtk.Window):
 
     def run(self, args, msg):
         previewing = bool(self.live_cur)
-        self.panel_restore(False)
+        self.panel_restore(False); self.panelbg_restore(False)
         self.rc_restore(False)  # Apply rewrites the extension's settings itself; the return point must see the real before-state
         self.live_revert()  # the "previous" return point must record the real before-state, not a preview
         self.status.set_text(msg); self.apply_btn.set_sensitive(False); self.spinner.start()
