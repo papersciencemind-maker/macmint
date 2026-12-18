@@ -401,6 +401,7 @@ class Win(Gtk.Window):
                  ("fonts", "Fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
                  ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
+                 ("apps", "Get apps", "system-software-install-symbolic", 0, self.page_apps),
                  ("restore", "Restore", "document-revert-symbolic", 4, self.page_restore),
                  ("updates", "Updates", "software-update-available-symbolic", 1, self.page_updates)]
         self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
@@ -1349,6 +1350,132 @@ class Win(Gtk.Window):
         size = self.font.get_font().rsplit(" ", 1)[-1]
         self.font.set_font(f"{r.fam} {size if size.replace('.', '').isdigit() else 12}"); self.font.emit("font-set")
         self.fm_status.set_text(f"Default font set to {r.fam} (shown now; press Apply to keep it).")
+
+    # ------------------------------------------------------------------ Get apps
+    GH = "papersciencemind-maker"
+    APPS = [
+        # key, title, what it does, kind, extra
+        ("wavedock", "WaveDock", "The macOS-style dock with magnification, bounce and stacks.", "ghdeb", "wavedock"),
+        ("glassdeck", "GlassDeck", "The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.", "ghdeb", "glassdeck"),
+        ("ulauncher", "Ulauncher", "Spotlight-style launcher (⌘ Space). Installed from its own website.", "web", "https://ulauncher.io/#Download"),
+        ("whitesur", "WhiteSur icons and cursors", "The macOS icon and cursor set. Installed into your home folder, no admin rights.", "whitesur", ""),
+        ("inter", "Inter font", "The closest free match to San Francisco.", "apt", "fonts-inter"),
+        ("papirus", "Papirus icons", "Fallback icon set used when WhiteSur is not installed.", "apt", "papirus-icon-theme"),
+    ]
+
+    @staticmethod
+    def app_version(pkg):
+        r = subprocess.run(["dpkg-query", "-W", "-f=${Status}|${Version}", pkg], capture_output=True, text=True)
+        out = r.stdout.strip()
+        return out.split("|", 1)[1] if r.returncode == 0 and out.startswith("install ok installed") else ""
+
+    def app_installed(self, key, kind, extra):
+        if kind in ("ghdeb", "apt"):
+            return self.app_version(extra)
+        if key == "ulauncher":
+            return "installed" if shutil.which("ulauncher") else ""
+        if key == "whitesur":
+            ok = any(os.path.isdir(os.path.join(d, n)) for d in (HOME + "/.icons", HOME + "/.local/share/icons", "/usr/share/icons")
+                     for n in ("WhiteSur", "WhiteSur-dark", "WhiteSur-cursors"))
+            return "installed" if ok else ""
+        return ""
+
+    def page_apps(self):
+        box = self.page("Get apps")
+        note = Gtk.Label(label="MacMint works on its own; these add the rest of the macOS experience. Downloads come from the projects' official pages and nothing is installed until you press the button. Installing a package asks for your password.", xalign=0, wrap=True)
+        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
+        self.app_rows = {}
+        rows = []
+        for key, title, sub, kind, extra in self.APPS:
+            st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
+            btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
+            right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0)
+            btn.connect("clicked", lambda _b, k=key: self.app_action(k))
+            rows.append(self.row(title, right, sub))
+            self.app_rows[key] = (st, btn)
+        self.card(box, rows)
+        allb = Gtk.Button(label="Install everything that is missing"); allb.get_style_context().add_class("mm-primary")
+        allb.connect("clicked", lambda *_: self.app_action("*"))
+        self.apps_status = Gtk.Label(xalign=0, wrap=True); self.apps_status.get_style_context().add_class("mm-status")
+        bar = Gtk.Box(spacing=12); bar.pack_start(allb, False, False, 0); bar.pack_start(self.apps_status, True, True, 0)
+        box.pack_start(bar, False, False, 6)
+        self.apps_busy = False
+        self.refresh_apps()
+        return box
+
+    def refresh_apps(self):
+        for key, title, sub, kind, extra in self.APPS:
+            st, btn = self.app_rows[key]
+            v = self.app_installed(key, kind, extra)
+            if v:
+                st.set_text("Installed" + (f" · {v}" if v not in ("installed",) else ""))
+                btn.set_label("Open page" if kind == "web" else ("Check for update" if kind == "ghdeb" else "Installed"))
+                btn.set_sensitive(kind in ("ghdeb", "web"))
+            else:
+                st.set_text("Not installed")
+                btn.set_label("Open page" if kind == "web" else "Install"); btn.set_sensitive(True)
+
+    def app_action(self, key):
+        if self.apps_busy:
+            return
+        todo = [a for a in self.APPS if (key == "*" and not self.app_installed(a[0], a[3], a[4]) and a[3] != "web") or a[0] == key]
+        if key == "ulauncher" or (len(todo) == 1 and todo[0][3] == "web"):
+            subprocess.Popen(["xdg-open", "https://ulauncher.io/#Download"]); return
+        if not todo:
+            self.apps_status.set_text("Everything is already installed."); return
+        self.apps_busy = True; self.spinner.start()
+        def work():
+            msgs = []
+            for k, title, sub, kind, extra in todo:
+                GLib.idle_add(self.apps_status.set_text, f"Installing {title}…")
+                try:
+                    msgs.append(self.app_install(k, title, kind, extra))
+                except Exception as e:
+                    msgs.append(f"{title}: {e}")
+            GLib.idle_add(self.apps_done, " · ".join(msgs))
+        threading.Thread(target=work, daemon=True).start()
+
+    def apps_done(self, msg):
+        self.apps_busy = False; self.spinner.stop(); self.refresh_apps(); self.apps_status.set_text(msg)
+        return False
+
+    def app_install(self, key, title, kind, extra):
+        import urllib.request
+        if kind == "apt":
+            r = subprocess.run(["pkexec", "apt-get", "install", "-y", extra], capture_output=True, text=True)
+            return f"{title} installed" if r.returncode == 0 else f"{title}: not installed (cancelled or failed)"
+        if kind == "ghdeb":
+            api = f"https://api.github.com/repos/{self.GH}/{extra}/releases/latest"
+            with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "macmint-settings"}), timeout=20) as f:
+                rel = json.load(f)
+            asset = next((a for a in rel.get("assets", []) if re.fullmatch(re.escape(extra) + r"_[\w.+~-]+_all\.deb", a["name"])), None)
+            if not asset or not asset["browser_download_url"].startswith(f"https://github.com/{self.GH}/{extra}/"):
+                return f"{title}: no package found in the latest release"
+            cur = self.app_version(extra)
+            if cur and rel["tag_name"].lstrip("v") == cur:
+                return f"{title} is up to date ({cur})"
+            d = tempfile.mkdtemp(prefix="macmint-app-")
+            path = os.path.join(d, asset["name"])
+            with urllib.request.urlopen(asset["browser_download_url"], timeout=60) as r, open(path, "wb") as out:
+                shutil.copyfileobj(r, out)
+            if os.path.getsize(path) != asset["size"]:
+                return f"{title}: download incomplete"
+            r = subprocess.run(["pkexec", "apt-get", "install", "-y", path], capture_output=True, text=True)
+            shutil.rmtree(d, ignore_errors=True)
+            return f"{title} {rel['tag_name']} installed" if r.returncode == 0 else f"{title}: not installed (cancelled or failed)"
+        if kind == "whitesur":
+            if not shutil.which("git"):
+                return "WhiteSur: needs git (sudo apt install git)"
+            t = tempfile.mkdtemp(prefix="macmint-ws-")
+            try:
+                for name, url in (("icons", "https://github.com/vinceliuice/WhiteSur-icon-theme"), ("cursors", "https://github.com/vinceliuice/WhiteSur-cursors")):
+                    subprocess.run(["git", "clone", "--depth", "1", url, os.path.join(t, name)], capture_output=True, check=True, timeout=300)
+                    inst = ["./install.sh", "-d", HOME + "/.icons"] if name == "icons" else ["./install.sh"]
+                    subprocess.run(inst, cwd=os.path.join(t, name), capture_output=True, timeout=300)
+            finally:
+                shutil.rmtree(t, ignore_errors=True)
+            return "WhiteSur icons and cursors installed (choose them in Appearance)"
+        return f"{title}: unsupported"
 
     # ------------------------------------------------------------------ Wallpaper
     IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".svg")

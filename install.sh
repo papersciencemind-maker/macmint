@@ -23,7 +23,22 @@ if [ "$ICONS" = 1 ]; then
 fi
 
 for app in wavedock glassdeck; do
-  command -v $app >/dev/null || echo "! $app is not installed. Get the .deb from https://github.com/papersciencemind-maker/$app/releases/latest and run: sudo apt install ./<file>.deb"
+  command -v $app >/dev/null && continue
+  ans=n; [ -t 0 ] && read -r -p "• $app (part of the MacMint family) is not installed. Download it from GitHub and install it now? [Y/n] " ans; ans=${ans:-y}
+  case "$ans" in [Yy]*)
+    T="$(mktemp -d)"
+    curl -fsSL -o "$T/rel.json" "https://api.github.com/repos/papersciencemind-maker/$app/releases/latest" 2>/dev/null || true
+    url=$(python3 - "$T/rel.json" "$app" <<'PY' 2>/dev/null || true
+import json, sys
+d = json.load(open(sys.argv[1])); app = sys.argv[2]
+print(next((a["browser_download_url"] for a in d["assets"] if a["name"].startswith(app + "_") and a["name"].endswith("_all.deb")), ""))
+PY
+)
+    case "$url" in https://github.com/papersciencemind-maker/$app/*)
+      curl -fsSL -o "$T/$app.deb" "$url" && sudo apt-get install -y "$T/$app.deb" >/dev/null || echo "  ($app could not be installed — continuing)";;
+      *) echo "  (could not find the $app package — get it from https://github.com/papersciencemind-maker/$app/releases/latest)";; esac
+    rm -rf "$T";;
+  *) echo "  skipped $app (you can add it later from MacMint Settings > Get apps)";; esac
 done
 
 exec "$HERE/bin/macmint-apply" ${PASS[@]+"${PASS[@]}"}

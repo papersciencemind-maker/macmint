@@ -35,6 +35,8 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Fonts page:** default, desktop, window-title, document and monospace fonts, text scaling, hinting, antialiasing and subpixel order (all live), a *Make it look like macOS* button (Inter + slight hinting + grayscale), and a small **font manager**: add fonts or font archives (.ttf, .otf, .zip, .tar…), remove your own, search, preview, and use one as the default. Fonts go to `~/.local/share/fonts/MacMint` (no admin rights). GlassDeck now follows the system font.
 
+**Get apps page:** one place to install the rest of the family: WaveDock and GlassDeck (latest `.deb` from their GitHub releases), WhiteSur icons and cursors (into your home folder), the Inter font and Papirus icons, and a link for Ulauncher. Nothing is downloaded until you press a button, and installing a package asks for your password. `install.sh` offers the same for WaveDock and GlassDeck.
+
 ### Companion apps
 WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **Restore → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).
 
