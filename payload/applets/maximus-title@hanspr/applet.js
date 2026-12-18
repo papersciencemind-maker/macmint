@@ -6,6 +6,7 @@ class MyApplet extends Applet.TextIconApplet {
     constructor(metadata, orientation, panelHeight, instanceId) {
         try {
             super(orientation, panelHeight, instanceId)
+            this.actor.add_style_class_name("mm-title")   // lets MacMint size the title separately from the clock
             this.metadata = metadata
             this.uuid = metadata.uuid
             this.orientation = orientation

@@ -149,6 +149,7 @@ fi
 say "installing themes, applets and extensions into your home folder"
 run mkdir -p "$THEMES" "$APPLETS" "$EXTS" "$SPICES"
 for d in "$PAYLOAD"/themes/*;     do run cp -rT "$d" "$THEMES/$(basename "$d")"; done
+MT_RELOAD=0; cmp -s "$PAYLOAD/applets/maximus-title@hanspr/applet.js" "$APPLETS/maximus-title@hanspr/applet.js" || MT_RELOAD=1
 for d in "$PAYLOAD"/applets/*;    do run cp -rT "$d" "$APPLETS/$(basename "$d")"; done
 TP_RELOAD=0
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/extension.js" "$EXTS/transparent-panels@germanfr/extension.js" || TP_RELOAD=1
@@ -367,9 +368,10 @@ gs org.cinnamon enabled-extensions "$new"
 # menu bar when nothing is maximized: shadow / transparent / tinted
 PB="$SELF_DIR/macmint-panelbg"; [ -x "$PB" ] || PB="$(command -v macmint-panelbg || true)"
 if [ "$F_transparent" = 1 ] && [ "$DRY" = 0 ] && [ -n "$PB" ]; then
-  [ "$TP_RELOAD" = 1 ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ReloadXlet 'transparent-panels@germanfr' 'EXTENSION' >/dev/null 2>&1 || true
+  [ "$TP_RELOAD" = 1 ] && "$PB" reload >/dev/null 2>&1 || true
   "$PB" set-json "$PANEL_JSON" || true
 fi
+[ "$MT_RELOAD" = 1 ] && [ "$DRY" = 0 ] && gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ReloadXlet 'maximus-title@hanspr' 'APPLET' >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------- 4b. Qt / KDE apps (experimental)
 # Qt apps ignore GTK themes. KDE-style apps (Okular, Krita, Kdenlive…) read ~/.config/kdeglobals for colours and

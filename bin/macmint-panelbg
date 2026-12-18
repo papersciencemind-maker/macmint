@@ -3,6 +3,7 @@
 
   macmint-panelbg get                        print the current settings as JSON
   macmint-panelbg set-json JSON [--no-reload]
+  macmint-panelbg reload                     reload the extension cleanly (after an update)
   macmint-panelbg set STYLE [--strength N] [--text-shadow N] [--weight W] [--no-reload]
 
   STYLE        auto | shadow | transparent | tinted | color
@@ -11,6 +12,7 @@
   strength     0-100  how dark the fade (shadow) or the bar (tinted) is
   text-shadow  0-100  how strong the soft shadow under the text and icons is
   weight       regular | medium | semibold   weight of the menu bar text
+  title_size / clock_size  (set-json) point size of the window title and of the clock and status text; 0 = theme default
 
 The look is written to ~/.config/macmint/panelbg.style, which the patched Transparent Panels extension watches, so changes show at once.
 """
@@ -23,7 +25,8 @@ STYLE_FILE = os.path.expanduser("~/.config/macmint/panelbg.style")
 MAP = {"color": "panel-semi-transparent", "auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
 WEIGHT = {"regular": 400, "medium": 500, "semibold": 600}
 DEFAULT = {"style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
-           "color": "#0a84ff", "color_src": "accent", "opacity": 60}
+           "color": "#0a84ff", "color_src": "accent", "opacity": 60,
+           "title_size": 0, "clock_size": 0}
 
 
 def load_state():
@@ -42,6 +45,8 @@ def load_state():
     d["text_shadow"] = max(0, min(100, int(d["text_shadow"])))
     d["weight"] = d["weight"] if d["weight"] in WEIGHT else "regular"
     d["opacity"] = max(0, min(100, int(d["opacity"])))
+    for k in ("title_size", "clock_size"):
+        d[k] = int(d[k]) if 8 <= int(d[k]) <= 24 else 0
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(d["color"])):
         d["color"] = DEFAULT["color"]
     d["color_src"] = "custom" if d["color_src"] == "custom" else "accent"
@@ -105,6 +110,10 @@ def look(d):
     cls = [f"mm-sh{lvl}", f"mm-w{ {'regular': 4, 'medium': 5, 'semibold': 6}[d['weight']] }"]
     if d["dark_text"]:
         cls.insert(0, "mm-dark")
+    if d["clock_size"]:
+        cls.append(f"mm-cs{d['clock_size']}")
+    if d["title_size"]:
+        cls.append(f"mm-ts{d['title_size']}")
     return decl, cls
 
 
@@ -150,6 +159,8 @@ def set_state(new, reload=True):
 def main(a):
     if a[:1] == ["get"]:
         print(json.dumps(load_state())); return 0
+    if a[:1] == ["reload"]:
+        reload_ext(); return 0
     reload = "--no-reload" not in a
     if a[:1] == ["set-json"] and len(a) > 1:
         try:

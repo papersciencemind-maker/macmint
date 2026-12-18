@@ -26,3 +26,37 @@
 #panel.mm-w4 StLabel { font-weight: 400; }
 #panel.mm-w5 StLabel { font-weight: 500; }
 #panel.mm-w6 StLabel { font-weight: 600; }
+#panel.mm-cs8 .applet-label, #panel.mm-cs8 .applet-box StLabel { font-size: 8pt; }
+#panel.mm-cs9 .applet-label, #panel.mm-cs9 .applet-box StLabel { font-size: 9pt; }
+#panel.mm-cs10 .applet-label, #panel.mm-cs10 .applet-box StLabel { font-size: 10pt; }
+#panel.mm-cs11 .applet-label, #panel.mm-cs11 .applet-box StLabel { font-size: 11pt; }
+#panel.mm-cs12 .applet-label, #panel.mm-cs12 .applet-box StLabel { font-size: 12pt; }
+#panel.mm-cs13 .applet-label, #panel.mm-cs13 .applet-box StLabel { font-size: 13pt; }
+#panel.mm-cs14 .applet-label, #panel.mm-cs14 .applet-box StLabel { font-size: 14pt; }
+#panel.mm-cs15 .applet-label, #panel.mm-cs15 .applet-box StLabel { font-size: 15pt; }
+#panel.mm-cs16 .applet-label, #panel.mm-cs16 .applet-box StLabel { font-size: 16pt; }
+#panel.mm-cs17 .applet-label, #panel.mm-cs17 .applet-box StLabel { font-size: 17pt; }
+#panel.mm-cs18 .applet-label, #panel.mm-cs18 .applet-box StLabel { font-size: 18pt; }
+#panel.mm-cs19 .applet-label, #panel.mm-cs19 .applet-box StLabel { font-size: 19pt; }
+#panel.mm-cs20 .applet-label, #panel.mm-cs20 .applet-box StLabel { font-size: 20pt; }
+#panel.mm-cs21 .applet-label, #panel.mm-cs21 .applet-box StLabel { font-size: 21pt; }
+#panel.mm-cs22 .applet-label, #panel.mm-cs22 .applet-box StLabel { font-size: 22pt; }
+#panel.mm-cs23 .applet-label, #panel.mm-cs23 .applet-box StLabel { font-size: 23pt; }
+#panel.mm-cs24 .applet-label, #panel.mm-cs24 .applet-box StLabel { font-size: 24pt; }
+#panel.mm-ts8 .mm-title .applet-label, #panel.mm-ts8 .mm-title StLabel { font-size: 8pt; }
+#panel.mm-ts9 .mm-title .applet-label, #panel.mm-ts9 .mm-title StLabel { font-size: 9pt; }
+#panel.mm-ts10 .mm-title .applet-label, #panel.mm-ts10 .mm-title StLabel { font-size: 10pt; }
+#panel.mm-ts11 .mm-title .applet-label, #panel.mm-ts11 .mm-title StLabel { font-size: 11pt; }
+#panel.mm-ts12 .mm-title .applet-label, #panel.mm-ts12 .mm-title StLabel { font-size: 12pt; }
+#panel.mm-ts13 .mm-title .applet-label, #panel.mm-ts13 .mm-title StLabel { font-size: 13pt; }
+#panel.mm-ts14 .mm-title .applet-label, #panel.mm-ts14 .mm-title StLabel { font-size: 14pt; }
+#panel.mm-ts15 .mm-title .applet-label, #panel.mm-ts15 .mm-title StLabel { font-size: 15pt; }
+#panel.mm-ts16 .mm-title .applet-label, #panel.mm-ts16 .mm-title StLabel { font-size: 16pt; }
+#panel.mm-ts17 .mm-title .applet-label, #panel.mm-ts17 .mm-title StLabel { font-size: 17pt; }
+#panel.mm-ts18 .mm-title .applet-label, #panel.mm-ts18 .mm-title StLabel { font-size: 18pt; }
+#panel.mm-ts19 .mm-title .applet-label, #panel.mm-ts19 .mm-title StLabel { font-size: 19pt; }
+#panel.mm-ts20 .mm-title .applet-label, #panel.mm-ts20 .mm-title StLabel { font-size: 20pt; }
+#panel.mm-ts21 .mm-title .applet-label, #panel.mm-ts21 .mm-title StLabel { font-size: 21pt; }
+#panel.mm-ts22 .mm-title .applet-label, #panel.mm-ts22 .mm-title StLabel { font-size: 22pt; }
+#panel.mm-ts23 .mm-title .applet-label, #panel.mm-ts23 .mm-title StLabel { font-size: 23pt; }
+#panel.mm-ts24 .mm-title .applet-label, #panel.mm-ts24 .mm-title StLabel { font-size: 24pt; }
