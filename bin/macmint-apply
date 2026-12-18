@@ -27,7 +27,7 @@ SPICES="$HOME/.config/cinnamon/spices"
 
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
-FONT="Inter 12"; FONT_SET=""; FONT_DESKTOP=""; FONT_TITLE=""; FONT_DOC=""; FONT_MONO=""; TEXT_SCALE=""; FR_HINT=""; FR_AA=""; FR_RGBA=""; ICON_PICK=""; CURSOR_PICK=""
+FONT="Inter 12"; FONT_SET=""; FONT_DESKTOP=""; FONT_TITLE=""; FONT_DOC=""; FONT_MONO=""; TEXT_SCALE=""; FR_HINT=""; FR_AA=""; FR_RGBA=""; ICON_PICK=""; CURSOR_PICK=""; CURSOR_SIZE=""
 F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_spotlight=1; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; SQUIRCLE=1; BTN_STYLE=color; PANEL_JSON='{"style":"auto"}'; MENUBAR_JSON=''; TILEGAP_JSON=''
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
@@ -68,7 +68,7 @@ sl=c.get("slideshow")
 if isinstance(sl,dict):
     o("SLIDE_SET",1); o("SLIDE_ON",1 if sl.get("enabled") else 0); o("SLIDE_ALBUM",sl.get("album",""))
     o("SLIDE_DELAY",int(sl.get("delay") or 15)); o("SLIDE_RANDOM","true" if sl.get("random") else "false")
-o("ICON_PICK",c.get("icon_theme","")); o("CURSOR_PICK",c.get("cursor_theme",""))
+o("CURSOR_SIZE",str(c.get("cursor_size","") or ""));o("ICON_PICK",c.get("icon_theme","")); o("CURSOR_PICK",c.get("cursor_theme",""))
 if c.get("buttons") in ("left","right"): o("BTN_LEFT",1 if c["buttons"]=="left" else 0)
 for k in ("blur","rounded","transparent","dock","controlcenter","spotlight","mackeys","pureblack","qtblack"):
     if k in f: o("F_"+k,1 if f[k] else 0)
@@ -200,6 +200,8 @@ else say "icons: keeping your current icon theme"; fi
 if   [ -n "$CURSOR_PICK" ] && has_theme "$CURSOR_PICK"; then gs org.cinnamon.desktop.interface cursor-theme "$CURSOR_PICK"
 elif has_theme WhiteSur-cursors;       then gs org.cinnamon.desktop.interface cursor-theme 'WhiteSur-cursors'
 elif has_theme Bibata-Original-Classic; then gs org.cinnamon.desktop.interface cursor-theme 'Bibata-Original-Classic'; fi
+
+[ -z "$CURSOR_SIZE" ] || gs org.cinnamon.desktop.interface cursor-size "$CURSOR_SIZE"
 
 # Fonts: SF Pro is not redistributable; Inter is the closest free match.  A font is "Family Style Size".
 # One place decides every font so GTK3, GTK4, the window frame, the desktop and the panel all agree.

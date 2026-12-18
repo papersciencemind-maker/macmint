@@ -16,6 +16,8 @@ class TileGap {
         this.read()
         this.mon = this.file.monitor_file(Gio.FileMonitorFlags.NONE, null)
         this.mon.connect("changed", () => this.read())
+        this.log = []
+        this.sig0 = global.window_manager.connect("size-change", (wm, actor, change) => this.onChange(actor.meta_window, change))
         this.sig = global.window_manager.connect("size-changed", (wm, actor) => this.onSize(actor.meta_window))
     }
 
@@ -43,10 +45,23 @@ class TileGap {
         return null
     }
 
+    // First moment we hear of a tile: replace it before anything is drawn, so there is one smooth move, not two.
+    onChange(win, change) {
+        if (!this.cfg.enabled || !win || this.busy.has(win) || change !== Meta.SizeChange.TILE) return
+        if (win.get_window_type() !== Meta.WindowType.NORMAL) return
+        Meta.later_add(Meta.LaterType.BEFORE_REDRAW, () => {
+            let box = this.box(win.tile_mode)
+            this.log.push("change mode=" + win.tile_mode)
+            if (box) this.place(win, box)
+            return false
+        })
+    }
+
     onSize(win) {
         if (!this.cfg.enabled || !win || this.busy.has(win)) return
         let box = this.box(win.tile_mode)
         if (!box || win.get_window_type() !== Meta.WindowType.NORMAL) return
+        if (win._mm_placed && GLib.get_monotonic_time() - win._mm_placed < 600000) return   // already handled at the start
         // let the tiling animation settle, then replace the flush tile by a gapped one
         let id = Mainloop.timeout_add(60, () => {
             this.timers.delete(id)
@@ -66,7 +81,7 @@ class TileGap {
             // outer sides use the edge gap, sides shared with another tile use half the gap
             l += box[0] == 0 ? e : g / 2; t += box[1] == 0 ? e : g / 2
             r -= box[2] == 1 ? e : g / 2; b -= box[3] == 1 ? e : g / 2
-            this.busy.add(win)
+            this.busy.add(win); win._mm_placed = GLib.get_monotonic_time()
             win.unmaximize(3)    // leaves the tile (a tiled window ignores move_resize_frame)
             win.move_resize_frame(true, Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t))
             let id = Mainloop.timeout_add(250, () => { this.timers.delete(id); this.busy.delete(win); return false })
@@ -75,7 +90,7 @@ class TileGap {
     }
 
     destroy() {
-        global.window_manager.disconnect(this.sig)
+        global.window_manager.disconnect(this.sig); global.window_manager.disconnect(this.sig0)
         if (this.mon) this.mon.cancel()
         this.timers.forEach(i => Mainloop.source_remove(i))
     }

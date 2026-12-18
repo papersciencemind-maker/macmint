@@ -21,6 +21,13 @@ BUTTONS = os.path.join(HERE, "macmint-buttons")
 PANELBG = os.path.join(HERE, "macmint-panelbg")
 MENUBAR_OPTS = os.path.expanduser("~/.config/macmint/menubar.json")
 TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
+GLIMMER_CFG = os.path.expanduser("~/.config/glimmer/config.json")
+GLIMMER_DEFAULTS = {"files": True, "windows": True, "system": True, "web": True, "calc": True, "max_results": 8,
+                    "engine": "https://duckduckgo.com/?q={q}", "width": 680, "shadow": "macmint", "shadow_size": 5,
+                    "shadow_offset": 3, "shadow_opacity": 20, "exclude_ext": "log tmp pyc o bak swp"}
+ENGINES = [("DuckDuckGo", "https://duckduckgo.com/?q={q}"), ("Google", "https://www.google.com/search?q={q}"),
+           ("Bing", "https://www.bing.com/search?q={q}"), ("Brave", "https://search.brave.com/search?q={q}"),
+           ("Ecosia", "https://www.ecosia.org/search?q={q}")]
 RCTOOL = os.path.join(HERE, "macmint-rc")
 RC_JSON = HOME + "/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json"
 if not os.path.exists(BLACKIFY):
@@ -53,6 +60,10 @@ button.mm-primary {{ background: {ACCENT}; color: #ffffff; border-radius: 8px; b
                     font-weight: 600; box-shadow: none; text-shadow: none; }}
 button.mm-primary:disabled {{ opacity: .45; }}
 button.mm-soft {{ border-radius: 8px; padding: 5px 14px; }}
+button.mm-chevron {{ padding: 2px 4px; min-width: 0; min-height: 0; border: none; background: none; box-shadow: none; opacity: .6; }}
+button.mm-chevron:hover {{ opacity: 1; }}
+button.mm-fold {{ padding: 2px 0; border: none; background: none; box-shadow: none; }}
+.mm-inner {{ border-top: 1px solid alpha(currentColor, .10); padding-left: 22px; background: alpha(currentColor, .025); }}
 flowboxchild {{ border-radius: 11px; padding: 3px; }}
 flowboxchild:selected {{ background: {ACCENT}; }}
 .mm-status {{ font-size: 12px; opacity: .7; }}
@@ -129,6 +140,9 @@ def _read_xcursor(path, want=32):
         return None
 
 
+CURSOR_WANT = [32]
+
+
 def cursor_pixbuf(theme, names, depth=0):
     d = _theme_dir(theme)
     if not d or depth > 3:
@@ -136,7 +150,7 @@ def cursor_pixbuf(theme, names, depth=0):
     for n in names:
         p = os.path.join(d, "cursors", n)
         if os.path.isfile(p):
-            pb = _read_xcursor(p)
+            pb = _read_xcursor(p, CURSOR_WANT[0])
             if pb:
                 return pb
     for parent in _inherits(d):
@@ -591,11 +605,16 @@ class Win(Gtk.Window):
         self.update_cursor_preview(self.cursors.get_active_text())
         # live preview: what you pick is shown at once; Apply keeps it, closing without Apply puts it back
         self.live_cur = {}
-        self.live_initial = {(IFACE, "icon-theme"): None, (IFACE, "cursor-theme"): None, 
+        self.live_initial = {(IFACE, "icon-theme"): None, (IFACE, "cursor-theme"): None, (IFACE, "cursor-size"): None, 
                              (BG, "picture-uri"): None, (BG, "picture-options"): None, (SS, "slideshow-enabled"): None,
                              (IFACE, "gtk-theme"): None, (WMP, "theme"): None, (GNOME_IF, "color-scheme"): None, (PORTAL, "color-scheme"): None, (WMP, "button-layout"): None}
         self.live_commit()
         self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set(IFACE, "icon-theme", c.get_active_text())))
+        cs = int(gget(IFACE, "cursor-size", "24") or 24)
+        self.cursor_size = Gtk.SpinButton.new_with_range(16, 96, 4); self.cursor_size.set_value(s.get("cursor_size") or cs); self.cursor_size.set_width_chars(3)
+        self.cursor_size.connect("value-changed", lambda sp: (self.live_set(IFACE, "cursor-size", int(sp.get_value())),
+                                                              CURSOR_WANT.__setitem__(0, int(sp.get_value()) * 4 // 3),
+                                                              self.update_cursor_preview(self.cursors.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
         self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(), self.tilegap_restore(),
                                     subprocess.Popen([BUTTONS, "--clean", self.live_initial.get((WMP, "theme")) or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
@@ -608,6 +627,7 @@ class Win(Gtk.Window):
         ib = Gtk.Box(spacing=8); ib.pack_start(web, False, False, 0); ib.pack_start(inst, False, False, 0)
         self.card(box, [self.row("Icon pack", self.icons, "Shown right away · press Apply to keep it"), strip_row,
                         self.row("Cursor", self.cursors), cstrip_row,
+                        self.row("Cursor size", self.cursor_size, "In pixels (24 is the usual size, 32 to 48 is easier to see on a high-resolution screen). Shown right away."),
                         self.row("Install a pack", ib, "Icon or cursor theme from a .tar.gz, .tar.xz or .zip")])
 
         self.section(box, "Tiling")
@@ -822,6 +842,8 @@ class Win(Gtk.Window):
             st.set_boolean(key, val in (True, "true"))
         elif t == "d":
             st.set_double(key, float(val))
+        elif t in ("i", "u"):
+            st.set_int(key, int(val)) if t == "i" else st.set_uint(key, int(val))
         else:
             st.set_string(key, val)
 
@@ -1848,22 +1870,22 @@ class Win(Gtk.Window):
                 btn.connect("clicked", lambda _b, k=ak: self.app_action(k))
                 right = Gtk.Box(spacing=10); right.pack_start(btn, False, False, 0); right.pack_start(sw, False, False, 0)
                 self.feat_rows[key] = (sw, btn, desc)
+            chev = None
+            if key in ("dock", "controlcenter", "spotlight"):
+                chev = self.chevron(); right.pack_start(chev, False, False, 0) if isinstance(right, Gtk.Box) else None
+                right = right if isinstance(right, Gtk.Box) else None
             r = self.row(label, right, desc, left=badge(ic, color))
             self.feat_rows.setdefault(key, (sw, None, desc))
-            (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(r)
+            item = r
+            if chev is not None:
+                item = self.expandable(r, chev, self.app_settings(key))
+            (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(item)
             if key in self.FEATURE_APP:
                 self.feat_rows[key] = (sw, btn, desc, r)
-        # Glimmer's shortcut: shown once it is installed
-        self.gl_btn = Gtk.Button(); self.gl_btn.get_style_context().add_class("mm-soft")
-        self.gl_btn.connect("clicked", lambda *_: self.on_glimmer_key())
-        self.gl_msg = Gtk.Label(xalign=1); self.gl_msg.get_style_context().add_class("mm-sub")
-        gbox = Gtk.Box(spacing=10); gbox.pack_start(self.gl_msg, False, False, 0); gbox.pack_start(self.gl_btn, False, False, 0)
-        self.gl_row = self.row("Glimmer shortcut", gbox, "Click, then press the keys you want. Esc cancels, Backspace removes it.")
-        rows_app.insert(3, self.gl_row)
         self.section(box, "Desktop effects"); self.card(box, rows_ext)
         self.section(box, "Apps"); self.card(box, rows_app)
         # the rest of the family and its companions
-        self.section(box, "More to install")
+        more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         rows = []
         for key, title, sub, kind, extra in self.APPS:
             if key in self.FEATURE_APP.values():
@@ -1873,19 +1895,145 @@ class Win(Gtk.Window):
             right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0)
             btn.connect("clicked", lambda _b, k=key: self.app_action(k))
             rows.append(self.row(title, right, sub)); self.app_rows[key] = (st, btn)
-        self.card(box, rows)
+        self.card(more, rows)
         allb = Gtk.Button(label="Install everything that is missing"); allb.get_style_context().add_class("mm-primary")
         allb.connect("clicked", lambda *_: self.app_action("*"))
         self.apps_status = Gtk.Label(xalign=0, wrap=True); self.apps_status.get_style_context().add_class("mm-status")
         bar = Gtk.Box(spacing=12); bar.pack_start(allb, False, False, 0); bar.pack_start(self.apps_status, True, True, 0)
-        box.pack_start(bar, False, False, 2)
+        more.pack_start(bar, False, False, 2)
         note = Gtk.Label(label="Downloads come from the projects' official pages; nothing is installed until you press a button, and installing a package asks for your password.", xalign=0, wrap=True)
-        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
+        note.get_style_context().add_class("mm-sub"); more.pack_start(note, False, False, 0)
+        self.collapsible(box, "More to install", more)
         self.section(box, "Keyboard"); self.card(box, rows_misc)
         self.section(box, "Experimental"); self.card(box, rows_exp)
         self.apps_busy = False
         self.refresh_apps(); self.refresh_glimmer_key()
         return box
+
+    # ---- expandable rows
+    def chevron(self):
+        b = Gtk.Button(relief=Gtk.ReliefStyle.NONE); b.get_style_context().add_class("mm-chevron")
+        b.set_image(Gtk.Image.new_from_icon_name("pan-end-symbolic", Gtk.IconSize.BUTTON)); b.set_tooltip_text("Settings")
+        return b
+
+    def expandable(self, header, chev, content):
+        """A row with an arrow: pressing it opens that app's own settings underneath."""
+        wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=180)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); inner.get_style_context().add_class("mm-inner")
+        inner.pack_start(content, False, False, 0); inner.show_all(); rev.add(inner)
+        wrap.pack_start(header, False, False, 0); wrap.pack_start(rev, False, False, 0)
+        def toggle(*_):
+            on = not rev.get_reveal_child(); rev.set_reveal_child(on)
+            chev.set_image(Gtk.Image.new_from_icon_name("pan-down-symbolic" if on else "pan-end-symbolic", Gtk.IconSize.BUTTON))
+        chev.connect("clicked", toggle)
+        wrap.chev = chev
+        return wrap
+
+    def collapsible(self, box, title, content):
+        """A section heading with an arrow; the content stays folded until you open it."""
+        hb = Gtk.Button(relief=Gtk.ReliefStyle.NONE, halign=Gtk.Align.START); hb.get_style_context().add_class("mm-fold")
+        row = Gtk.Box(spacing=6)
+        lab = Gtk.Label(label=title.upper(), xalign=0); lab.get_style_context().add_class("mm-section")
+        arrow = Gtk.Image.new_from_icon_name("pan-end-symbolic", Gtk.IconSize.BUTTON)
+        row.pack_start(arrow, False, False, 0); row.pack_start(lab, False, False, 0); hb.add(row)
+        rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=200)
+        content.show_all(); rev.add(content)
+        def toggle(*_):
+            on = not rev.get_reveal_child(); rev.set_reveal_child(on)
+            arrow.set_from_icon_name("pan-down-symbolic" if on else "pan-end-symbolic", Gtk.IconSize.BUTTON)
+        hb.connect("clicked", toggle)
+        box.pack_start(hb, False, False, 0); box.pack_start(rev, False, False, 0)
+
+    def sub_card(self, rows):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for i, r in enumerate(rows):
+            if i:
+                c.pack_start(Gtk.Separator(), False, False, 0)
+            c.pack_start(r, False, False, 0)
+        return c
+
+    def open_app_settings(self, cmd):
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def app_settings(self, key):
+        if key == "dock":
+            b = Gtk.Button(label="Open WaveDock settings"); b.get_style_context().add_class("mm-soft")
+            b.connect("clicked", lambda *_: self.open_app_settings(["wavedock", "--settings"]))
+            return self.sub_card([self.row("All WaveDock settings", b, "Size, magnification, position, hiding, previews and more. WaveDock keeps its own settings and applies them as you change them.")])
+        if key == "controlcenter":
+            b = Gtk.Button(label="Open GlassDeck settings"); b.get_style_context().add_class("mm-soft")
+            b.connect("clicked", lambda *_: self.open_app_settings(["glassdeck", "--settings"]))
+            return self.sub_card([self.row("All GlassDeck settings", b, "Trigger corner, dwell time, modules, sliders and more.")])
+        return self.glimmer_settings()
+
+    # ---- Glimmer's settings (its config file; it reads them every time it opens, so changes are live)
+    @staticmethod
+    def gl_load():
+        d = dict(GLIMMER_DEFAULTS)
+        try:
+            d.update(json.load(open(GLIMMER_CFG)))
+        except (OSError, ValueError):
+            pass
+        return d
+
+    def gl_save(self, key, val):
+        if getattr(self, "gl_loading", False):
+            return
+        try:
+            d = json.load(open(GLIMMER_CFG))
+        except (OSError, ValueError):
+            d = {}
+        d[key] = val
+        os.makedirs(os.path.dirname(GLIMMER_CFG), exist_ok=True)
+        json.dump(d, open(GLIMMER_CFG, "w"), indent=2)
+
+    def glimmer_settings(self):
+        c = self.gl_load()
+        self.gl_btn = Gtk.Button(); self.gl_btn.get_style_context().add_class("mm-soft")
+        self.gl_btn.connect("clicked", lambda *_: self.on_glimmer_key())
+        self.gl_msg = Gtk.Label(xalign=1); self.gl_msg.get_style_context().add_class("mm-sub")
+        gbox = Gtk.Box(spacing=10); gbox.pack_start(self.gl_msg, False, False, 0); gbox.pack_start(self.gl_btn, False, False, 0)
+        self.gl_row = self.row("Shortcut", gbox, "Click, then press the keys you want (Alt + Super works too). Esc cancels, Backspace removes it.")
+        rows = [self.gl_row]
+        # shadow
+        seg, get_sh, btns = self.segmented([("macmint", "Like windows"), ("custom", "Custom"), ("off", "Off")], c["shadow"])
+        def spin(lo, hi, step, v):
+            sp = Gtk.SpinButton.new_with_range(lo, hi, step); sp.set_value(v); sp.set_width_chars(3); return sp
+        sp_size, sp_off, sp_op = spin(0, 20, 1, c["shadow_size"]), spin(0, 20, 1, c["shadow_offset"]), spin(0, 100, 5, c["shadow_opacity"])
+        custom = [self.row("Shadow size", sp_size), self.row("Shadow offset", sp_off), self.row("Shadow strength", sp_op)]
+        def show_custom():
+            for r_ in custom:
+                r_.set_no_show_all(False)
+                r_.show_all() if get_sh() == "custom" else r_.hide()
+                r_.set_no_show_all(True)
+        for k_, b_ in btns.items():
+            b_.connect("toggled", lambda b, k=k_: b.get_active() and (self.gl_save("shadow", k), show_custom()))
+        for sp_, k_ in ((sp_size, "shadow_size"), (sp_off, "shadow_offset"), (sp_op, "shadow_opacity")):
+            sp_.connect("value-changed", lambda sp, k=k_: self.gl_save(k, int(sp.get_value())))
+        rows.append(self.row("Shadow", seg, "Like windows follows the window shadow you set in Appearance."))
+        rows += custom
+        # sources
+        for k_, title, sub in (("windows", "Open windows", "Switch to a window by its name."), ("files", "Files and folders", "Looks through your home folder."),
+                               ("system", "System actions", "Lock, sleep, log out, dark mode…"), ("calc", "Calculator", "Type 2+3*4 or 15% of 200."),
+                               ("web", "Web search", "Offered when nothing else matches.")):
+            sw = Gtk.Switch(active=bool(c[k_])); sw.connect("notify::active", lambda w, k=k_: self.gl_save(k, w.get_active()))
+            rows.append(self.row(title, sw, sub))
+        ent = Gtk.Entry(text=str(c["exclude_ext"]), width_chars=22, placeholder_text="log tmp pyc")
+        ent.connect("changed", lambda e: self.gl_save("exclude_ext", e.get_text()))
+        rows.append(self.row("Don't look for these file types", ent, "File endings separated by spaces, e.g. log tmp bak."))
+        eng = Gtk.ComboBoxText()
+        for n_, u_ in ENGINES:
+            eng.append(u_, n_)
+        eng.set_active_id(c["engine"]) if c["engine"] in dict((u, n) for n, u in ENGINES) else eng.set_active(0)
+        eng.connect("changed", lambda e: e.get_active_id() and self.gl_save("engine", e.get_active_id()))
+        rows.append(self.row("Web search engine", eng))
+        sp_n = spin(3, 12, 1, int(c["max_results"])); sp_n.connect("value-changed", lambda sp: self.gl_save("max_results", int(sp.get_value())))
+        sp_w = spin(480, 900, 20, int(c["width"])); sp_w.connect("value-changed", lambda sp: self.gl_save("width", int(sp.get_value())))
+        rows.append(self.row("Results shown", sp_n)); rows.append(self.row("Window width", sp_w, "In pixels."))
+        card = self.sub_card(rows)
+        card.show_all(); show_custom()
+        return card
 
     # ------------------------------------------------------------------ Restore
     def page_restore(self):
@@ -2038,6 +2186,7 @@ class Win(Gtk.Window):
             "font_render": {"hinting": self.get_hint(), "antialiasing": self.get_aa(), "rgba_order": self.get_rgba()},
             "icon_theme": self.icons.get_active_text() or "",
             "cursor_theme": self.cursors.get_active_text() or "",
+            "cursor_size": int(self.cursor_size.get_value()),
             "buttons": self.get_buttons(),
             "button_style": self.get_bstyle(),
             "panel": self.panelbg_value(), "menubar": self.menubar_value(), "tilegap": self.tilegap_value(),

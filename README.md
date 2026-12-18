@@ -39,6 +39,8 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Tiling gaps:** Appearance → Tiling leaves a gap (in pixels) between tiled windows, optionally around the screen edges too; it applies the next time you tile a window. The menu bar turns solid whenever any window touches it, not only a maximized one.
 
+**App settings inside Features:** press the arrow on WaveDock, GlassDeck or Glimmer to open their settings right there (Glimmer: shortcut, shadow, what it searches, file types to skip, search engine, size; changes are live). *More to install* folds away until you open it. Appearance also has **Cursor size**.
+
 **Menu bar applet:** `macmint-menubar` is MacMint's own applet (window buttons and window title, one role per instance) replacing the two Maximus applets; the style, text size and background of the menu bar all follow your Settings live.
 
 ### Companion apps
