@@ -24,7 +24,7 @@ TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
 SHADOW_LIVE = os.path.expanduser("~/.config/macmint/shadow-live.json")
 GLIMMER_CFG = os.path.expanduser("~/.config/glimmer/config.json")
 GLIMMER_DEFAULTS = {"files": True, "windows": True, "system": True, "web": True, "calc": True, "max_results": 8,
-                    "engine": "https://duckduckgo.com/?q={q}", "width": 680, "background": "white", "border": "accent",
+                    "engine": "https://duckduckgo.com/?q={q}", "width": 680, "background": "white", "bg_color": "#ffffff", "bg_opacity": 97, "border": "accent",
                     "border_color": "#0a84ff", "border_opacity": 60, "shadow": "macmint", "shadow_size": 5,
                     "shadow_offset": 3, "shadow_opacity": 20, "exclude_ext": "log tmp pyc o bak swp"}
 ENGINES = [("DuckDuckGo", "https://duckduckgo.com/?q={q}"), ("Google", "https://www.google.com/search?q={q}"),
@@ -757,6 +757,22 @@ class Win(Gtk.Window):
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
                         self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_out,
                         r_sh, r_shsize, r_shoff, r_shop, r_shcol])
+        # apps that draw their own frame must not get a second one from the Rounded Corners extension
+        self.rc_extra = list(s["rc_exclude"]) if isinstance(s.get("rc_exclude"), list) else ["ugeeTablet"]
+        self.section(box, "Apps that draw their own frame")
+        self.rcx_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.rcx_entry = Gtk.Entry(placeholder_text="Window class, e.g. ugeeTablet", hexpand=True)
+        addb = Gtk.Button(label="Add"); addb.get_style_context().add_class("mm-soft")
+        pickb = Gtk.Button(label="Pick a window…"); pickb.get_style_context().add_class("mm-soft")
+        addb.connect("clicked", lambda *_: self.rcx_add(self.rcx_entry.get_text()))
+        self.rcx_entry.connect("activate", lambda *_: self.rcx_add(self.rcx_entry.get_text()))
+        pickb.connect("clicked", lambda *_: self.rcx_pick(pickb))
+        addrow = Gtk.Box(spacing=8); addrow.get_style_context().add_class("mm-row")
+        addrow.pack_start(self.rcx_entry, True, True, 0); addrow.pack_start(addb, False, False, 0); addrow.pack_start(pickb, False, False, 0)
+        info = self.row("Windows with a double frame", None, "If an app already draws its own border or rounded corners and MacMint adds a second frame, add it here (live). Pick a window, then click the app.")
+        self.rcx_card = [info, self.rcx_list, addrow]
+        self.card(box, self.rcx_card)
+        self.rcx_refresh()
         self.menubar_rows = [self.row("Menu bar height", hbox), self.row("Menu bar background", pseg, "Auto: bright wallpaper gets dark text and no bar, otherwise white text · Color paints the bar with a color of your choice")]
 
         def sync_vis(*_):
@@ -878,7 +894,43 @@ class Win(Gtk.Window):
         black = self.dark.get_active() and self.get_style() != "standard"
         return ["--black", "1" if black else "0", "--outline", str(int(self.outline.get_value())),
                 "--accent", self.accent or "", "--accent-border", "1" if self.accent_border.get_active() else "0",
-                "--radius", str(int(self.radius.get_value())), "--squircle", "1" if self.squircle.get_active() else "0", "--shadow", json.dumps(self.collect()["shadow"])]
+                "--radius", str(int(self.radius.get_value())), "--squircle", "1" if self.squircle.get_active() else "0", "--shadow", json.dumps(self.collect()["shadow"]), "--exclude", " ".join(self.rc_extra)]
+
+    def rcx_refresh(self):
+        for c in self.rcx_list.get_children():
+            self.rcx_list.remove(c)
+        for n in self.rc_extra:
+            h = Gtk.Box(spacing=8); h.get_style_context().add_class("mm-row")
+            h.pack_start(Gtk.Label(label=n, xalign=0), True, True, 0)
+            rb = Gtk.Button(label="Remove"); rb.get_style_context().add_class("mm-soft")
+            rb.connect("clicked", lambda _b, n=n: self.rcx_remove(n))
+            h.pack_start(rb, False, False, 0); self.rcx_list.pack_start(h, False, False, 0)
+        self.rcx_list.show_all()
+
+    def rcx_add(self, name):
+        name = name.strip().replace(" ", "")
+        if name and name not in self.rc_extra:
+            self.rc_extra.append(name); self.rcx_refresh(); self.rcx_entry.set_text(""); self.rc_schedule()
+
+    def rcx_remove(self, name):
+        if name in self.rc_extra:
+            self.rc_extra.remove(name); self.rcx_refresh(); self.rc_schedule()
+
+    def rcx_pick(self, btn):
+        btn.set_label("Click the window…"); btn.set_sensitive(False)
+        def work():
+            try:
+                out = subprocess.run(["xprop", "WM_CLASS"], capture_output=True, text=True, timeout=30).stdout
+                names = [x.strip().strip('"') for x in out.split("=", 1)[1].split(",")] if "=" in out else []
+            except Exception:
+                names = []
+            GLib.idle_add(done, names)
+        def done(names):
+            btn.set_label("Pick a window…"); btn.set_sensitive(True)
+            for n in names[-1:] + names[:-1]:
+                self.rcx_add(n)
+            return False
+        threading.Thread(target=work, daemon=True).start()
 
     def rc_fire(self):
         self._rc_timer = 0
@@ -2078,27 +2130,34 @@ class Win(Gtk.Window):
         self.gl_row = self.row("Shortcut", gbox, "Click, then press the keys you want (Alt + Super works too). Esc cancels, Backspace removes it.")
         rows = [self.gl_row]
         # background and border
-        bseg, _gb, bbtns = self.segmented([("white", "White"), ("system", "System"), ("dark", "Dark")], c["background"])
-        for k_, b_ in bbtns.items():
-            b_.connect("toggled", lambda b, k=k_: b.get_active() and self.gl_save("background", k))
-        rows.append(self.row("Background", bseg, "White by default. System follows light or dark mode."))
-        brseg, get_br, brbtns = self.segmented([("accent", "Accent"), ("custom", "Custom"), ("none", "None")], c["border"])
-        cbtn = Gtk.ColorButton(); cbtn.set_use_alpha(False)
-        _rgba = Gdk.RGBA(); _rgba.parse(c["border_color"]); cbtn.set_rgba(_rgba)
-        def hexof(btn):
-            q = btn.get_rgba(); return "#%02x%02x%02x" % (round(q.red * 255), round(q.green * 255), round(q.blue * 255))
-        cbtn.connect("color-set", lambda b: self.gl_save("border_color", hexof(b)))
-        bopsc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5); bopsc.set_value(c["border_opacity"])
-        bopsc.set_size_request(180, -1); bopsc.set_draw_value(False)
-        bopsc.connect("value-changed", lambda sc: self.gl_save("border_opacity", int(sc.get_value())))
-        bbox = Gtk.Box(spacing=8); bbox.pack_start(brseg, False, False, 0); bbox.pack_start(cbtn, False, False, 0)
-        bor_rows = [self.row("Border color", cbtn), self.row("Border opacity", bopsc)]
-        def show_border():
-            for r_, vis in ((bor_rows[0], get_br() == "custom"), (bor_rows[1], get_br() != "none")):
+        def colorbtn(hexv, key):
+            cb = Gtk.ColorButton(); cb.set_use_alpha(False)
+            q = Gdk.RGBA(); q.parse(hexv); cb.set_rgba(q)
+            cb.connect("color-set", lambda b: self.gl_save(key, "#%02x%02x%02x" % tuple(round(v * 255) for v in (b.get_rgba().red, b.get_rgba().green, b.get_rgba().blue))))
+            return cb
+        def scale(v, key, lo=0):
+            sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, 100, 5); sc.set_value(v)
+            sc.set_size_request(180, -1); sc.set_draw_value(False)
+            sc.connect("value-changed", lambda w: self.gl_save(key, int(w.get_value()))); return sc
+        def fold(rows_, cond):
+            for r_, vis in zip(rows_, cond()):
                 r_.set_no_show_all(False); r_.show_all() if vis else r_.hide(); r_.set_no_show_all(True)
+        bseg, get_bg, bbtns = self.segmented([("white", "White"), ("system", "System"), ("dark", "Dark"), ("custom", "Custom")], c["background"])
+        bg_rows = [self.row("Background color", colorbtn(c["bg_color"], "bg_color")), self.row("Background opacity", scale(c["bg_opacity"], "bg_opacity", 10))]
+        show_bg = lambda: fold(bg_rows, lambda: (get_bg() == "custom", True))
+        for k_, b_ in bbtns.items():
+            b_.connect("toggled", lambda b, k=k_: b.get_active() and (self.gl_save("background", k), show_bg()))
+        rows.append(self.row("Search bar background", bseg, "White by default. System follows light or dark mode."))
+        rows += bg_rows
+        brsw = Gtk.Switch(active=c["border"] != "none")
+        brseg, get_br, brbtns = self.segmented([("accent", "Accent"), ("custom", "Custom")], c["border"] if c["border"] != "none" else "accent")
+        bor_rows = [self.row("Border color", brseg, "Accent uses your MacMint accent color."), self.row("Custom color", colorbtn(c["border_color"], "border_color")),
+                    self.row("Border opacity", scale(c["border_opacity"], "border_opacity"))]
+        show_border = lambda: fold(bor_rows, lambda: (brsw.get_active(), brsw.get_active() and get_br() == "custom", brsw.get_active()))
+        brsw.connect("notify::active", lambda w, _p: (self.gl_save("border", get_br() if w.get_active() else "none"), show_border()))
         for k_, b_ in brbtns.items():
-            b_.connect("toggled", lambda b, k=k_: b.get_active() and (self.gl_save("border", k), show_border()))
-        rows.append(self.row("Border", brseg, "Accent uses your MacMint accent color."))
+            b_.connect("toggled", lambda b, k=k_: b.get_active() and brsw.get_active() and (self.gl_save("border", k), show_border()))
+        rows.append(self.row("Border", brsw, "A thin line around the search bar."))
         rows += bor_rows
         # shadow
         seg, get_sh, btns = self.segmented([("macmint", "Like windows"), ("custom", "Custom"), ("off", "Off")], c["shadow"])
@@ -2136,7 +2195,7 @@ class Win(Gtk.Window):
         sp_w = spin(480, 900, 20, int(c["width"])); sp_w.connect("value-changed", lambda sp: self.gl_save("width", int(sp.get_value())))
         rows.append(self.row("Results shown", sp_n)); rows.append(self.row("Window width", sp_w, "In pixels."))
         card = self.sub_card(rows)
-        card.show_all(); show_custom(); show_border()
+        card.show_all(); show_custom(); show_border(); show_bg()
         return card
 
     # ------------------------------------------------------------------ Restore
@@ -2291,6 +2350,7 @@ class Win(Gtk.Window):
             "icon_theme": self.icons.get_active_text() or "",
             "cursor_theme": self.cursors.get_active_text() or "",
             "cursor_size": int(self.cursor_size.get_value()),
+            "rc_exclude": list(self.rc_extra),
             "buttons": self.get_buttons(),
             "button_style": self.get_bstyle(),
             "panel": self.panelbg_value(), "menubar": self.menubar_value(), "tilegap": self.tilegap_value(),

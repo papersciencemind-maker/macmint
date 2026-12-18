@@ -43,6 +43,8 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **App settings inside Features:** press the arrow on WaveDock, GlassDeck or Glimmer to open their settings right there (Glimmer: shortcut, background, border colour and opacity, shadow, what it searches, file types to skip, search engine, size; changes are live). *More to install* folds away until you open it. Appearance also has **Cursor size**.
 
+**Apps that draw their own frame:** Appearance lists the apps MacMint must not add a second rounded frame to (Glimmer, Ulauncher-style launchers, tablet drivers…). Add one by its window class or press *Pick a window…* and click the app; it takes effect at once.
+
 **Menu bar applet:** `macmint-menubar` is MacMint's own applet (window buttons and window title, one role per instance) replacing the two Maximus applets; the style, text size and background of the menu bar all follow your Settings live.
 
 ### Companion apps

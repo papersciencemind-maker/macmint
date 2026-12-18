@@ -68,14 +68,30 @@ def wanted(o):
 OWN_FRAME = ("Ulauncher", "ulauncher", "Glimmer", "glimmer")
 
 
-def stale(d):
+EXTRA_FILE = os.path.expanduser("~/.config/macmint/rc-extra.json")   # what we added last time, so removing an app takes it out again
+
+
+def extras(o):
+    names = []
+    for n in o["exclude"].replace(",", " ").split():
+        names += [n, n.lower()]
+    return list(dict.fromkeys(names))
+
+
+def stale(d, o):
     ex = d.get("windows-exclusion-list", {}).get("value", [])
     apps = {e.get("application", "") for e in ex}
-    return any(a.lower() == "wavedock.py" for a in apps) or any(n not in apps for n in OWN_FRAME)
+    try:
+        old = json.load(open(EXTRA_FILE))
+    except (OSError, ValueError):
+        old = []
+    want = extras(o)
+    return (any(a.lower() == "wavedock.py" for a in apps) or any(n not in apps for n in OWN_FRAME)
+            or any(n not in apps for n in want) or any(n in apps and n not in want for n in old))
 
 
 def main(argv):
-    o = {"black": "0", "outline": "30", "accent": "", "accent_border": "0", "radius": "", "shadow": "", "squircle": ""}
+    o = {"black": "0", "outline": "30", "accent": "", "accent_border": "0", "radius": "", "shadow": "", "squircle": "", "exclude": ""}
     mode, i = None, 0
     while i < len(argv):
         a = argv[i]
@@ -90,16 +106,26 @@ def main(argv):
     d = json.load(open(F)); want = wanted(o)
     want = {k: v for k, v in want.items() if k in d}   # a key an older extension doesn't have yet is skipped
     if mode == "check":
-        return 0 if (not stale(d) and all(d[k]["value"] == v for k, v in want.items())) else 1
+        return 0 if (not stale(d, o) and all(d[k]["value"] == v for k, v in want.items())) else 1
     if mode in ("edit", "apply"):
         for k, v in want.items():
             d[k]["value"] = v
         if "new-install" in d: d["new-install"]["value"] = 0
         # the dock is a DOCK-type window (never rounded); only its Settings window shares the class, so it must not be excluded
         if "windows-exclusion-list" in d:
-            ex = [e for e in d["windows-exclusion-list"]["value"] if e.get("application", "").lower() != "wavedock.py"]
+            try:
+                old = json.load(open(EXTRA_FILE))
+            except (OSError, ValueError):
+                old = []
+            want_x = extras(o)
+            ex = [e for e in d["windows-exclusion-list"]["value"]
+                  if e.get("application", "").lower() != "wavedock.py" and not (e.get("application") in old and e.get("application") not in want_x)]
             have = {e.get("application", "") for e in ex}
-            ex += [{"enabled": True, "application": n} for n in OWN_FRAME if n not in have]
+            ex += [{"enabled": True, "application": n} for n in list(OWN_FRAME) + want_x if n not in have]
+            try:
+                os.makedirs(os.path.dirname(EXTRA_FILE), exist_ok=True); json.dump(want_x, open(EXTRA_FILE, "w"))
+            except OSError:
+                pass
             d["windows-exclusion-list"]["value"] = ex
         json.dump(d, open(F, "w"), indent=4)
         if mode == "edit":
