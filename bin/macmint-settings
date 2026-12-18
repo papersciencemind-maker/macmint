@@ -1477,6 +1477,19 @@ class Win(Gtk.Window):
         b2.connect("clicked", lambda *_: self.on_original())
         self.card(box, [self.row("Undo last apply", b1, "Go back to how things were right before you pressed Apply."),
                         self.row("Back to my original setup", b2, "Panels, themes, fonts and dock exactly as before MacMint.")])
+        self.section(box, "My saved setups")
+        self.saves_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6); self.saves_box.get_style_context().add_class("mm-row")
+        self.save_name = Gtk.Entry(placeholder_text="Name, e.g. Work or Bright wallpaper", hexpand=True)
+        sv = Gtk.Button(label="Save current setup"); sv.get_style_context().add_class("mm-primary")
+        sv.connect("clicked", lambda *_: self.on_save_setup())
+        self.save_name.connect("activate", lambda *_: self.on_save_setup())
+        srow = Gtk.Box(spacing=8); srow.pack_start(self.save_name, True, True, 0); srow.pack_start(sv, False, False, 0)
+        self.saves_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.saves_box.pack_start(srow, False, False, 0); self.saves_box.pack_start(self.saves_list, False, False, 0)
+        self.card(box, [self.saves_box])
+        note = Gtk.Label(label="A saved setup keeps your theme, fonts, menu bar, dock, wallpaper choice and every MacMint option, so you can switch back in one click.", xalign=0, wrap=True)
+        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
+        self.fill_saves()
         self.section(box, "Reset")
         b3 = Gtk.Button(label="Reset settings"); b3.get_style_context().add_class("mm-danger")
         b3.connect("clicked", lambda *_: self.on_reset())
@@ -1487,6 +1500,97 @@ class Win(Gtk.Window):
                         self.row("Reset WaveDock and GlassDeck", b4,
                                  "Put their settings back to MacMint's template. Pinned apps are kept. Nothing else ever overwrites them.")])
         return box
+
+    SNAPDIR = os.path.join(os.environ.get("XDG_STATE_HOME", HOME + "/.local/state"), "macmint", "snapshots")
+
+    def fill_saves(self):
+        for c in self.saves_list.get_children():
+            self.saves_list.remove(c)
+        items = []
+        try:
+            for n in os.listdir(self.SNAPDIR):
+                if n in ("original", "previous") or n.startswith("manual-"):
+                    continue
+                try:
+                    created = open(os.path.join(self.SNAPDIR, n, "created")).read().strip()
+                except OSError:
+                    created = ""
+                items.append((created, n))
+        except OSError:
+            pass
+        for created, n in sorted(items, reverse=True):
+            h = Gtk.Box(spacing=8); h.set_margin_top(4)
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            v.pack_start(Gtk.Label(label=n, xalign=0), False, False, 0)
+            d = Gtk.Label(label=created[:16].replace("T", "  "), xalign=0); d.get_style_context().add_class("mm-sub")
+            v.pack_start(d, False, False, 0)
+            h.pack_start(v, True, True, 0)
+            rb = Gtk.Button(label="Restore"); rb.get_style_context().add_class("mm-soft")
+            db = Gtk.Button(label="Delete"); db.get_style_context().add_class("mm-soft")
+            rb.connect("clicked", lambda _b, n=n: self.on_restore_setup(n))
+            db.connect("clicked", lambda _b, n=n: self.on_delete_setup(n))
+            h.pack_end(db, False, False, 0); h.pack_end(rb, False, False, 0)
+            self.saves_list.pack_start(h, False, False, 0)
+            self.saves_list.pack_start(Gtk.Separator(), False, False, 2)
+        if not items:
+            l = Gtk.Label(label="Nothing saved yet.", xalign=0); l.get_style_context().add_class("mm-sub")
+            self.saves_list.pack_start(l, False, False, 4)
+        self.saves_list.show_all()
+
+    def on_save_setup(self):
+        name = re.sub(r"\s+", " ", self.save_name.get_text()).strip()
+        if not name or not re.fullmatch(r"[\w .()+-]{1,40}", name) or name.startswith(".") or name.lower() in ("original", "previous") or name.startswith("manual-"):
+            self.status.set_text("Pick a short name (letters, numbers, spaces, - and _), not “original”, “previous” or starting with “manual-”."); return
+        if os.path.isdir(os.path.join(self.SNAPDIR, name)):
+            dlg = Gtk.MessageDialog(parent=self, message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE, text=f"Replace “{name}”?")
+            dlg.format_secondary_text("A saved setup with this name already exists and will be overwritten.")
+            dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Replace", Gtk.ResponseType.OK)
+            ok = dlg.run() == Gtk.ResponseType.OK; dlg.destroy()
+            if not ok:
+                return
+        previewing = bool(self.live_cur)
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False)
+        self.live_revert()   # save what is applied, not a preview
+        self.status.set_text("Saving…")
+        def work():
+            subprocess.run([APPLY, "--quiet", "--snapshot", name], capture_output=True)
+            if previewing:
+                self.live_reapply()
+            GLib.idle_add(self.saved_done, name)
+        threading.Thread(target=work, daemon=True).start()
+
+    def saved_done(self, name):
+        self.save_name.set_text(""); self.fill_saves()
+        self.status.set_text(f"Saved “{name}”. " + ("Previews you had not applied were not included." if self.live_cur else ""))
+        return False
+
+    def on_restore_setup(self, name):
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.live_revert()
+        self.status.set_text(f"Restoring “{name}”…"); self.apply_btn.set_sensitive(False); self.spinner.start()
+        def work():
+            p = subprocess.run([APPLY, "--quiet", "--revert", name], capture_output=True, text=True)
+            GLib.idle_add(self.restored_setup, p.returncode, (p.stdout + p.stderr).strip(), name)
+        threading.Thread(target=work, daemon=True).start()
+
+    def restored_setup(self, rc, out, name):
+        self.apply_btn.set_sensitive(True); self.spinner.stop(); self.live_commit()
+        if rc != 0:
+            self.status.set_text("Something went wrong:\n" + out[-600:]); return False
+        # the choices on screen are from before: reopen so every page shows the restored ones
+        subprocess.Popen([sys.executable] + sys.argv, start_new_session=True)
+        self.destroy()
+        return False
+
+    def on_delete_setup(self, name):
+        dlg = Gtk.MessageDialog(parent=self, message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE, text=f"Delete “{name}”?")
+        dlg.format_secondary_text("This saved setup will be removed. Your current setup is not changed.")
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Delete", Gtk.ResponseType.OK)
+        ok = dlg.run() == Gtk.ResponseType.OK; dlg.destroy()
+        if ok:
+            d = os.path.join(self.SNAPDIR, name)
+            if os.path.realpath(d).startswith(os.path.realpath(self.SNAPDIR) + os.sep):
+                shutil.rmtree(d, ignore_errors=True)
+            self.fill_saves(); self.status.set_text(f"Deleted “{name}”.")
 
     def page_updates(self):
         box = self.page("Updates")

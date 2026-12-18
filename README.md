@@ -29,7 +29,9 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Window button style:** Plain (flat three colours, the default), Shaded (glossy), Symbols (symbols always showing), Grey (grey until hovered) or Outline. It applies to the title bar *and* to the buttons shown in the menu bar when a window is maximized, and the button layout and style both preview live. The pictures are drawn by `macmint-buttons` (title bar) and rendered with `tools/gen-panel-buttons.sh` (menu bar).
 
-**Menu bar page:** height, and what the bar looks like when no window is maximized: *Auto* (default; like macOS it looks at the top of the wallpaper and picks the fade and text shadow for it, so the clock stays readable on bright pictures), *Shadow*, *Clear* or *Tinted*, plus *Darkness*, *Text shadow* and *Text weight*. All preview live; the look is written by `macmint-panelbg`.
+**Menu bar page:** height, and what the bar looks like when no window is maximized: *Auto* (default; like macOS it looks at the top of the wallpaper: a bright picture gets dark text and icons with no dark bar, a darker one gets white text with a soft fade; a maximized window always gives the solid dark bar with white text), *Shadow*, *Clear* or *Tinted*, plus *Darkness*, *Text shadow* and *Text weight*. All preview live; the look is written by `macmint-panelbg`.
+
+**Restore page → My saved setups:** name and save the whole current setup (theme, fonts, menu bar, dock, wallpaper choice, MacMint options), then restore or delete it later in one click.
 
 **Fonts page:** default, desktop, window-title, document and monospace fonts, text scaling, hinting, antialiasing and subpixel order (all live), a *Make it look like macOS* button (Inter + slight hinting + grayscale), and a small **font manager**: add fonts or font archives (.ttf, .otf, .zip, .tar…), remove your own, search, preview, and use one as the default. Fonts go to `~/.local/share/fonts/MacMint` (no admin rights). GlassDeck now follows the system font.
 

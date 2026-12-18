@@ -108,7 +108,7 @@ snap_save(){  # snap_save <name>  — everything MacMint touches, so it can be p
   dconf dump /org/x/apps/portal/ > "$d/portal.ini"
   dconf dump /org/nemo/desktop/ > "$d/nemo-desktop.ini"; dconf dump /org/gnome/desktop/wm/preferences/ > "$d/gnome-wm.ini"
   local list=()
-  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices; do [ -e "$HOME/$f" ] && list+=("$f"); done
+  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons; do [ -e "$HOME/$f" ] && list+=("$f"); done
   tar -C "$HOME" -czf "$d/files.tar.gz" "${list[@]}" 2>/dev/null || true
   date -Is > "$d/created"
 }
@@ -125,6 +125,8 @@ snap_restore(){
   [ -s "$d/gnome-wm.ini" ] && { dconf reset -f /org/gnome/desktop/wm/preferences/; dconf load /org/gnome/desktop/wm/preferences/ < "$d/gnome-wm.ini"; }
   [ -s "$d/portal.ini" ] && { dconf reset -f /org/x/apps/portal/; dconf load /org/x/apps/portal/ < "$d/portal.ini"; }
   [ -n "${BB:-}" ] && "$BB" --panel-theme "$("$BB" --panel-get)" >/dev/null 2>&1 || true   # re-sync the panel buttons
+  PB2="$SELF_DIR/macmint-panelbg"; [ -x "$PB2" ] || PB2="$(command -v macmint-panelbg || true)"
+  [ -n "$PB2" ] && "$PB2" set-json "$("$PB2" get)" >/dev/null 2>&1 || true   # rebuild the menu bar look from the restored choices
   command -v wavedock >/dev/null && { nohup wavedock >/dev/null 2>&1 & disown; }
   say "restored. If the panel looks half-changed, press Alt+F2, type r, Enter."
 }

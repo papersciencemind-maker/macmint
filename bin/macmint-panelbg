@@ -58,13 +58,18 @@ def wallpaper_luma():
 
 
 def resolve(d):
-    """auto -> a concrete shadow look: the brighter the wallpaper, the darker the fade and the stronger the text shadow."""
+    """auto -> a concrete look chosen from the wallpaper, like macOS:
+       bright picture  -> no dark scrim, dark text and icons
+       mid picture     -> soft dark fade, light text with a shadow
+       dark picture    -> hardly any fade, light text"""
     if d["style"] != "auto":
-        return d
+        return {**d, "dark_text": False}
     l = wallpaper_luma()
     l = 0.5 if l is None else l
-    t = max(0.0, min(1.0, (l - 0.30) / 0.45))
-    return {**d, "style": "shadow", "strength": round(15 + 55 * t), "text_shadow": round(45 + 45 * t)}
+    if l >= 0.62:
+        return {**d, "style": "shadow", "strength": 0, "text_shadow": 35, "dark_text": True}
+    t = max(0.0, min(1.0, (l - 0.25) / 0.37))
+    return {**d, "style": "shadow", "strength": round(12 + 50 * t), "text_shadow": round(45 + 40 * t), "dark_text": False}
 
 
 def css(d):
@@ -72,20 +77,25 @@ def css(d):
     a = d["strength"] / 100
     top = f"rgba(0,0,0,{a:.2f})"; bot = f"rgba(0,0,0,{a * 0.25:.2f})"
     ts = d["text_shadow"] / 100
-    shadow = f"0 1px 3px rgba(0,0,0,{ts:.2f})" if ts > 0 else "none"
-    cls = ".panel-transparent__internal,.panel-transparent-with-shadow__internal,.panel-semi-transparent__internal"
-    lab = ",".join(f"{c} StLabel" for c in cls.split(","))
-    ico = ",".join(f"{c} StIcon" for c in cls.split(","))
+    dark = d["dark_text"]
+    sh_rgb = "255,255,255" if dark else "0,0,0"
+    shadow = f"0 1px 3px rgba({sh_rgb},{ts:.2f})" if ts > 0 else "none"
+    names = (".panel-transparent__internal", ".panel-transparent-with-shadow__internal", ".panel-semi-transparent__internal")
+    def sel(suffix):
+        return ",".join(f"#panel{c} {suffix}" for c in names)
     out = [BEGIN,
            ".panel-transparent-with-shadow__internal.panel-top, #panel.panel-transparent-with-shadow__internal.panel-top,"
            " #panel.panel-transparent-with-shadow__internal.panel-top:highlight {"
            f" background-gradient-start: {top}; background-gradient-end: {bot}; }}",
            ".panel-semi-transparent__internal, #panel.panel-semi-transparent__internal, #panel.panel-semi-transparent__internal:highlight {"
            f" background-gradient-start: {top}; background-gradient-end: {top}; background-color: {top}; }}",
-           f"{lab} {{ text-shadow: {shadow}; }}",
-           f"{ico} {{ icon-shadow: {shadow}; }}",
-           f"#panel StLabel {{ font-weight: {WEIGHT[d['weight']]}; }}",
-           END, ""]
+           f"{sel('StLabel')} {{ text-shadow: {shadow}; }}",
+           f"{sel('StIcon')} {{ icon-shadow: {shadow}; }}"]
+    if dark:   # dark text and icons for a bright wallpaper
+        c = "#1d1d1f"
+        out += [f"{sel('StLabel')}, {sel('.panel-button')}, {sel('.applet-label')}, {sel('.system-status-icon')}, {sel('StIcon')} {{ color: {c}; }}",
+                f"{sel('.panel-button:hover')}, {sel('.panel-button:active')} {{ color: {c}; }}"]
+    out += [f"#panel StLabel {{ font-weight: {WEIGHT[d['weight']]}; }}", END, ""]
     return "\n".join(out)
 
 
@@ -100,6 +110,10 @@ def write_sheet(d):
 
 
 def reload_ext():
+    # a reload can leave the old instance's class on the panel: clear them so the new look is the only one
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method", "org.Cinnamon.Eval",
+                    "Main.getPanels().forEach(p=>['panel-transparent__internal','panel-transparent-with-shadow__internal',"
+                    "'panel-semi-transparent__internal'].forEach(c=>p.actor.remove_style_class_name(c)))"], capture_output=True)
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
                     "--method", "org.Cinnamon.ReloadXlet", UUID, "EXTENSION"], capture_output=True)
 
