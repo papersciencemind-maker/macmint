@@ -261,6 +261,14 @@
             {
                 "enabled": true,
                 "application": "ulauncher"
+            },
+            {
+                "enabled": true,
+                "application": "Glimmer"
+            },
+            {
+                "enabled": true,
+                "application": "glimmer"
             }
         ]
     },

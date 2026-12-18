@@ -65,7 +65,7 @@ def wanted(o):
 
 
 # windows that draw their own rounded frame must not get a second one
-OWN_FRAME = ("Ulauncher", "ulauncher")
+OWN_FRAME = ("Ulauncher", "ulauncher", "Glimmer", "glimmer")
 
 
 def stale(d):

@@ -1428,7 +1428,7 @@ class Win(Gtk.Window):
         threading.Thread(target=work, daemon=True).start()
 
     def apps_done(self, msg):
-        self.apps_busy = False; self.spinner.stop(); self.refresh_apps(); self.apps_status.set_text(msg)
+        self.apps_busy = False; self.spinner.stop(); self.refresh_apps(); self.refresh_glimmer_key(); self.apps_status.set_text(msg)
         return False
 
     def app_install(self, key, title, kind, extra):
@@ -1662,6 +1662,59 @@ class Win(Gtk.Window):
         threading.Thread(target=work, daemon=True).start()
 
     # ------------------------------------------------------------------ Features
+    @staticmethod
+    def glimmer_key():
+        try:
+            return subprocess.run(["glimmer", "--shortcut"], capture_output=True, text=True, timeout=5).stdout.strip()
+        except Exception:
+            return ""
+
+    def refresh_glimmer_key(self):
+        have = shutil.which("glimmer") is not None
+        self.gl_row.set_no_show_all(False); self.gl_row.show_all()
+        self.gl_row.set_visible(have)
+        if have:
+            k = self.glimmer_key()
+            if k:
+                key, mods = Gtk.accelerator_parse(k)
+                self.gl_btn.set_label(Gtk.accelerator_get_label(key, mods) or k)
+            else:
+                self.gl_btn.set_label("Not set")
+
+    def on_glimmer_key(self):
+        dlg = Gtk.Dialog(title="Glimmer shortcut", transient_for=self, modal=True)
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Remove shortcut", Gtk.ResponseType.REJECT)
+        box = dlg.get_content_area(); box.set_spacing(10); box.set_border_width(18)
+        lab = Gtk.Label(label="Press the new shortcut…"); lab.get_style_context().add_class("mm-title")
+        hint = Gtk.Label(label="Use at least one of Ctrl, Alt, Super (e.g. Super+Space or Alt+Space).", xalign=0)
+        hint.get_style_context().add_class("mm-sub")
+        msg = Gtk.Label(xalign=0, wrap=True); box.pack_start(lab, False, False, 0); box.pack_start(hint, False, False, 0); box.pack_start(msg, False, False, 0)
+        def key(w, ev):
+            if ev.keyval in (Gdk.KEY_Escape,):
+                dlg.response(Gtk.ResponseType.CANCEL); return True
+            if ev.keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R, Gdk.KEY_Alt_L, Gdk.KEY_Alt_R, Gdk.KEY_Super_L, Gdk.KEY_Super_R,
+                             Gdk.KEY_Shift_L, Gdk.KEY_Shift_R, Gdk.KEY_ISO_Level3_Shift, Gdk.KEY_Meta_L, Gdk.KEY_Meta_R):
+                return True
+            mods = ev.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK
+                               | Gdk.ModifierType.MOD4_MASK | Gdk.ModifierType.SHIFT_MASK)
+            if mods & Gdk.ModifierType.MOD4_MASK:
+                mods = (mods & ~Gdk.ModifierType.MOD4_MASK) | Gdk.ModifierType.SUPER_MASK
+            if not mods & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK):
+                msg.set_text("Add Ctrl, Alt or Super so it does not get in the way of typing."); return True
+            accel = Gtk.accelerator_name(Gdk.keyval_to_lower(ev.keyval), mods)
+            r = subprocess.run(["glimmer", "--bind", accel], capture_output=True, text=True)
+            if r.returncode == 0:
+                dlg.response(Gtk.ResponseType.OK)
+            else:
+                msg.set_text((r.stdout or r.stderr).strip() + "\nTry another combination.")
+            return True
+        dlg.connect("key-press-event", key)
+        dlg.show_all()
+        resp = dlg.run(); dlg.destroy()
+        if resp == Gtk.ResponseType.REJECT:
+            subprocess.run(["glimmer", "--unbind"], capture_output=True)
+        self.refresh_glimmer_key()
+
     FEATURE_APP = {"dock": "wavedock", "controlcenter": "glassdeck", "spotlight": "glimmer", "launcher": "ulauncher"}
 
     def page_features(self):
@@ -1687,6 +1740,11 @@ class Win(Gtk.Window):
             (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(r)
             if key in self.FEATURE_APP:
                 self.feat_rows[key] = (sw, btn, desc, r)
+        # Glimmer's shortcut: shown once it is installed
+        self.gl_btn = Gtk.Button(); self.gl_btn.get_style_context().add_class("mm-soft")
+        self.gl_btn.connect("clicked", lambda *_: self.on_glimmer_key())
+        self.gl_row = self.row("Glimmer shortcut", self.gl_btn, "Click, then press the keys you want. It refuses a combination that is already used.")
+        rows_app.insert(3, self.gl_row)
         self.section(box, "Desktop effects"); self.card(box, rows_ext)
         self.section(box, "Apps"); self.card(box, rows_app)
         # the rest of the family and its companions
@@ -1711,7 +1769,7 @@ class Win(Gtk.Window):
         self.section(box, "Keyboard"); self.card(box, rows_misc)
         self.section(box, "Experimental"); self.card(box, rows_exp)
         self.apps_busy = False
-        self.refresh_apps()
+        self.refresh_apps(); self.refresh_glimmer_key()
         return box
 
     # ------------------------------------------------------------------ Restore
