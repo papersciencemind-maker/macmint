@@ -31,6 +31,7 @@ class MenuBar extends Applet.TextIconApplet {
             this.signals = new SignalManager.SignalManager(null)
             this.makeRegex()
             this.watchStyle()
+            this.watchOptions()
             this.rebuild()
             this.signals.connect(global.display, "notify::focus-window", this.onFocus, this)
             this.signals.connect(global.window_manager, "size-change", this.refresh, this)
@@ -58,6 +59,24 @@ class MenuBar extends Applet.TextIconApplet {
             this.styleMon = this.styleFile.monitor_file(Gio.FileMonitorFlags.NONE, null)
             this.styleMon.connect("changed", () => { this.readStyle(); this.restyle() })
         } catch (e) { global.logError(e) }
+    }
+
+    // MacMint Settings > Menu bar writes these options; watching the file makes every change live
+    watchOptions() {
+        try {
+            this.optFile = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/menubar.json")
+            this.readOptions()
+            this.optMon = this.optFile.monitor_file(Gio.FileMonitorFlags.NONE, null)
+            this.optMon.connect("changed", () => { this.readOptions(); this.refresh() })
+        } catch (e) { global.logError(e) }
+    }
+
+    readOptions() {
+        this.opt = {}
+        try {
+            let [ok, bytes] = this.optFile.load_contents(null)
+            if (ok) this.opt = JSON.parse(imports.byteArray.toString(bytes))
+        } catch (e) { this.opt = {} }
     }
 
     readStyle() {
@@ -149,12 +168,15 @@ class MenuBar extends Applet.TextIconApplet {
         if (this.role == "title") {
             let t = ""
             if (w && w.get_window_type() != 1) t = w.get_title() || ""
-            if (this.regex) t = t.replace(this.regex, "")
-            this.set_applet_label(t.substring(0, parseInt(this.titleLen) || 60))
+            let strip = this.opt && this.opt.strip_urls !== undefined ? this.opt.strip_urls : !!this.regex
+            if (this.regex && strip) t = t.replace(this.regex, "")
+            let len = (this.opt && parseInt(this.opt.title_len)) || parseInt(this.titleLen) || 60
+            this.set_applet_label(t.substring(0, len))
             return
         }
         let t = w ? w.get_window_type() : -1
-        let show = !!w && t < 5 && t != 1 && !!tracker.get_window_app(w) && (!this.onlyMax || !!w.get_maximized())
+        let onlyMax = this.opt && this.opt.only_max !== undefined ? this.opt.only_max : this.onlyMax
+        let show = !!w && t < 5 && t != 1 && !!tracker.get_window_app(w) && (!onlyMax || !!w.get_maximized())
         for (let k in this.button) {
             // dialogs only get a close button
             let b = this.button[k]
@@ -164,6 +186,7 @@ class MenuBar extends Applet.TextIconApplet {
 
     on_applet_removed_from_panel() {
         if (this.styleMon) { this.styleMon.cancel(); this.styleMon = null }
+        if (this.optMon) { this.optMon.cancel(); this.optMon = null }
         if (this.watched) { try { this.watched[0].disconnect(this.watched[1]) } catch (e) {} }
         this.signals.disconnectAllSignals()
         try { St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this.sheet()) } catch (e) {}

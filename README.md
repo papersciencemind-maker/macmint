@@ -15,7 +15,7 @@ Bundles everything from your hand-made setup into one pack:
 | Inter font, Papirus icons (WhiteSur optional with `--icons`) | closest free match to SF Pro / macOS icons |
 
 ## Settings app
-Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Light, font, icon pack (live preview), cursor, window-button side, menu-bar height, wallpaper albums with preview, picture fit and slideshow timer, and switch Blur, Rounded corners, Transparent bar, WaveDock, GlassDeck, Ulauncher and Mac-style shortcuts on or off. *Apply* saves to `~/.config/macmint/config.json` and runs `macmint-apply`; *Undo last apply* and *Back to my original setup* are one click.
+Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Light, font, icon pack (live preview), cursor, window-button side, menu-bar height, wallpaper albums with preview, picture fit and slideshow timer, and switch Blur, Rounded corners, Transparent bar, WaveDock, GlassDeck, Glimmer and Mac-style shortcuts on or off. *Apply* saves to `~/.config/macmint/config.json` and runs `macmint-apply`; *Undo last apply* and *Back to my original setup* are one click.
 
 ### Live preview and packs
 Icon pack, cursor, font, wallpaper picture and picture fit show immediately; **Apply** keeps them, closing without Apply puts them back. **Install a pack** unpacks an icon or cursor theme (.tar.gz/.tar.xz/.zip) into `~/.local/share/icons` — it never overwrites an existing theme.
@@ -35,7 +35,7 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Fonts page:** default, desktop, window-title, document and monospace fonts, text scaling, hinting, antialiasing and subpixel order (all live), a *Make it look like macOS* button (Inter + slight hinting + grayscale), and a small **font manager**: add fonts or font archives (.ttf, .otf, .zip, .tar…), remove your own, search, preview, and use one as the default. Fonts go to `~/.local/share/fonts/MacMint` (no admin rights). GlassDeck now follows the system font.
 
-**Features page:** every app of the family has its switch, and a button to install it when it is missing: WaveDock and GlassDeck (latest `.deb` from their GitHub releases), **Glimmer** (Spotlight-style search, Super+Space), and a link for Ulauncher. Below, *More to install* adds WhiteSur icons and cursors (into your home folder), the Inter font and Papirus icons, and *Install everything that is missing*. Nothing is downloaded until you press a button, and installing a package asks for your password. `install.sh` offers the same for WaveDock and GlassDeck.
+**Features page:** every app of the family has its switch, and a button to install it when it is missing: WaveDock and GlassDeck (latest `.deb` from their GitHub releases), **Glimmer** (Spotlight-style search, Super+Space). Below, *More to install* adds WhiteSur icons and cursors (into your home folder), the Inter font and Papirus icons, and *Install everything that is missing*. Nothing is downloaded until you press a button, and installing a package asks for your password. `install.sh` offers the same for WaveDock and GlassDeck.
 
 **Menu bar applet:** `macmint-menubar` is MacMint's own applet (window buttons and window title, one role per instance) replacing the two Maximus applets; the style, text size and background of the menu bar all follow your Settings live.
 

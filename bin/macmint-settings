@@ -19,6 +19,7 @@ if not os.path.exists(APPLY):
 BLACKIFY = os.path.join(HERE, "macmint-blackify")
 BUTTONS = os.path.join(HERE, "macmint-buttons")
 PANELBG = os.path.join(HERE, "macmint-panelbg")
+MENUBAR_OPTS = os.path.expanduser("~/.config/macmint/menubar.json")
 RCTOOL = os.path.join(HERE, "macmint-rc")
 RC_JSON = HOME + "/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json"
 if not os.path.exists(BLACKIFY):
@@ -335,8 +336,6 @@ FEATURES = [
      lambda: running("/usr/bin/glassdeck"), "glassdeck", "preferences-system-symbolic", 4),
     ("spotlight", "Glimmer", "Spotlight-style search. Press Super+Space, type, press Enter: apps, windows, files, maths and web.",
      lambda: running("bin/glimmer"), "glimmer", "system-search-symbolic", 5),
-    ("launcher", "Ulauncher", "Spotlight-style launcher (Ctrl+Space by default).",
-     lambda: running("ulauncher"), "ulauncher", "system-search-symbolic", 5),
     ("mackeys", "Mac-style shortcuts", "Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots.",
      lambda: "<Super>q" in gget("org.cinnamon.desktop.keybindings.wm", "close"), None, "input-keyboard-symbolic", 6),
     ("qtblack", "Black for Qt / KDE apps", "Experimental · Okular, Krita, Kdenlive… follow Matte / Pure black. Needs one of them on; log out and in to apply to every app.",
@@ -597,7 +596,7 @@ class Win(Gtk.Window):
         self.live_commit()
         self.icons.connect("changed", lambda c: (self.update_icon_preview(c.get_active_text()), self.live_set(IFACE, "icon-theme", c.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
-        self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(),
+        self.connect("destroy", lambda *_: (self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(),
                                     subprocess.Popen([BUTTONS, "--clean", self.live_initial.get((WMP, "theme")) or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
                                     subprocess.Popen([BLACKIFY, "--clean", self.live_initial.get((IFACE, "gtk-theme")) or ""],
                                                                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
@@ -965,6 +964,28 @@ class Win(Gtk.Window):
             Gio.Settings.new("org.cinnamon").set_strv("panels-height", orig); Gio.Settings.sync()
         self._height_orig = None
 
+    def menubar_value(self):
+        return {"only_max": self.mb_only.get_active(), "title_len": int(self.mb_len.get_value()), "strip_urls": self.mb_urls.get_active()}
+
+    def preview_menubar(self):
+        if not self.live_ready:
+            return
+        if self.mb_orig is None:
+            try:
+                self.mb_orig = open(MENUBAR_OPTS).read()
+            except OSError:
+                self.mb_orig = ""
+        os.makedirs(os.path.dirname(MENUBAR_OPTS), exist_ok=True)
+        json.dump(self.menubar_value(), open(MENUBAR_OPTS, "w"))
+
+    def menubar_restore(self):
+        if self.mb_orig is not None:
+            if self.mb_orig:
+                open(MENUBAR_OPTS, "w").write(self.mb_orig)
+            elif os.path.exists(MENUBAR_OPTS):
+                os.remove(MENUBAR_OPTS)
+        self.mb_orig = None
+
     def panelbg_state(self):
         try:
             return json.loads(subprocess.run([PANELBG, "get"], capture_output=True, text=True).stdout)
@@ -1115,6 +1136,22 @@ class Win(Gtk.Window):
         r_col = self.row("Color", csrc_box, "Accent follows your accent color · Custom lets you pick any color")
         r_op = self.row("Opacity", opacity, "0 is see-through, 100 is solid · dark or light text is chosen to suit the color")
         self.card(box, [self.menubar_rows[1], r_str, r_col, r_op])
+        # items of the menu bar (the macmint-menubar applet): live through ~/.config/macmint/menubar.json
+        self.mb_orig = None
+        try:
+            mo = json.load(open(MENUBAR_OPTS))
+        except (OSError, ValueError):
+            mo = {}
+        mo = {**{"only_max": True, "title_len": 60, "strip_urls": True}, **(s_mb if (s_mb := self.saved.get("menubar")) else mo)}
+        self.mb_only = Gtk.Switch(active=bool(mo["only_max"]))
+        self.mb_len = Gtk.SpinButton.new_with_range(10, 200, 5); self.mb_len.set_value(int(mo["title_len"]))
+        self.mb_urls = Gtk.Switch(active=bool(mo["strip_urls"]))
+        for w_, sig in ((self.mb_only, "notify::active"), (self.mb_len, "value-changed"), (self.mb_urls, "notify::active")):
+            w_.connect(sig, lambda *_: self.preview_menubar())
+        self.section(box, "Items")
+        self.card(box, [self.row("Window buttons", self.mb_only, "On: shown only while a window is maximized, like the traffic lights in a macOS title bar. Off: always shown."),
+                        self.row("Window title length", self.mb_len, "Longer titles are cut after this many characters."),
+                        self.row("Tidy web page titles", self.mb_urls, "Hide the address that browsers put in front of some titles.")])
         self.section(box, "Text size")
         self.card(box, [self.row("Window title", self.pb_title_size._box, f"The app name or window title in the middle of the bar · theme size {self.pb_title_size._default} pt"),
                         self.row("Clock and status text", self.pb_clock_size._box, f"Date and time, and the small texts beside the icons · theme size {self.pb_clock_size._default} pt")])
@@ -1359,7 +1396,6 @@ class Win(Gtk.Window):
         ("wavedock", "WaveDock", "The macOS-style dock with magnification, bounce and stacks.", "ghdeb", "wavedock"),
         ("glassdeck", "GlassDeck", "The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.", "ghdeb", "glassdeck"),
         ("glimmer", "Glimmer", "Spotlight-style search for apps, windows, files, maths and the web.", "ghdeb", "glimmer"),
-        ("ulauncher", "Ulauncher", "An alternative launcher. Installed from its own website.", "web", "https://ulauncher.io/#Download"),
         ("whitesur", "WhiteSur icons and cursors", "The macOS icon and cursor set. Installed into your home folder, no admin rights.", "whitesur", ""),
         ("inter", "Inter font", "The closest free match to San Francisco.", "apt", "fonts-inter"),
         ("papirus", "Papirus icons", "Fallback icon set used when WhiteSur is not installed.", "apt", "papirus-icon-theme"),
@@ -1374,8 +1410,6 @@ class Win(Gtk.Window):
     def app_installed(self, key, kind, extra):
         if kind in ("ghdeb", "apt"):
             return self.app_version(extra)
-        if key == "ulauncher":
-            return "installed" if shutil.which("ulauncher") else ""
         if key == "whitesur":
             ok = any(os.path.isdir(os.path.join(d, n)) for d in (HOME + "/.icons", HOME + "/.local/share/icons", "/usr/share/icons")
                      for n in ("WhiteSur", "WhiteSur-dark", "WhiteSur-cursors"))
@@ -1399,8 +1433,6 @@ class Win(Gtk.Window):
             sw, btn, desc, row = self.feat_rows[fkey]
             a = next(x for x in self.APPS if x[0] == ak)
             have = bool(self.app_installed(a[0], a[3], a[4]))
-            if a[3] == "web":
-                have = shutil.which("ulauncher") is not None
             sw.set_sensitive(have)
             if have and self.switches[fkey][1]:   # just installed: switch it on
                 self.switches[fkey] = (sw, False); sw.set_active(True)
@@ -1411,8 +1443,6 @@ class Win(Gtk.Window):
         if self.apps_busy:
             return
         todo = [a for a in self.APPS if (key == "*" and not self.app_installed(a[0], a[3], a[4]) and a[3] != "web") or a[0] == key]
-        if key == "ulauncher" or (len(todo) == 1 and todo[0][3] == "web"):
-            subprocess.Popen(["xdg-open", "https://ulauncher.io/#Download"]); return
         if not todo:
             self.apps_status.set_text("Everything is already installed."); return
         self.apps_busy = True; self.spinner.start()
@@ -1715,7 +1745,7 @@ class Win(Gtk.Window):
             subprocess.run(["glimmer", "--unbind"], capture_output=True)
         self.refresh_glimmer_key()
 
-    FEATURE_APP = {"dock": "wavedock", "controlcenter": "glassdeck", "spotlight": "glimmer", "launcher": "ulauncher"}
+    FEATURE_APP = {"dock": "wavedock", "controlcenter": "glassdeck", "spotlight": "glimmer"}
 
     def page_features(self):
         box = self.page("Features")
@@ -1853,7 +1883,7 @@ class Win(Gtk.Window):
             if not ok:
                 return
         previewing = bool(self.live_cur)
-        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore()
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore()
         self.live_revert()   # save what is applied, not a preview
         self.status.set_text("Saving…")
         def work():
@@ -1869,7 +1899,7 @@ class Win(Gtk.Window):
         return False
 
     def on_restore_setup(self, name):
-        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.live_revert()
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.live_revert()
         self.status.set_text(f"Restoring “{name}”…"); self.apply_btn.set_sensitive(False); self.spinner.start()
         def work():
             p = subprocess.run([APPLY, "--quiet", "--revert", name], capture_output=True, text=True)
@@ -1925,7 +1955,7 @@ class Win(Gtk.Window):
             "cursor_theme": self.cursors.get_active_text() or "",
             "buttons": self.get_buttons(),
             "button_style": self.get_bstyle(),
-            "panel": self.panelbg_value(),
+            "panel": self.panelbg_value(), "menubar": self.menubar_value(),
             "wallpaper": self.sel_path if (self.sel_path and self.sel_path != self.wall_initial) else "",
             "albums": self.albums,
             "wallpaper_options": self.fit.get_active_id() or "zoom",
@@ -2044,7 +2074,7 @@ class Win(Gtk.Window):
 
     def run(self, args, msg):
         previewing = bool(self.live_cur)
-        self.panel_restore(False); self.panelbg_restore(False); self.height_restore()
+        self.panel_restore(False); self.panelbg_restore(False); self.height_restore(); self.menubar_restore()
         self.rc_restore(False)  # Apply rewrites the extension's settings itself; the return point must see the real before-state
         self.live_revert()  # the "previous" return point must record the real before-state, not a preview
         self.status.set_text(msg); self.apply_btn.set_sensitive(False); self.spinner.start()
