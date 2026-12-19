@@ -477,6 +477,8 @@ class Win(Gtk.Window):
             sc.add(page); self.stack.add_named(sc, key)
             row = Gtk.ListBoxRow(); row.get_style_context().add_class("mm-side-row"); row.key = key
             row.connect("draw", self.paint_side)
+            if not getattr(self, "_side_hooked", False):   # repaint every row when the selection moves
+                self._side_hooked = True; self.side.connect("row-selected", lambda lb, *_: lb.queue_draw())
             h = Gtk.Box(spacing=10); h.pack_start(badge(ic, color), False, False, 0)
             h.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
             row.add(h); self.side.add(row)
@@ -634,6 +636,7 @@ class Win(Gtk.Window):
         for btn, label, is_light in ((self.dark, "Dark", False), (self.light, "Light", True)):
             btn.set_mode(False); btn.get_style_context().add_class("mm-choice")
             btn.connect("draw", self.paint_choice)
+            btn.connect("toggled", lambda b: b.queue_draw())
             v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             da = Gtk.DrawingArea(); da.set_size_request(130, 82); da.connect("draw", lambda a, cr, f=draw_mode(is_light): f(a, cr))
             v.pack_start(da, False, False, 0); v.pack_start(Gtk.Label(label=label), False, False, 0)
@@ -1378,7 +1381,7 @@ class Win(Gtk.Window):
     # ------------------------------------------------------------------ Menus and notifications
     def popup_section(self, box):
         """The look of menus and notification cards: the panel extension reads ~/.config/macmint/popups.json live."""
-        o = {"style": "frosted", "glass_dark": True, "tint": -1, "radius": 12, "border": True, "border_opacity": 20, "size": "compact"}
+        o = {"style": "frosted", "glass_dark": True, "tint": -1, "radius": 12, "border": True, "border_opacity": 20, "size": "compact", "autoclose": True}
         try:
             o.update(json.load(open(POPUP_OPTS)))
         except (OSError, ValueError):
@@ -1396,6 +1399,7 @@ class Win(Gtk.Window):
         self.pop_tint = scale(o["tint"], -1, 100, lambda v: "Auto" if v < 0 else f"{v}%")
         self.pop_radius = scale(o["radius"], 0, 22, lambda v: f"{v} px")
         self.pop_border = Gtk.Switch(active=bool(o["border"]))
+        self.pop_close = Gtk.Switch(active=bool(o["autoclose"]))
         self.pop_bop = scale(o["border_opacity"], 0, 60, lambda v: f"{v}%")
         r_tint = self.row("Tint", self.pop_tint, "How solid the background is · far left is automatic")
         r_bop = self.row("Border strength", self.pop_bop)
@@ -1403,20 +1407,22 @@ class Win(Gtk.Window):
         self.card(box, [self.row("Style", style, "Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through"),
                         self.row("Glass in Dark mode", self.pop_glass, "Switch to Glass by itself whenever the desktop is dark"),
                         self.row("Size", size), r_tint, self.row("Corner radius", self.pop_radius),
-                        self.row("Border", self.pop_border, "A thin line around menus and cards"), r_bop])
+                        self.row("Border", self.pop_border, "A thin line around menus and cards"), r_bop,
+                        self.row("Close app pop-ups by themselves", self.pop_close,
+                                 "Also the “urgent” ones apps like Chrome send · they stay in the notification list")])
         def sync(*_):
             self.vis(r_tint, self.get_popstyle() != "matte")
             self.vis(r_bop, self.pop_border.get_active())
         for b in list(sbtns.values()) + list(zbtns.values()):
             b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_popups()))
-        for w_ in (self.pop_glass, self.pop_border):
+        for w_ in (self.pop_glass, self.pop_border, self.pop_close):
             w_.connect("notify::active", lambda *_: (sync(), self.preview_popups()))
         for w_ in (self.pop_tint, self.pop_radius, self.pop_bop):
             w_.connect("value-changed", lambda *_: self.preview_popups())
         sync()
 
     def popup_value(self):
-        return {"style": self.get_popstyle(), "glass_dark": self.pop_glass.get_active(), "size": self.get_popsize(),
+        return {"style": self.get_popstyle(), "glass_dark": self.pop_glass.get_active(), "autoclose": self.pop_close.get_active(), "size": self.get_popsize(),
                 "tint": int(self.pop_tint.get_value()), "radius": int(self.pop_radius.get_value()),
                 "border": self.pop_border.get_active(), "border_opacity": int(self.pop_bop.get_value())}
 

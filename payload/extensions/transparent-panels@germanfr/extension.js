@@ -362,7 +362,10 @@ MyExtension.prototype = {
 			let running = Main.settingsManager.uuids["RoundedCorners@klangman"];
 			["border-color", "border-color-unfocused"].forEach(k => {
 				let m = d[k] && /^rgba?\((0,0,0|255,255,255),([\d.]+)\)$/.exec(String(d[k].value).replace(/ /g, ""));
-				let want = m && `rgba(${dark ? "255,255,255" : "0,0,0"},${m[2]})`;
+				// the dark line of light windows is twice as strong as the light one of dark windows (see macmint-rc)
+				let was = m && m[1] === "0,0,0";
+				let a = m && Math.min(1, +(was === !dark ? m[2] : dark ? m[2] / 2 : m[2] * 2).toString());
+				let want = m && `rgba(${dark ? "255,255,255" : "0,0,0"},${Math.round(a * 1000) / 1000})`;
 				if(m && want !== d[k].value)
 					for(let id in running)
 						if(running[id]) running[id].setValue(k, want);
@@ -384,6 +387,33 @@ MyExtension.prototype = {
 				if(/^(popups-.*\.css|shape-.*\.svg)$/.test(info.get_name()))
 					dir.get_child(info.get_name()).delete(null);
 		} catch (e) {}
+	},
+
+	// Apps like Chrome send "urgent" notifications, which Cinnamon never takes off the screen. Let them leave after
+	// a few seconds like the others (they stay in the notification list); power, disk and system warnings stay.
+	_mm_autoclose: function () {
+		let tray = Main.messageTray;
+		if(!tray || tray._mm_shown) return;
+		tray._mm_shown = tray._showNotificationCompleted;
+		let ext = this;
+		tray._showNotificationCompleted = function () {
+			this._mm_shown.call(this);
+			let n = this._notification;
+			let opts = ext._mm_json(GLib.get_user_config_dir() + "/macmint/popups.json");
+			if(!n || n.urgency != MessageTray.Urgency.CRITICAL || opts.autoclose === false ||
+			   /power|battery|disk|cinnamon|system|update|network/i.test((n.source && n.source.title) || "")) return;
+			if(ext._mm_close) Mainloop.source_remove(ext._mm_close);
+			let secs = Math.max(6, this.settings.get_int("notification-duration"));
+			ext._mm_close = Mainloop.timeout_add_seconds(secs, () => {
+				if(this._notification !== n) { ext._mm_close = 0; return false; }
+				if(n.actor.hover) return true;   // being read: look again later
+				ext._mm_close = 0;
+				n.urgency = MessageTray.Urgency.HIGH;
+				this._updateNotificationTimeout(0);
+				this._updateState();
+				return false;
+			});
+		};
 	},
 
 	_mm_popups: function () {
@@ -423,6 +453,7 @@ MyExtension.prototype = {
 	enable: function () {
 		this._mm_watch();
 		this._mm_popups();
+		this._mm_autoclose();
 		this._mm_wallpaper();
 		this._mm_rescan();
 		this._update_filter();
@@ -441,6 +472,11 @@ MyExtension.prototype = {
 		this._mm_monitors = [];
 		if(this._mm_popt) { Mainloop.source_remove(this._mm_popt); this._mm_popt = 0; }
 		this._mm_popups_unload();
+		if(this._mm_close) { Mainloop.source_remove(this._mm_close); this._mm_close = 0; }
+		if(Main.messageTray && Main.messageTray._mm_shown) {
+			Main.messageTray._showNotificationCompleted = Main.messageTray._mm_shown;
+			delete Main.messageTray._mm_shown;
+		}
 		if(this._mm_bgt) { imports.mainloop.source_remove(this._mm_bgt); this._mm_bgt = 0; }
 		if(this._mm_bg && this._mm_bgid) { this._mm_bg.disconnect(this._mm_bgid); this._mm_bgid = 0; }
 		if(this._mm_scan) { imports.mainloop.source_remove(this._mm_scan); this._mm_scan = 0; }

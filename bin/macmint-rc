@@ -31,8 +31,9 @@ def wanted(o):
     if acc and ab:
         h = acc.lstrip("#"); r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4)); a = min(1.0, ol / 40)
         bm, bf, bu = "custom-colors", f"rgba({r},{g},{b},{a:g})", f"rgba({r},{g},{b},{a / 2:g})"
-    elif o["dark"] == "0":      # light windows: a dark hairline at the chosen strength
-        bm, bf, bu = "custom-colors", f"rgba(0,0,0,{ol / 100:g})", f"rgba(0,0,0,{ol / 200:g})"
+    elif o["dark"] == "0":      # light windows: a dark hairline, a bit stronger than the light one of dark windows
+        a = min(1.0, ol * 2 / 100)
+        bm, bf, bu = "custom-colors", f"rgba(0,0,0,{a:g})", f"rgba(0,0,0,{a:g})"   # same on every window
     elif black or o["dark"] == "1":
         bm, bf, bu = "custom-colors", f"rgba(255,255,255,{ol / 100:g})", f"rgba(255,255,255,{ol / 200:g})"
     else:

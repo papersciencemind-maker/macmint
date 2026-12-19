@@ -151,6 +151,12 @@ void main(void) {
             // Composite the border over the window ("over" with premultiplied alpha),
             // blending the colour in linear light
             result = mix_linear(c, vec4(border_rgb, 1.), strength);
+            // MacMint: on the straight edges the band is outside the window (nothing under it), in the corners it
+            // is over the window's own pixels, where a thin dark colour all but vanished. Replace them there, so
+            // the line looks the same all the way round.
+            vec2 corner = abs(pos - center) - (half_size - r);
+            if (border_mode == 2 && corner.x > 0. && corner.y > 0.)
+                result = mix(c, vec4(border_rgb * border_a, border_a), band);
         }
     }
 
