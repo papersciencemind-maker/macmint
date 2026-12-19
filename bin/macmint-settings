@@ -39,23 +39,47 @@ if not os.path.exists(UPDATE):
 DEFAULT_ACCENT = "#0a84ff"
 
 
+def squircle(cr, x, y, w, h, r, n=3.0, k=1.5):
+    """The same superellipse corners as the dock, GlassDeck and Glimmer."""
+    s = min(r * k, w / 2.0, h / 2.0)
+    for cx, cy, sx, sy, from_top in ((x + w - s, y + s, 1, -1, True), (x + w - s, y + h - s, 1, 1, False),
+                                     (x + s, y + h - s, -1, 1, True), (x + s, y + s, -1, -1, False)):
+        for i in range(17):
+            t = math.pi / 2 * (1 - i / 16 if from_top else i / 16)
+            cr.line_to(cx + sx * s * math.cos(t) ** (2 / n), cy + sy * s * math.sin(t) ** (2 / n))
+    cr.close_path()
+
+
+def paint_card(w, cr):
+    fg = w.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+    light = fg.red + fg.green + fg.blue < 1.5
+    wd, ht = w.get_allocated_width(), w.get_allocated_height()
+    squircle(cr, 0.5, 0.5, wd - 1, ht - 1, 12)
+    cr.set_source_rgba(1, 1, 1, 1) if light else cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.06)
+    cr.fill_preserve()
+    cr.set_source_rgba(0, 0, 0, 0.14) if light else cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.10)
+    cr.set_line_width(1); cr.stroke()
+    return False
+
+
 def make_css(ACCENT):
     name = Gtk.Settings.get_default().get_property("gtk-theme-name") or ""
     light = "" if any(w in name.lower() for w in ("dark", "black", "matte")) else """
 window.mm-win { background: #ececee; }
 window.mm-win viewport, window.mm-win stack, window.mm-win scrolledwindow { background: transparent; }
 window.mm-win .mm-sidebar { background: #e3e3e6; }
-window.mm-win .mm-card { background: #ffffff; border: 1px solid rgba(0,0,0,0.14); box-shadow: 0 1px 3px rgba(0,0,0,0.07); }
 """
     return f"""
 .mm-sidebar {{ background: alpha(@theme_fg_color, 0.045); border-right: 1px solid alpha(@theme_fg_color, 0.10); }}
 .mm-sidebar list, .mm-sidebar row {{ background: transparent; }}
 .mm-side-row {{ padding: 6px 8px; margin: 1px 10px; border-radius: 9px; }}
-.mm-side-row:selected, .mm-side-row:selected label {{ background: {ACCENT}; color: #ffffff; }}
+.mm-side-row:selected {{ background: transparent; }}
+.mm-side-row:selected label {{ color: #ffffff; }}
 .mm-side-title {{ font-weight: 600; opacity: .55; font-size: 11px; margin: 14px 20px 4px 20px; }}
 .mm-title {{ font-size: 26px; font-weight: 700; }}
 .mm-section {{ font-size: 12px; font-weight: 600; opacity: .55; margin: 6px 6px 0 6px; }}
-.mm-card {{ background: alpha(@theme_fg_color, 0.06); border: 1px solid alpha(@theme_fg_color, 0.10); border-radius: 12px; }}
+.mm-card {{ background: transparent; }}
+button.mm-more {{ background: none; border: none; box-shadow: none; padding: 6px; font-size: 12px; color: {ACCENT}; }}
 .mm-row {{ padding: 10px 12px 10px 14px; }}
 .mm-sub {{ font-size: 12px; opacity: .6; }}
 .mm-badge {{ border-radius: 7px; min-width: 28px; min-height: 28px; color: #ffffff; }}
@@ -63,7 +87,7 @@ window.mm-win .mm-card { background: #ffffff; border: 1px solid rgba(0,0,0,0.14)
 .mm-b3 {{ background: #ff9f0a; }} .mm-b4 {{ background: #8e8e93; }} .mm-b5 {{ background: #34c759; }}
 .mm-b6 {{ background: #ff453a; }}
 .mm-choice {{ background: transparent; border: 2px solid transparent; border-radius: 14px; padding: 6px; box-shadow: none; }}
-.mm-choice:checked {{ border-color: {ACCENT}; background: alpha({ACCENT}, 0.10); }}
+.mm-choice:checked {{ background: transparent; }}
 .mm-choice label, .mm-choice:checked label {{ color: @theme_fg_color; text-shadow: none; }}
 button.mm-primary {{ background: {ACCENT}; color: #ffffff; border-radius: 8px; border: none; padding: 5px 18px;
                     font-weight: 600; box-shadow: none; text-shadow: none; }}
@@ -434,9 +458,11 @@ class Win(Gtk.Window):
         self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         for key, title, ic, color, builder in pages:
             sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            self._fold = key in ("appearance", "menubar")   # long cards there show their first rows only
             page = builder()
-            sc.add(self.fold_sections(page) if key in ("appearance", "menubar") else page); self.stack.add_named(sc, key)
+            sc.add(page); self.stack.add_named(sc, key)
             row = Gtk.ListBoxRow(); row.get_style_context().add_class("mm-side-row"); row.key = key
+            row.connect("draw", self.paint_side)
             h = Gtk.Box(spacing=10); h.pack_start(badge(ic, color), False, False, 0)
             h.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
             row.add(h); self.side.add(row)
@@ -497,17 +523,47 @@ class Win(Gtk.Window):
         l = Gtk.Label(label=text.upper(), xalign=0); l.get_style_context().add_class("mm-section")
         box.pack_start(l, False, False, 0)
 
+    def _accent_rgb(self):
+        c = Gdk.RGBA(); c.parse(getattr(self, "accent", None) or DEFAULT_ACCENT)
+        return c.red, c.green, c.blue
+
+    def paint_side(self, row, cr):
+        if row.is_selected():   # inset by the row's CSS margin
+            squircle(cr, 10, 1, row.get_allocated_width() - 20, row.get_allocated_height() - 2, 9)
+            cr.set_source_rgb(*self._accent_rgb()); cr.fill()
+        return False
+
+    def paint_choice(self, btn, cr):
+        if btn.get_active():
+            squircle(cr, 1, 1, btn.get_allocated_width() - 2, btn.get_allocated_height() - 2, 14)
+            cr.set_source_rgba(*self._accent_rgb(), 0.10); cr.fill_preserve()
+            cr.set_source_rgb(*self._accent_rgb()); cr.set_line_width(2); cr.stroke()
+        return False
+
     def card(self, box, rows):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); c.get_style_context().add_class("mm-card")
         c._items = []
+        c.connect("draw", paint_card)
+        keep = 3 if getattr(self, "_fold", False) and len(rows) > 4 else len(rows)
+        more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         for i, r in enumerate(rows):
+            into = c if i < keep else more
             sep = None
             if i:
                 sep = Gtk.Separator(); sep.set_no_show_all(True)
-                c.pack_start(sep, False, False, 0)
-            c.pack_start(r, False, False, 0)
+                into.pack_start(sep, False, False, 0)
+            into.pack_start(r, False, False, 0)
             r._card, r._shown = c, True
             c._items.append((sep, r))
+        if keep < len(rows):
+            rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=200)
+            rev.add(more); c.pack_start(rev, False, False, 0)
+            btn = Gtk.Button(label=f"Show {len(rows) - keep} more"); btn.get_style_context().add_class("mm-more")
+            def toggle(*_):
+                on = not rev.get_reveal_child(); rev.set_reveal_child(on)
+                btn.set_label("Show less" if on else f"Show {len(rows) - keep} more")
+            btn.connect("clicked", toggle)
+            c.pack_start(Gtk.Separator(), False, False, 0); c.pack_start(btn, False, False, 0)
         self.refresh_card(c)
         box.pack_start(c, False, False, 0)
         return c
@@ -563,6 +619,7 @@ class Win(Gtk.Window):
         cards = Gtk.Box(spacing=14, halign=Gtk.Align.START)
         for btn, label, is_light in ((self.dark, "Dark", False), (self.light, "Light", True)):
             btn.set_mode(False); btn.get_style_context().add_class("mm-choice")
+            btn.connect("draw", self.paint_choice)
             v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             da = Gtk.DrawingArea(); da.set_size_request(130, 82); da.connect("draw", lambda a, cr, f=draw_mode(is_light): f(a, cr))
             v.pack_start(da, False, False, 0); v.pack_start(Gtk.Label(label=label), False, False, 0)
@@ -2114,27 +2171,6 @@ class Win(Gtk.Window):
         chev.connect("clicked", toggle)
         wrap.chev = chev
         return wrap
-
-    def fold_sections(self, box):
-        """Turn every section of a page into a foldable one; only the first starts open."""
-        groups, lead = [], []
-        for w in box.get_children():
-            if isinstance(w, Gtk.Label) and w.get_style_context().has_class("mm-section"):
-                groups.append((w.get_label(), []))
-            else:
-                (groups[-1][1] if groups else lead).append(w)
-        if len(groups) < 2:
-            return box
-        for w in box.get_children():
-            box.remove(w)
-        for w in lead:
-            box.pack_start(w, False, False, 0)
-        for i, (title, items) in enumerate(groups):
-            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
-            for w in items:
-                content.pack_start(w, False, False, 0)
-            self.collapsible(box, title, content, i == 0)
-        return box
 
     def collapsible(self, box, title, content, opened=False):
         """A section heading with an arrow; the content stays folded until you open it."""

@@ -227,6 +227,32 @@ MyExtension.prototype = {
 		return o;
 	},
 
+	// Squircle corners (the same superellipse as the dock, GlassDeck and Glimmer). Cinnamon's CSS only has plain
+	// arcs, so each shape is a small SVG stretched as a 9-slice border-image.
+	_mm_squircle: function (fill, stroke, r) {
+		let s = Math.max(2, Math.round(r * 1.5)), size = 2 * s + 8, pts = [];
+		let lo = 0.5, hi = size - 0.5;
+		[[hi - s, lo + s, 1, -1, true], [hi - s, hi - s, 1, 1, false], [lo + s, hi - s, -1, 1, true], [lo + s, lo + s, -1, -1, false]]
+			.forEach(([cx, cy, sx, sy, fromTop]) => {
+				for(let i = 0; i <= 16; i++) {
+					let t = (Math.PI / 2) * (fromTop ? 1 - i / 16 : i / 16);
+					pts.push((cx + sx * s * Math.pow(Math.cos(t), 2 / 3)).toFixed(2) + " " + (cy + sy * s * Math.pow(Math.sin(t), 2 / 3)).toFixed(2));
+				}
+			});
+		let paint = (name, c) => {
+			if(!c) return `${name}="none"`;
+			let m = /rgba?\(([^)]*)\)/.exec(c);
+			if(!m) return `${name}="${c}"`;
+			let v = m[1].split(",");
+			return `${name}="rgb(${v[0]},${v[1]},${v[2]})" ${name}-opacity="${v.length > 3 ? v[3].trim() : 1}"`;
+		};
+		let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><path d="M${pts.join(" L")} Z" ${paint("fill", fill)} ${paint("stroke", stroke)} stroke-width="1"/></svg>`;
+		let path = GLib.get_user_config_dir() + "/macmint/shape-" + GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, svg, -1).slice(0, 12) + ".svg";
+		if(!GLib.file_test(path, GLib.FileTest.EXISTS))
+			GLib.file_set_contents(path, svg);
+		return `background-color: transparent; border: 0px solid transparent; border-image: url("${path}") ${s + 2}`;
+	},
+
 	_mm_popup_css: function (o) {
 		let dark = o.dark, a = o.opacity / 100;
 		let fg = dark ? "#f2f2f4" : "#1d1d1f", dim = dark ? "rgba(242,242,244,0.55)" : "rgba(29,29,31,0.55)";
@@ -246,28 +272,31 @@ MyExtension.prototype = {
 		let r = o.radius, small = o.size !== "normal";
 		let z = small ? { item: "4px 10px", pad: "4px", card: "8px 11px", width: "28em", font: "8.5pt", rows: "2px", gap: "2px 7px" }
 		              : { item: "6px 12px", pad: "6px", card: "12px 14px", width: "34em", font: "9pt", rows: "6px", gap: "4px 8px" };
+		let color = l => l && o.border ? l.replace(/^\S+ \S+ /, "") : null;
+		let q = (fill, stroke, radius) => this._mm_squircle(fill, stroke, radius);
+		let ir = Math.min(r, 7);
 		return `
 .menu, .menu.menu-top, .menu.menu-bottom, .menu.menu-left, .menu.menu-right, .popup-menu, .popup-combo-menu {
-	background-color: ${bg}; color: ${fg}; border: ${edge || line}; border-radius: ${r + 2}px; box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
+	${q(bg, color(edge || line), r + 2)}; color: ${fg}; border-radius: ${r + 2}px; box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
 .popup-menu-content { padding: ${z.pad} 0; }
 .popup-menu-item, .menu .popup-menu-item { color: ${fg}; border: none; border-radius: ${Math.min(r, 8)}px; margin: 0 5px; padding: ${z.item}; font-size: ${z.font}; }
-.popup-menu-item:active, .menu .popup-menu-item:active { background-color: ${o.accent}; color: #ffffff; border: none; }
+.popup-menu-item:active, .menu .popup-menu-item:active { ${q(o.accent, null, ir)}; color: #ffffff; }
 .popup-menu-item:insensitive, .menu .popup-menu-item:insensitive { background-color: transparent; color: ${dim}; }
 .popup-inactive-menu-item { color: ${dim}; }
 .menu .popup-subtitle-menu-item, .menu .popup-menu-item.popup-subtitle-menu-item:insensitive { font-weight: bold; color: ${fg}; }
 .popup-sub-menu { background-color: rgba(${ink},0.06); border-radius: ${r}px; margin: 0 5px; }
 .popup-separator-menu-item { height: 1px; margin: 3px 12px; background-color: rgba(${ink},0.10); border: none; }
 #notification#notification, #notification#notification.multi-line-notification, .popup-menu-content #notification#notification {
-	color: ${fg}; border-image: none; border: ${line}; border-radius: ${r}px; padding: ${z.card};
+	color: ${fg}; border-radius: ${r}px; padding: ${z.card};
 	width: ${z.width}; font-size: ${z.font}; spacing-rows: ${z.rows}; spacing-columns: 8px; }
-.popup-menu-content #notification#notification { margin: ${z.gap}; box-shadow: 0 1px 3px rgba(0,0,0,0.14); border: ${edge || line}; }
+.popup-menu-content #notification#notification { margin: ${z.gap}; box-shadow: 0 1px 3px rgba(0,0,0,0.14); }
 /* pop-up toasts have nothing behind them: keep them nearly solid */
-#notification#notification { background-color: ${dark ? "rgba(44,44,48,0.96)" : "rgba(255,255,255,0.97)"}; }
-.popup-menu-content #notification#notification { background-color: ${card}; }
+#notification#notification { ${q(dark ? "rgba(44,44,48,0.96)" : "rgba(255,255,255,0.97)", color(edge || line), r)}; }
+.popup-menu-content #notification#notification { ${q(card, color(edge || line), r)}; }
 .menu .notification-applet-padding, .popup-menu .notification-applet-padding { padding: 0; }
 #notification .url-highlighter { link-color: ${o.accent}; }
 .notification-button, .notification-button:focus { background-color: rgba(${ink},0.09); color: ${fg}; border: none; border-radius: ${Math.min(r, 8)}px; padding: 4px 10px; }
-.notification-button:hover { background-color: ${o.accent}; color: #ffffff; }
+.notification-button:hover { ${q(o.accent, null, ir)}; color: #ffffff; }
 .notification-icon-button, .notification-icon-button:focus { background-color: rgba(${ink},0.09); border: none; border-radius: ${Math.min(r, 8)}px; padding: 4px; }
 `;
 	},
