@@ -261,6 +261,7 @@ MyExtension.prototype = {
 		if(!s) return;
 		let moved = false;
 		if(!(s.tick++ % 16)) {   // the radius or the gap may have been changed: look again every two seconds
+			this._mm_islands_line();
 			let flare = this._mm_flare();
 			if(flare !== s.flare) { s.flare = flare; s.bars.forEach(b => { b.area.queue_repaint(); b.foot.queue_repaint(); }); }
 		}
@@ -351,20 +352,31 @@ MyExtension.prototype = {
 	},
 
 	_mm_islands_foot: function (bar) {
+		let line = this._mm_isl && this._mm_isl.line;
 		let cr = bar.foot.get_context(), W = bar.foot.width, H = bar.foot.height;
 		bar.low.forEach((u, side) => {
 			let E = H * u.v;
 			if(E < 1) return;
 			// the screen corner minus the same squircle quarter as at the top
 			let x = t => side ? W - E + E * t : E - E * t;
+			let curve = () => {
+				for(let i = 0; i <= 24; i++) {
+					let a = Math.PI / 2 * i / 24;
+					cr.lineTo(x(Math.pow(Math.sin(a), 2 / 3)), H - E + E * Math.pow(Math.cos(a), 2 / 3));
+				}
+			};
 			cr.moveTo(side ? W : 0, H);
-			for(let i = 0; i <= 24; i++) {
-				let a = Math.PI / 2 * i / 24;
-				cr.lineTo(x(Math.pow(Math.sin(a), 2 / 3)), H - E + E * Math.pow(Math.cos(a), 2 / 3));
-			}
+			curve();
 			cr.closePath();
 			cr.setSourceRGBA(0, 0, 0, 1);
 			cr.fill();
+			if(line) {
+				cr.newPath();
+				curve();
+				cr.setLineWidth(2);
+				cr.setSourceRGBA(line[0], line[1], line[2], 1);
+				cr.stroke();
+			}
 		});
 		cr.$dispose();
 	},
@@ -375,36 +387,39 @@ MyExtension.prototype = {
 		let E = (this._mm_isl ? this._mm_isl.flare : 11) * (1 - bar.full.v);
 		const F = 11, R = h - F;   // squircle bottom corners running straight into the flare where a shape meets a screen edge where a shape meets a screen edge
 		// a quarter of a superellipse (n = 3, the squircle of the windows and the dock), from angle a0 to a1
-		let arc = (cx, cy, r, a0, a1) => {
+		let arc = (cx, cy, r, a0, a1, maxX) => {
 			for(let i = 0; i <= 16; i++) {
 				let t = a0 + (a1 - a0) * i / 16, c = Math.cos(t), s = Math.sin(t);
-				cr.lineTo(cx + r * Math.sign(c) * Math.pow(Math.abs(c), 2 / 3), cy + r * Math.sign(s) * Math.pow(Math.abs(s), 2 / 3));
+				let x = cx + r * Math.sign(c) * Math.pow(Math.abs(c), 2 / 3);
+				if(maxX === undefined || x <= maxX) cr.lineTo(x, cy + r * Math.sign(s) * Math.pow(Math.abs(s), 2 / 3));
 			}
 		};
 		const P = Math.PI;
-		let path = (i, l, r) => {
+		// "open" leaves out the runs along the screen edges, so that only the inner contour gets the outline
+		let path = (i, l, r, open) => {
 			if(i === 0) {           // left: flush with the left edge, flaring down along it; round like the menu button
 				let C = h / 2;
-				cr.moveTo(0, 0); cr.lineTo(r + F, 0);
+				if(!open) { cr.moveTo(0, 0); cr.lineTo(r + F, 0); }
 				arc(r + F, F, F, 1.5 * P, P);
 				cr.arc(r - C, h - C, C, 0, 0.5 * P);
-				cr.lineTo(E, h);
-				arc(E, h + E, E, 1.5 * P, P);
+				if(E <= r - C) cr.lineTo(E, h);   // else the flow starts right under the round corner: no doubling back
+				arc(E, h + E, E, 1.5 * P, P, E <= r - C ? undefined : r - C);
 			} else if(i === 2) {    // right: the mirror image
-				cr.moveTo(W, 0); cr.lineTo(l - F, 0);
+				if(!open) { cr.moveTo(W, 0); cr.lineTo(l - F, 0); }
 				arc(l - F, F, F, 1.5 * P, 2 * P);
 				arc(l + R, h - R, R, P, 0.5 * P);
 				cr.lineTo(W - E, h);
 				arc(W - E, h + E, E, 1.5 * P, 2 * P);
 			} else {                // middle: a notch
-				cr.moveTo(l - F, 0); cr.lineTo(r + F, 0);
+				if(!open) { cr.moveTo(l - F, 0); cr.lineTo(r + F, 0); }
 				arc(r + F, F, F, 1.5 * P, P);
 				arc(r - R, h - R, R, 0, 0.5 * P);
 				arc(l + R, h - R, R, 0.5 * P, P);
 				arc(l - F, F, F, 2 * P, 1.5 * P);
 			}
-			cr.closePath();
+			if(!open) cr.closePath();
 		};
+		let line = this._mm_isl && this._mm_isl.line;
 		if(bar.full.v > 0) {
 			cr.rectangle(0, 0, W, h);
 			cr.setSourceRGBA(0, 0, 0, bar.full.v);
@@ -415,6 +430,13 @@ MyExtension.prototype = {
 			path(i, n[0], n[1]);
 			cr.setSourceRGBA(0, 0, 0, 1);
 			cr.fill();
+			if(line && bar.full.v < 1) {   // fades away as the bar turns solid over a maximized window
+				cr.newPath();
+				path(i, n[0], n[1], true);
+				cr.setLineWidth(2);
+				cr.setSourceRGBA(line[0], line[1], line[2], 1 - bar.full.v);
+				cr.stroke();
+			}
 		});
 		cr.$dispose();
 	},
@@ -428,9 +450,23 @@ MyExtension.prototype = {
 			Main.getPanels().forEach(panel => { if(panel) this.make_transparent(panel, islands); });
 			if(!islands) this.on_state_change(-1);
 		}
+		if(this._mm_isl) this._mm_islands_line();
 		Main.getPanels().forEach(panel => {
 			if(panel) this._mm_apply(panel, !!this._panel_status[panel.panelId-1]);
 		});
+	},
+
+	// the optional outline of the islands, in the accent colour of the current theme (null when switched off)
+	_mm_islands_line: function () {
+		let s = this._mm_isl, line = null;
+		if(this._mm_classes.indexOf("mm-ib") >= 0) {
+			let theme = imports.gi.Gio.Settings.new("org.cinnamon.desktop.interface").get_string("gtk-theme");
+			let m = theme.match(/-([0-9a-fA-F]{6})$/), hex = m ? m[1] : "0860f2";
+			line = [0, 2, 4].map(i => parseInt(hex.substr(i, 2), 16) / 255);
+		}
+		if(String(line) === String(s.line)) return;
+		s.line = line;
+		s.bars.forEach(b => { b.area.queue_repaint(); b.foot.queue_repaint(); });
 	},
 
 	// icons appear and disappear while you work: look again every few seconds

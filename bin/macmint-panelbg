@@ -24,7 +24,7 @@ STATE = os.path.expanduser("~/.config/macmint/panelbg.json")
 STYLE_FILE = os.path.expanduser("~/.config/macmint/panelbg.style")
 MAP = {"color": "panel-semi-transparent", "auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
 WEIGHT = {"regular": 400, "medium": 500, "semibold": 600}
-DEFAULT = {"shape": "standard", "style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
+DEFAULT = {"shape": "standard", "island_border": False, "style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
            "color": "#0a84ff", "color_src": "accent", "opacity": 60,
            "title_size": 0, "clock_size": 0, "def_title": 0, "def_clock": 0}
 
@@ -116,6 +116,8 @@ def look(d):
         cls.insert(0, "mm-dark")
     if islands:
         cls.append("mm-islands")
+        if d["island_border"]:
+            cls.append("mm-ib")
     if d["clock_size"]:
         cls.append(f"mm-cs{d['clock_size']}")
     if d["title_size"]:
