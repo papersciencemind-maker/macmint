@@ -2530,6 +2530,7 @@ class Win(Gtk.Window):
                        ("WHERE IT IS GOING", "mm-section"),
                        ("Calm, polished and consistent, while it stays Mint underneath: the same soft corners everywhere, changes you can preview before you keep them, "
                         "an easy way back, and a light footprint. Free and open source (GPL-3.0).", None),
+                       ("The hope is simple: a really good experience, with a beautiful interface that is easy to use.", None),
                        ("COMPANION APPS", "mm-section")):
             body.pack_start(text(t, cls), False, False, 0)
         for repo, name, what in self.FAMILY:
@@ -2537,9 +2538,13 @@ class Win(Gtk.Window):
             v.pack_start(text(name), False, False, 0); v.pack_start(text(what, "mm-sub"), False, False, 0)
             h.pack_start(v, True, True, 0); h.pack_end(link(self.ABOUT + repo, "GitHub"), False, False, 0)
             body.pack_start(h, False, False, 0)
+        join = Gtk.Box(spacing=12)
+        join.pack_start(text("Everyone is welcome to contribute: ideas, bug reports, translations or code."), True, True, 0)
+        join.pack_end(link(self.ABOUT + "macmint/issues", "Join in"), False, False, 0)
+        body.pack_start(Gtk.Separator(), False, False, 0); body.pack_start(join, False, False, 0)
         end = Gtk.Box(spacing=12); end.pack_start(text("Thank you for trying it. Enjoy your Mint!"), True, True, 0)
         end.pack_end(link(self.ABOUT + "macmint", "MacMint on GitHub"), False, False, 0)
-        body.pack_start(Gtk.Separator(), False, False, 0); body.pack_start(end, False, False, 0)
+        body.pack_start(end, False, False, 0)
 
         rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=200); rev.add(body)
         head = Gtk.Button(); head.get_style_context().add_class("mm-head"); head.set_relief(Gtk.ReliefStyle.NONE)
