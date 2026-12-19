@@ -192,7 +192,7 @@ MyExtension.prototype = {
 				b.labels.forEach(([text, id]) => { try { text.disconnect(id); } catch (e) {} });
 				try { b.panel._centerBox.remove_all_transitions(); b.panel._centerBox.opacity = 255; } catch (e) {}
 			});
-			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); });
+			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); b.foot.destroy(); });
 			return;
 		}
 		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11 };
@@ -200,8 +200,11 @@ MyExtension.prototype = {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
 			let area = new St.DrawingArea({ reactive: false });
 			panel.actor.get_parent().insert_child_below(area, panel.actor);
-			let bar = { panel: panel, area: area, now: [null, null, null], want: [null, null, null], from: [], t0: [], labels: new Map(), full: { v: 0, from: 0, to: 0, t0: 0 } };
-			bar.vis = panel.actor.connect("notify::visible", () => area.visible = panel.actor.visible);
+			let bar = { panel: panel, area: area, now: [null, null, null], want: [null, null, null], from: [], t0: [], labels: new Map(), low: [{ v: 1, from: 1, to: 1, t0: 0 }, { v: 1, from: 1, to: 1, t0: 0 }], full: { v: 0, from: 0, to: 0, t0: 0 } };
+			bar.foot = new St.DrawingArea({ reactive: false });
+			panel.actor.get_parent().insert_child_below(bar.foot, panel.actor);
+			bar.foot.connect("repaint", () => this._mm_islands_foot(bar));
+			bar.vis = panel.actor.connect("notify::visible", () => area.visible = bar.foot.visible = panel.actor.visible);
 			area.connect("repaint", () => this._mm_islands_paint(bar));
 			s.bars.push(bar);
 		});
@@ -232,19 +235,38 @@ MyExtension.prototype = {
 		return Math.max(11, Math.round(r + gap));
 	},
 
+	// is a window maximized here, or lying right in this bottom corner of the screen (side 0 left, 1 right)?
+	_mm_corner_taken: function (panel, side) {
+		let m = Main.layoutManager.monitors[panel.monitorIndex], ws = global.workspace_manager.get_active_workspace();
+		return ws.list_windows().some(w => {
+			let type = w.get_window_type();
+			if(w.minimized || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;
+			if(w.get_maximized() === 3) return true;
+			let r = w.get_frame_rect();
+			return r.y + r.height >= m.y + m.height - 1 && (side ? r.x + r.width >= m.x + m.width - 1 : r.x <= m.x + 1);
+		});
+	},
+
 	_mm_islands_measure: function () {
 		let s = this._mm_isl;
 		if(!s) return;
 		let moved = false;
 		if(!(s.tick++ % 16)) {   // the radius or the gap may have been changed: look again every two seconds
 			let flare = this._mm_flare();
-			if(flare !== s.flare) { s.flare = flare; s.bars.forEach(b => b.area.queue_repaint()); }
+			if(flare !== s.flare) { s.flare = flare; s.bars.forEach(b => { b.area.queue_repaint(); b.foot.queue_repaint(); }); }
 		}
 		s.bars.forEach(bar => {
 			this._mm_title_watch(bar);
 			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 13;
 			let full = this._mm_touched(bar.panel) ? 1 : 0;
 			if(full !== bar.full.to) { bar.full = { v: bar.full.v, from: bar.full.v, to: full, t0: GLib.get_monotonic_time() }; moved = true; }
+			bar.low.forEach((u, side) => {
+				let want = this._mm_corner_taken(bar.panel, side) ? 0 : 1;
+				if(want !== u.to) { u.from = u.v; u.to = want; u.t0 = GLib.get_monotonic_time(); moved = true; }
+			});
+			let m = Main.layoutManager.monitors[bar.panel.monitorIndex];
+			if(bar.foot.width !== m.width || bar.foot.height !== s.flare) bar.foot.set_size(m.width, s.flare);
+			bar.foot.set_position(m.x, m.y + m.height - s.flare);
 			if(bar.area.width !== w || bar.area.height !== h + s.flare + 2) bar.area.set_size(w, h + s.flare + 2);
 			bar.area.set_position(x, a.y);
 			[bar.panel._leftBox, bar.panel._centerBox, bar.panel._rightBox].forEach((box, i) => {
@@ -274,12 +296,13 @@ MyExtension.prototype = {
 						if(f < 1) busy = true;
 						if(i === 1 && f >= 0.8) this._mm_title_show(bar);
 					}
-					let u = bar.full;
-					if(u.v !== u.to) {
+					[bar.full, bar.low[0], bar.low[1]].forEach(u => {
+						if(u.v === u.to) return;
 						let f = Math.min(1, (now - u.t0) / 200000);
 						u.v = u.from + (u.to - u.from) * (1 - Math.pow(1 - f, 3));
 						if(f < 1) busy = true; else u.v = u.to;
-					}
+					});
+					bar.foot.queue_repaint();
 					bar.area.queue_repaint();
 				});
 				if(!busy) s.anim = 0;
@@ -318,10 +341,29 @@ MyExtension.prototype = {
 		bar.panel._centerBox.ease({ opacity: 255, duration: 150, mode: imports.gi.Clutter.AnimationMode.EASE_OUT_QUAD });
 	},
 
+	_mm_islands_foot: function (bar) {
+		let cr = bar.foot.get_context(), W = bar.foot.width, H = bar.foot.height;
+		bar.low.forEach((u, side) => {
+			let E = H * u.v;
+			if(E < 1) return;
+			// the screen corner minus the same squircle quarter as at the top
+			let x = t => side ? W - E + E * t : E - E * t;
+			cr.moveTo(side ? W : 0, H);
+			for(let i = 0; i <= 24; i++) {
+				let a = Math.PI / 2 * i / 24;
+				cr.lineTo(x(Math.pow(Math.sin(a), 2 / 3)), H - E + E * Math.pow(Math.cos(a), 2 / 3));
+			}
+			cr.closePath();
+			cr.setSourceRGBA(0, 0, 0, 1);
+			cr.fill();
+		});
+		cr.$dispose();
+	},
+
 	_mm_islands_paint: function (bar) {
 		let cr = bar.area.get_context(), h = bar.panel.actor.height, W = bar.panel.actor.width;
-		// beside a maximized window (square corners) the flow is small again
-		let E = 11 + ((this._mm_isl ? this._mm_isl.flare : 11) - 11) * (1 - bar.full.v);
+		// a maximized window has square corners: the flow draws back completely
+		let E = (this._mm_isl ? this._mm_isl.flare : 11) * (1 - bar.full.v);
 		const F = 11, R = h - F;   // squircle bottom corners running straight into the flare where a shape meets a screen edge where a shape meets a screen edge
 		// a quarter of a superellipse (n = 3, the squircle of the windows and the dock), from angle a0 to a1
 		let arc = (cx, cy, r, a0, a1) => {
