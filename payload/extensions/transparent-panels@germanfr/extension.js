@@ -185,6 +185,8 @@ MyExtension.prototype = {
 		if(!on) {
 			let s = this._mm_isl; this._mm_isl = null;
 			Mainloop.source_remove(s.poll);
+			if(s.soon) Mainloop.source_remove(s.soon);
+			s.ids.forEach(([o, id]) => o.disconnect(id));
 			if(s.anim) Mainloop.source_remove(s.anim);
 			s.seps.forEach(a => { try { a.opacity = 255; } catch (e) {} });
 			s.bars.forEach(b => {
@@ -208,6 +210,13 @@ MyExtension.prototype = {
 			area.connect("repaint", () => this._mm_islands_paint(bar));
 			s.bars.push(bar);
 		});
+		// react at once when windows come and go; the timer only catches what has no signal
+		let soon = () => {
+			if(!s.soon) s.soon = Mainloop.idle_add(() => { s.soon = 0; if(this._mm_isl === s) this._mm_islands_measure(); return false; });
+		};
+		s.ids = [[global.display, "notify::focus-window"], [global.window_manager, "minimize"], [global.window_manager, "unminimize"],
+		         [global.window_manager, "size-change"], [global.window_manager, "destroy"], [global.window_manager, "switch-workspace"]]
+			.map(([o, sig]) => [o, o.connect(sig, soon)]);
 		s.poll = Mainloop.timeout_add(120, () => { this._mm_islands_measure(); return true; });
 		this._mm_islands_measure();
 	},
@@ -217,7 +226,7 @@ MyExtension.prototype = {
 		let bottom = panel.actor.y + panel.actor.height, ws = global.workspace_manager.get_active_workspace();
 		return ws.list_windows().some(w => {
 			let type = w.get_window_type();
-			if(w.minimized || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;   // normal and dialogs
+			if(w.minimized || !w.showing_on_its_workspace() || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;   // normal and dialogs
 			return w.get_frame_rect().y <= bottom + 1;
 		});
 	},
@@ -240,7 +249,7 @@ MyExtension.prototype = {
 		let m = Main.layoutManager.monitors[panel.monitorIndex], ws = global.workspace_manager.get_active_workspace();
 		return ws.list_windows().some(w => {
 			let type = w.get_window_type();
-			if(w.minimized || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;
+			if(w.minimized || !w.showing_on_its_workspace() || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;
 			if(w.get_maximized() === 3) return true;
 			let r = w.get_frame_rect();
 			return r.y + r.height >= m.y + m.height - 1 && (side ? r.x + r.width >= m.x + m.width - 1 : r.x <= m.x + 1);
