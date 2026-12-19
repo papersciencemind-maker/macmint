@@ -77,3 +77,7 @@ WaveDock and GlassDeck are separate packages; the installer tells you if they're
 
 ## Credits and licenses
 MacMint's own scripts are original and released under the GPL-3.0 (see `LICENSE`). The pack bundles third-party work that keeps its own licenses (see the `LICENSE` files inside `payload/`): WhiteSur GTK theme, BlurCinnamon, RoundedCorners (klangman), transparent-panels (germanfr), cinnamon-maximus (fmete), maximus-buttons/title (hanspr), darkMode (linuxedo), CBlack.
+
+## Menus and notifications
+
+Settings → Appearance → *Menus and notifications*: style (Glass, Frosted, Matte, Clear), *Glass in Dark mode*, compact or normal size, tint, corner radius and border. Changes show at once and are undone if you close without Apply. The blur behind menus needs Blur Cinnamon; MacMint sets its popup and notification values.

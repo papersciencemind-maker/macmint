@@ -7,7 +7,7 @@ Used by macmint-apply and by the live preview in macmint-settings.
   macmint-rc [options] apply    edit, then reload only that extension; exit 3 if that didn't take
   macmint-rc reload             reload the extension (a one-frame gap instead of seconds)
 
-options: --black 0|1  --outline N  --accent #rrggbb  --accent-border 0|1  --radius N  --shadow JSON  --squircle 0|1
+options: --black 0|1  --dark 0|1  --outline N  --accent #rrggbb  --accent-border 0|1  --radius N  --shadow JSON  --squircle 0|1
 """
 import json, os, subprocess, sys, time
 
@@ -31,7 +31,9 @@ def wanted(o):
     if acc and ab:
         h = acc.lstrip("#"); r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4)); a = min(1.0, ol / 40)
         bm, bf, bu = "custom-colors", f"rgba({r},{g},{b},{a:g})", f"rgba({r},{g},{b},{a / 2:g})"
-    elif black:
+    elif o["dark"] == "0":      # light windows: a dark hairline at the chosen strength
+        bm, bf, bu = "custom-colors", f"rgba(0,0,0,{ol / 100:g})", f"rgba(0,0,0,{ol / 200:g})"
+    elif black or o["dark"] == "1":
         bm, bf, bu = "custom-colors", f"rgba(255,255,255,{ol / 100:g})", f"rgba(255,255,255,{ol / 200:g})"
     else:
         bm, bf, bu = "match", "rgba(0,0,0,0.3)", "rgba(0,0,0,0.15)"
@@ -91,7 +93,7 @@ def stale(d, o):
 
 
 def main(argv):
-    o = {"black": "0", "outline": "30", "accent": "", "accent_border": "0", "radius": "", "shadow": "", "squircle": "", "exclude": ""}
+    o = {"black": "0", "dark": "", "outline": "30", "accent": "", "accent_border": "0", "radius": "", "shadow": "", "squircle": "", "exclude": ""}
     mode, i = None, 0
     while i < len(argv):
         a = argv[i]

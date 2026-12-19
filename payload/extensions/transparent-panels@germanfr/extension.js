@@ -23,6 +23,7 @@ const Gettext = imports.gettext;
 const GLib = imports.gi.GLib;
 const Gio = imports.gi.Gio;
 const Main = imports.ui.main;
+const Mainloop = imports.mainloop;
 const MessageTray = imports.ui.messageTray;
 const Panel = imports.ui.panel;
 const Settings = imports.ui.settings;
@@ -202,49 +203,81 @@ MyExtension.prototype = {
 		});
 	},
 
-	// ---- MacMint: rounded menus and notification cards, light or dark like the windows, accent highlight
-	_mm_popup_css: function (dark, accent) {
-		let c = dark ? { bg: "rgba(40,40,44,0.97)", card: "#35353a", line: "rgba(255,255,255,0.10)", fg: "#f2f2f4", dim: "rgba(242,242,244,0.55)", btn: "#46464c" }
-		             : { bg: "rgba(246,246,248,0.97)", card: "#ffffff", line: "rgba(0,0,0,0.10)", fg: "#1d1d1f", dim: "rgba(29,29,31,0.55)", btn: "#ececef" };
+	// ---- MacMint: menus and notification cards. The look comes from ~/.config/macmint/popups.json (MacMint Settings)
+	_mm_json: function (path) {
+		try {
+			let [ok, bytes] = GLib.file_get_contents(path);
+			return JSON.parse(imports.byteArray.toString(bytes));
+		} catch (e) { return {}; }
+	},
+
+	_mm_look: function () {
+		let o = Object.assign({ style: "frosted", glass_dark: true, tint: -1, radius: 12, border: true, border_opacity: 12, size: "compact" },
+		                      this._mm_json(GLib.get_user_config_dir() + "/macmint/popups.json"));
+		let scheme = this._mm_portal ? this._mm_portal.get_string("color-scheme") : "";
+		o.dark = scheme === "prefer-dark" || /dark|black|matte/i.test(this._mm_iface.get_string("gtk-theme"));
+		if(o.dark && o.glass_dark) o.style = "glass";
+		let a = this._mm_json(GLib.get_user_config_dir() + "/macmint/config.json").accent;
+		o.accent = /^#[0-9a-fA-F]{6}$/.test(a) ? a : "#0a84ff";
+		//             Blur Cinnamon effect, tint % (light, dark), saturation
+		let kinds = { glass: [10, 65, 35, 140], frosted: [4, 80, 55, 110], matte: [4, 100, 100, 100], clear: [3, 65, 40, 100] };
+		let k = kinds[o.style] || kinds.frosted;
+		o.blur = k[0]; o.sat = k[3];
+		o.opacity = o.tint >= 0 && o.style !== "matte" ? o.tint : k[o.dark ? 2 : 1];
+		return o;
+	},
+
+	_mm_popup_css: function (o) {
+		let dark = o.dark, a = o.opacity / 100;
+		let fg = dark ? "#f2f2f4" : "#1d1d1f", dim = dark ? "rgba(242,242,244,0.55)" : "rgba(29,29,31,0.55)";
+		let ink = dark ? "255,255,255" : "0,0,0";
+		let bg = dark ? `rgba(40,40,44,${a})` : `rgba(246,246,248,${a})`;
+		let card = { glass: dark ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.45)",
+		             frosted: dark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.70)",
+		             matte: dark ? "#3a3a3f" : "#ffffff",
+		             clear: dark ? "rgba(0,0,0,0.35)" : "rgba(255,255,255,0.60)" }[o.style] || "#ffffff";
+		// glass has a bright rim, the others a hairline
+		let rim = o.style === "glass" ? `rgba(255,255,255,${Math.min(1, o.border_opacity / (dark ? 60 : 22))})` : `rgba(${ink},${o.border_opacity / 100})`;
+		let line = o.border ? `1px solid ${rim}` : "0px solid transparent";
+		let r = o.radius, small = o.size !== "normal";
+		let z = small ? { item: "4px 10px", pad: "4px", card: "8px 11px", width: "28em", font: "8.5pt", rows: "2px", gap: "2px 7px" }
+		              : { item: "6px 12px", pad: "6px", card: "12px 14px", width: "34em", font: "9pt", rows: "6px", gap: "4px 8px" };
 		return `
-.menu, .menu.menu-top, .menu.menu-bottom, .menu.menu-left, .menu.menu-right, .popup-menu, .popup-combo-menu { background-color: ${c.bg}; color: ${c.fg}; border: 1px solid ${c.line}; border-radius: 14px; box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
-.popup-menu-content { padding: 6px 0; }
-.popup-menu-item, .menu .popup-menu-item { color: ${c.fg}; border: none; border-radius: 8px; margin: 1px 6px; padding: 6px 12px; }
-.popup-menu-item:active, .menu .popup-menu-item:active { background-color: ${accent}; color: #ffffff; border: none; }
-.popup-menu-item:insensitive, .menu .popup-menu-item:insensitive { background-color: transparent; color: ${c.dim}; }
-.popup-inactive-menu-item { color: ${c.dim}; }
-.menu .popup-subtitle-menu-item, .menu .popup-menu-item.popup-subtitle-menu-item:insensitive { font-weight: bold; color: ${c.fg}; }
-.popup-sub-menu { background-color: ${c.line}; border-radius: 10px; margin: 0 6px; }
-.popup-separator-menu-item { height: 1px; margin: 4px 14px; background-color: ${c.line}; border: none; }
+.menu, .menu.menu-top, .menu.menu-bottom, .menu.menu-left, .menu.menu-right, .popup-menu, .popup-combo-menu {
+	background-color: ${bg}; color: ${fg}; border: ${line}; border-radius: ${r + 2}px; box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
+.popup-menu-content { padding: ${z.pad} 0; }
+.popup-menu-item, .menu .popup-menu-item { color: ${fg}; border: none; border-radius: ${Math.min(r, 8)}px; margin: 0 5px; padding: ${z.item}; font-size: ${z.font}; }
+.popup-menu-item:active, .menu .popup-menu-item:active { background-color: ${o.accent}; color: #ffffff; border: none; }
+.popup-menu-item:insensitive, .menu .popup-menu-item:insensitive { background-color: transparent; color: ${dim}; }
+.popup-inactive-menu-item { color: ${dim}; }
+.menu .popup-subtitle-menu-item, .menu .popup-menu-item.popup-subtitle-menu-item:insensitive { font-weight: bold; color: ${fg}; }
+.popup-sub-menu { background-color: rgba(${ink},0.06); border-radius: ${r}px; margin: 0 5px; }
+.popup-separator-menu-item { height: 1px; margin: 3px 12px; background-color: rgba(${ink},0.10); border: none; }
 #notification#notification, #notification#notification.multi-line-notification, .popup-menu-content #notification#notification {
-	background-color: ${c.card}; color: ${c.fg}; border-image: none; border: 1px solid ${c.line}; border-radius: 14px; padding: 12px 14px; }
-.popup-menu-content #notification { margin: 4px 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
-#notification .url-highlighter { link-color: ${accent}; }
-.notification-button, .notification-button:focus { background-color: ${c.btn}; color: ${c.fg}; border: none; border-radius: 8px; padding: 5px 12px; }
-.notification-button:hover { background-color: ${accent}; color: #ffffff; }
-.notification-icon-button, .notification-icon-button:focus { background-color: ${c.btn}; border: none; border-radius: 8px; padding: 5px; }
-`.replace(/;/g, " !important;");   // the desktop theme's own rules have the same weight, so ours must say so
+	background-color: ${card}; color: ${fg}; border-image: none; border: ${line}; border-radius: ${r}px; padding: ${z.card};
+	width: ${z.width}; font-size: ${z.font}; spacing-rows: ${z.rows}; spacing-columns: 8px; }
+.popup-menu-content #notification#notification { margin: ${z.gap}; box-shadow: 0 1px 2px rgba(0,0,0,0.10); }
+.menu .notification-applet-padding, .popup-menu .notification-applet-padding { padding: 0; }
+#notification .url-highlighter { link-color: ${o.accent}; }
+.notification-button, .notification-button:focus { background-color: rgba(${ink},0.09); color: ${fg}; border: none; border-radius: ${Math.min(r, 8)}px; padding: 4px 10px; }
+.notification-button:hover { background-color: ${o.accent}; color: #ffffff; }
+.notification-icon-button, .notification-icon-button:focus { background-color: rgba(${ink},0.09); border: none; border-radius: ${Math.min(r, 8)}px; padding: 4px; }
+`;
 	},
 
 	_mm_popups_load: function () {
 		try {
-			let iface = this._mm_iface.get_string("gtk-theme");
-			let scheme = "";
-			if(this._mm_portal) scheme = this._mm_portal.get_string("color-scheme");
-			let dark = scheme === "prefer-dark" || /dark|black|matte/i.test(iface);
-			let accent = "#0a84ff";
-			try {
-				let [ok, bytes] = GLib.file_get_contents(GLib.get_user_config_dir() + "/macmint/config.json");
-				let a = JSON.parse(imports.byteArray.toString(bytes)).accent;
-				if(/^#[0-9a-fA-F]{6}$/.test(a)) accent = a;
-			} catch (e) {}
-			// one file per look: Cinnamon keeps the first copy of a stylesheet it has read under a given name
-			let path = GLib.get_user_config_dir() + "/macmint/popups-" + (dark ? "dark" : "light") + "-" + accent.slice(1) + "-11.css";
+			let o = this._mm_look();
+			let css = this._mm_popup_css(o);
+			// Cinnamon keeps the first copy of a stylesheet it has read under a given name: name it after the content
+			let path = GLib.get_user_config_dir() + "/macmint/popups-" + (o.dark ? "dark" : "light") + "-"
+				+ GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, css, -1).slice(0, 10) + ".css";
+			this._mm_current = o;
+			this._mm_blur_tint();   // blur settings can change while the CSS does not
 			if(path === this._mm_popup_path) return;
-			this._mm_blur_tint(dark);
-			GLib.file_set_contents(path, this._mm_popup_css(dark, accent));
+			GLib.file_set_contents(path, css);
 			if(this._mm_popup_path) {
-				// switching light/dark while running: widgets that already exist keep their old colours unless
+				// switching while running: widgets that already exist keep their old colours unless
 				// Cinnamon's theme is read again; "theme-set" brings us back here to add the new sheet
 				this._mm_popups_unload();
 				Main.themeManager._changeTheme();
@@ -256,18 +289,22 @@ MyExtension.prototype = {
 	},
 
 	// Blur Cinnamon draws the background of menus and notifications itself (its tint replaces the theme's colour),
-	// so it has to be told the look too: white glass in light mode, dark glass in dark mode
-	_mm_blur_tint: function (dark) {
+	// so it has to be told the look too
+	_mm_blur_tint: function () {
 		try {
-			let dir = GLib.get_user_config_dir() + "/cinnamon/spices/BlurCinnamon@klangman";
-			let path = dir + "/BlurCinnamon@klangman.json";
-			let [ok, bytes] = GLib.file_get_contents(path);
-			let d = JSON.parse(imports.byteArray.toString(bytes));
-			let color = dark ? "rgb(0,0,0)" : "rgb(255,255,255)";
+			let o = this._mm_current;
+			if(!o) return;
+			let path = GLib.get_user_config_dir() + "/cinnamon/spices/BlurCinnamon@klangman/BlurCinnamon@klangman.json";
+			let d = this._mm_json(path);
+			let color = o.dark ? "rgb(0,0,0)" : "rgb(255,255,255)";
+			if(o.style === "matte") color = o.dark ? "rgb(44,44,48)" : "rgb(244,244,246)";
 			// without "override" Blur Cinnamon ignores these and uses its general (dark) tint
-			let want = { "enable-popup-override": true, "enable-notification-override": true, "popup-blendColor": color, "notification-blendColor": color, "popup-opacity": dark ? 55 : 80,
-			             "notification-opacity": dark ? 55 : 82, "popup-radius": 14, "notification-radius": 14,
-			             "popup-accent-opacity": 0 };
+			let want = { "enable-popup-override": true, "enable-notification-override": true, "popup-accent-opacity": 0 };
+			["popup", "notification"].forEach(n => {
+				want[n + "-blendColor"] = color; want[n + "-opacity"] = o.opacity; want[n + "-blurType"] = o.blur;
+				want[n + "-radius"] = o.radius + (n === "popup" ? 2 : 0); want[n + "-saturation"] = o.sat;
+				want[n + "-grain"] = o.style === "frosted" ? 2 : 0;
+			});
 			let changed = false;
 			for(let k in want)
 				if(d[k] && d[k].value !== want[k]) { d[k].value = want[k]; changed = true; }
@@ -280,28 +317,53 @@ MyExtension.prototype = {
 		} catch (e) {}   // Blur Cinnamon not installed
 	},
 
+	// window outline (Rounded Corners): white around dark windows, black around light ones, at the chosen strength
+	_mm_outline: function () {
+		try {
+			let dark = this._mm_current && this._mm_current.dark;
+			let d = this._mm_json(GLib.get_user_config_dir() + "/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json");
+			if(!d["border-mode"] || d["border-mode"].value !== "custom-colors") return;
+			let running = Main.settingsManager.uuids["RoundedCorners@klangman"];
+			["border-color", "border-color-unfocused"].forEach(k => {
+				let m = d[k] && /^rgba?\((0,0,0|255,255,255),([\d.]+)\)$/.exec(String(d[k].value).replace(/ /g, ""));
+				let want = m && `rgba(${dark ? "255,255,255" : "0,0,0"},${m[2]})`;
+				if(m && want !== d[k].value)
+					for(let id in running)
+						if(running[id]) running[id].setValue(k, want);
+			});
+		} catch (e) { global.logError(e); }
+	},
+
 	_mm_popups_unload: function () {
 		if(!this._mm_popup_path) return;
 		try { St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._mm_popup_path); } catch (e) {}
+		if(this._mm_popup_path) GLib.unlink(this._mm_popup_path);
 		this._mm_popup_path = null;
 	},
 
 	_mm_popups: function () {
 		try {
 			this._mm_iface = new Gio.Settings({ schema_id: "org.cinnamon.desktop.interface" });
-			this._mm_ids = [[this._mm_iface, this._mm_iface.connect("changed::gtk-theme", () => this._mm_popups_load())]];
+			let restyle = () => { this._mm_popups_load(); this._mm_outline(); };
+			this._mm_ids = [[this._mm_iface, this._mm_iface.connect("changed::gtk-theme", restyle)]];
 			if(Gio.SettingsSchemaSource.get_default().lookup("org.x.apps.portal", true)) {
 				this._mm_portal = new Gio.Settings({ schema_id: "org.x.apps.portal" });
-				this._mm_ids.push([this._mm_portal, this._mm_portal.connect("changed::color-scheme", () => this._mm_popups_load())]);
+				this._mm_ids.push([this._mm_portal, this._mm_portal.connect("changed::color-scheme", restyle)]);
 			}
 			// switching the Cinnamon theme reloads all stylesheets and drops ours
 			this._mm_ids.push([Main.themeManager, Main.themeManager.connect("theme-set", () => { this._mm_popup_path = null; this._mm_popups_load(); })]);
-			// MacMint Apply writes Blur Cinnamon's settings afresh: put our tint back
-			this._mm_blurmon = Gio.File.new_for_path(GLib.get_user_config_dir() + "/cinnamon/spices/BlurCinnamon@klangman/BlurCinnamon@klangman.json")
-				.monitor_file(Gio.FileMonitorFlags.NONE, null);
-			this._mm_ids.push([this._mm_blurmon, this._mm_blurmon.connect("changed", () => {
-				if(this._mm_popup_path) this._mm_blur_tint(this._mm_popup_path.indexOf("/popups-dark-") >= 0);
-			})]);
+			this._mm_monitors = [];
+			let watch = (path, fn) => {
+				let m = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, null);
+				this._mm_monitors.push(m);
+				this._mm_ids.push([m, m.connect("changed", fn)]);
+			};
+			// MacMint Settings previews live; MacMint Apply writes Blur Cinnamon's settings afresh: put ours back
+			watch(GLib.get_user_config_dir() + "/macmint/popups.json", () => {
+				if(this._mm_popt) Mainloop.source_remove(this._mm_popt);
+				this._mm_popt = Mainloop.timeout_add(300, () => { this._mm_popt = 0; this._mm_popups_load(); return false; });
+			});
+			watch(GLib.get_user_config_dir() + "/cinnamon/spices/BlurCinnamon@klangman/BlurCinnamon@klangman.json", () => this._mm_blur_tint());
 			this._mm_popups_load();
 		} catch (e) { global.logError(e); }
 	},
@@ -323,7 +385,9 @@ MyExtension.prototype = {
 	disable: function () {
 		(this._mm_ids || []).forEach(([o, i]) => { try { o.disconnect(i); } catch (e) {} });
 		this._mm_ids = [];
-		if(this._mm_blurmon) { this._mm_blurmon.cancel(); this._mm_blurmon = null; }
+		(this._mm_monitors || []).forEach(m => m.cancel());
+		this._mm_monitors = [];
+		if(this._mm_popt) { Mainloop.source_remove(this._mm_popt); this._mm_popt = 0; }
 		this._mm_popups_unload();
 		if(this._mm_bgt) { imports.mainloop.source_remove(this._mm_bgt); this._mm_bgt = 0; }
 		if(this._mm_bg && this._mm_bgid) { this._mm_bg.disconnect(this._mm_bgid); this._mm_bgid = 0; }
