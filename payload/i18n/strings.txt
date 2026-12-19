@@ -1,0 +1,2293 @@
+# One entry per block: English, Tiếng Việt, 日本語, 中文(简体), 한국어. {} is filled in by the app ({0} {1} to reorder).
+# A key ending with ": " or "\n" matches any text that starts with it.
+Blue (default)
+Xanh dương (mặc định)
+ブルー（デフォルト）
+蓝色（默认）
+파랑(기본)
+
+Pink
+Hồng
+ピンク
+粉色
+분홍
+
+Purple
+Tím
+パープル
+紫色
+보라
+
+Green
+Xanh lá
+グリーン
+绿色
+초록
+
+Orange
+Cam
+オレンジ
+橙色
+주황
+
+Red
+Đỏ
+レッド
+红色
+빨강
+
+Graphite
+Than chì
+グラファイト
+石墨色
+그래파이트
+
+The archive looks unsafe or too large.
+Tệp nén có vẻ không an toàn hoặc quá lớn.
+このアーカイブは安全でないか、大きすぎます。
+该压缩包可能不安全或过大。
+압축 파일이 안전하지 않거나 너무 큽니다.
+
+The archive contains special files.
+Tệp nén chứa các tệp đặc biệt.
+このアーカイブには特殊ファイルが含まれています。
+该压缩包包含特殊文件。
+압축 파일에 특수 파일이 들어 있습니다.
+
+Please choose a .tar.gz, .tar.xz, .tar.bz2 or .zip file.
+Hãy chọn tệp .tar.gz, .tar.xz, .tar.bz2 hoặc .zip.
+.tar.gz、.tar.xz、.tar.bz2、.zip のいずれかのファイルを選んでください。
+请选择 .tar.gz、.tar.xz、.tar.bz2 或 .zip 文件。
+.tar.gz, .tar.xz, .tar.bz2 또는 .zip 파일을 선택하세요.
+
+No icon or cursor theme found inside that file.
+Không tìm thấy bộ biểu tượng hay con trỏ nào trong tệp đó.
+ファイル内にアイコンテーマもカーソルテーマも見つかりません。
+该文件中没有找到图标或光标主题。
+파일에서 아이콘이나 커서 테마를 찾지 못했습니다.
+
+Search
+Tìm kiếm
+検索
+搜索
+검색
+
+Blur effects
+Hiệu ứng làm mờ
+ぼかし効果
+模糊效果
+흐림 효과
+
+Frosted-glass blur behind the menu bar and menus.
+Làm mờ kiểu kính phía sau thanh menu và các menu.
+メニューバーとメニューの背後をすりガラス風にぼかします。
+菜单栏和菜单背后的毛玻璃模糊。
+메뉴 막대와 메뉴 뒤에 반투명 유리 흐림을 적용합니다.
+
+Make the top panel see-through, like macOS.
+Làm thanh trên cùng trong suốt như macOS.
+macOS のように上部パネルを透明にします。
+让顶部面板像 macOS 一样透明。
+macOS처럼 상단 패널을 투명하게 만듭니다.
+
+Transparent menu bar
+Thanh menu trong suốt
+透明なメニューバー
+透明菜单栏
+투명 메뉴 막대
+
+The dock at the bottom, with wave magnification.
+Dock ở cạnh dưới, phóng to kiểu gợn sóng.
+波のように拡大する画面下部の Dock。
+底部的 Dock，带波浪式放大效果。
+물결처럼 확대되는 하단 Dock입니다.
+
+Control Center — move the pointer to the top-right corner.
+Trung tâm điều khiển — đưa con trỏ lên góc trên bên phải.
+コントロールセンター — ポインタを右上隅に移動します。
+控制中心——将指针移到右上角。
+제어 센터 — 포인터를 오른쪽 위 모서리로 옮기세요.
+
+Spotlight-style search. Press Super+Space, type, press Enter: apps, windows, files, maths and web.
+Tìm kiếm kiểu Spotlight. Nhấn Super+Space, gõ, nhấn Enter: ứng dụng, cửa sổ, tệp, phép tính và web.
+Spotlight 風の検索。Super+Space を押して入力し、Enter：アプリ、ウインドウ、ファイル、計算、ウェブ。
+类似聚焦的搜索。按 Super+Space，输入后回车：应用、窗口、文件、计算和网页。
+Spotlight 방식 검색. Super+Space를 누르고 입력한 뒤 Enter: 앱, 창, 파일, 계산, 웹.
+
+Mac-style shortcuts
+Phím tắt kiểu Mac
+Mac 風ショートカット
+Mac 风格快捷键
+Mac 스타일 단축키
+
+Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots. Takes effect when you press Apply.
+Super+Q đóng cửa sổ, Super+M thu nhỏ, Shift+Super+3/4 chụp màn hình. Có hiệu lực khi bạn nhấn Áp dụng.
+Super+Q でウインドウを閉じ、Super+M で最小化、Shift+Super+3/4 でスクリーンショット。「適用」を押すと有効になります。
+Super+Q 关闭窗口，Super+M 最小化，Shift+Super+3/4 截屏。点击“应用”后生效。
+Super+Q는 창 닫기, Super+M은 최소화, Shift+Super+3/4는 스크린샷입니다. '적용'을 누르면 반영됩니다.
+
+Black for Qt / KDE apps
+Màu đen cho ứng dụng Qt / KDE
+Qt / KDE アプリも黒に
+Qt / KDE 应用使用黑色
+Qt / KDE 앱에도 검정 적용
+
+Experimental · Okular, Krita, Kdenlive… follow Matte / Pure black. Needs one of them on; log out and in to apply to every app.
+Thử nghiệm · Okular, Krita, Kdenlive… theo Đen mờ / Đen tuyền. Cần bật một trong hai; đăng xuất rồi đăng nhập lại để áp dụng cho mọi ứng dụng.
+試験的 · Okular、Krita、Kdenlive などもマット／ピュアブラックに従います。どちらかが有効である必要があります。全アプリに反映するにはログインし直してください。
+实验性 · Okular、Krita、Kdenlive 等跟随哑光黑 / 纯黑。需启用其中之一；注销后重新登录即可对所有应用生效。
+실험적 · Okular, Krita, Kdenlive 등이 매트 / 완전 검정을 따릅니다. 둘 중 하나가 켜져 있어야 하며, 모든 앱에 적용하려면 다시 로그인하세요.
+
+MacMint Settings
+Cài đặt MacMint
+MacMint 設定
+MacMint 设置
+MacMint 설정
+
+Apply
+Áp dụng
+適用
+应用
+적용
+
+Appearance
+Giao diện
+外観
+外观
+모양
+
+Menu bar
+Thanh menu
+メニューバー
+菜单栏
+메뉴 막대
+
+Fonts
+Phông chữ
+フォント
+字体
+글꼴
+
+Wallpaper
+Hình nền
+壁紙
+壁纸
+배경화면
+
+Features
+Tính năng
+機能
+功能
+기능
+
+Restore
+Khôi phục
+復元
+恢复
+복원
+
+Updates
+Cập nhật
+アップデート
+更新
+업데이트
+
+Language
+Ngôn ngữ
+言語
+语言
+언어
+
+View
+Xem
+表示
+查看
+보기
+
+Show less
+Thu gọn
+閉じる
+收起
+접기
+
+Show {} more
+Xem thêm {0} mục
+さらに {0} 件表示
+再显示 {0} 项
+{0}개 더 보기
+
+Dark
+Tối
+ダーク
+深色
+다크
+
+Light
+Sáng
+ライト
+浅色
+라이트
+
+Matte
+Đen mờ
+マット
+哑光黑
+매트
+
+Pure black
+Đen tuyền
+ピュアブラック
+纯黑
+완전 검정
+
+Standard
+Chuẩn
+標準
+标准
+표준
+
+Custom colour
+Màu tùy chọn
+カスタムカラー
+自定义颜色
+사용자 색상
+
+Accent on window borders
+Màu nhấn trên viền cửa sổ
+ウインドウ枠にアクセントカラー
+窗口边框使用强调色
+창 테두리에 강조 색상
+
+Experimental · use the accent colour for the window outline (needs Rounded corners)
+Thử nghiệm · dùng màu nhấn cho viền cửa sổ (cần bật Bo tròn góc)
+試験的 · ウインドウの輪郭線にアクセントカラーを使います（角丸が必要）
+实验性 · 窗口轮廓使用强调色（需启用圆角）
+실험적 · 창 외곽선에 강조 색상을 사용합니다(둥근 모서리 필요)
+
+Dark style
+Kiểu nền tối
+ダークのスタイル
+深色样式
+다크 스타일
+
+Experimental · Matte is blacker than Standard; Pure black is true black
+Thử nghiệm · Đen mờ đậm hơn Chuẩn; Đen tuyền là đen hoàn toàn
+試験的 · マットは標準より黒く、ピュアブラックは真の黒です
+实验性 · 哑光黑比标准更黑；纯黑为真正的黑色
+실험적 · 매트는 표준보다 더 검고, 완전 검정은 순수한 검정입니다
+
+Accent color
+Màu nhấn
+アクセントカラー
+强调色
+강조 색상
+
+Experimental · buttons, selections and switches. Shown right away; Apply keeps it
+Thử nghiệm · nút, vùng chọn và công tắc. Hiện ngay; nhấn Áp dụng để giữ
+試験的 · ボタン、選択範囲、スイッチの色。すぐに反映され、「適用」で保存します
+实验性 · 按钮、选中项和开关。立即预览；点击“应用”保留
+실험적 · 버튼, 선택 영역, 스위치. 바로 표시되며 '적용'을 누르면 유지됩니다
+
+Icons and cursor
+Biểu tượng và con trỏ
+アイコンとカーソル
+图标与光标
+아이콘과 커서
+
+Choose file…
+Chọn tệp…
+ファイルを選択…
+选择文件…
+파일 선택…
+
+Browse online
+Xem trên mạng
+オンラインで探す
+在线浏览
+온라인에서 찾기
+
+Icon pack
+Bộ biểu tượng
+アイコンパック
+图标包
+아이콘 팩
+
+Shown right away · press Apply to keep it
+Hiện ngay · nhấn Áp dụng để giữ
+すぐに反映 · 「適用」で保存
+立即预览 · 点击“应用”保留
+바로 표시됨 · '적용'을 누르면 유지
+
+Cursor
+Con trỏ
+カーソル
+光标
+커서
+
+Cursor size
+Cỡ con trỏ
+カーソルのサイズ
+光标大小
+커서 크기
+
+In pixels (24 is the usual size, 32 to 48 is easier to see on a high-resolution screen). Shown right away.
+Tính bằng pixel (24 là cỡ thường, 32 đến 48 dễ nhìn hơn trên màn hình độ phân giải cao). Hiện ngay.
+ピクセル単位（通常は 24。高解像度画面では 32～48 が見やすい）。すぐに反映されます。
+单位为像素（常用 24，高分辨率屏幕上 32 至 48 更清晰）。立即生效。
+픽셀 단위입니다(보통 24, 고해상도 화면에서는 32~48이 잘 보입니다). 바로 반영됩니다.
+
+Icon or cursor theme from a .tar.gz, .tar.xz or .zip
+Chủ đề biểu tượng hoặc con trỏ từ tệp .tar.gz, .tar.xz hoặc .zip
+.tar.gz、.tar.xz、.zip のアイコン／カーソルテーマ
+从 .tar.gz、.tar.xz 或 .zip 安装图标或光标主题
+.tar.gz, .tar.xz, .zip 파일의 아이콘 또는 커서 테마
+
+Install a pack
+Cài thêm bộ
+パックをインストール
+安装主题包
+팩 설치
+
+Tiling
+Xếp cửa sổ
+タイル配置
+窗口平铺
+창 바둑판 배열
+
+Gap between tiled windows
+Khoảng hở giữa các cửa sổ xếp
+タイル間のすき間
+平铺窗口间距
+배열된 창 사이 간격
+
+In pixels. Applies the next time you tile a window (drag it to a screen edge or press Super + arrow).
+Tính bằng pixel. Áp dụng ở lần xếp cửa sổ tiếp theo (kéo vào cạnh màn hình hoặc nhấn Super + mũi tên).
+ピクセル単位。次にウインドウをタイル配置するときに反映されます（画面端へドラッグ、または Super＋矢印）。
+单位为像素。下次平铺窗口时生效（拖到屏幕边缘或按 Super + 方向键）。
+픽셀 단위입니다. 다음에 창을 배열할 때 적용됩니다(화면 가장자리로 끌거나 Super + 화살표).
+
+Also leave the same gap around the screen and under the menu bar.
+Chừa khoảng hở tương tự quanh màn hình và dưới thanh menu.
+画面の周囲とメニューバーの下にも同じすき間を空けます。
+在屏幕四周和菜单栏下方也保留相同间距。
+화면 둘레와 메뉴 막대 아래에도 같은 간격을 둡니다.
+
+Gap at the screen edges
+Khoảng hở ở cạnh màn hình
+画面端のすき間
+屏幕边缘间距
+화면 가장자리 간격
+
+Gaps when tiling
+Chừa hở khi xếp cửa sổ
+タイル配置にすき間を空ける
+平铺时留间距
+창 배열 시 간격
+
+Leave space around tiled windows instead of placing them flush.
+Chừa khoảng trống quanh cửa sổ xếp thay vì đặt sát nhau.
+タイル配置したウインドウを密着させず、周囲にすき間を空けます。
+平铺窗口周围留出空隙，而不是紧贴。
+배열한 창을 딱 붙이지 않고 둘레에 공간을 둡니다.
+
+Windows
+Cửa sổ
+ウインドウ
+窗口
+창
+
+Left (macOS)
+Bên trái (macOS)
+左（macOS）
+左侧（macOS）
+왼쪽(macOS)
+
+Right (Windows)
+Bên phải (Windows)
+右（Windows）
+右侧（Windows）
+오른쪽(Windows)
+
+Grey
+Xám
+グレー
+灰色
+회색
+
+Outline
+Viền
+輪郭
+描边
+외곽선
+
+Plain
+Trơn
+シンプル
+纯色
+기본
+
+Shaded
+Đổ bóng
+立体
+立体
+입체
+
+Symbols
+Ký hiệu
+記号
+符号
+기호
+
+Outline opacity
+Độ đậm viền
+輪郭線の不透明度
+轮廓不透明度
+외곽선 불투명도
+
+The edge around every window: light around dark windows, dark around light ones · 0% is off
+Đường viền quanh mọi cửa sổ: sáng với cửa sổ tối, tối với cửa sổ sáng · 0% là tắt
+すべてのウインドウの縁：暗いウインドウには明るく、明るいウインドウには暗く · 0% でオフ
+每个窗口的边线：深色窗口用浅色，浅色窗口用深色 · 0% 为关闭
+모든 창의 가장자리: 어두운 창은 밝게, 밝은 창은 어둡게 · 0%는 끔
+
+Outline thickness
+Độ dày viền
+輪郭線の太さ
+轮廓粗细
+외곽선 두께
+
+Corner radius
+Bán kính góc
+角の半径
+圆角半径
+모서리 반경
+
+Squircle corners
+Góc squircle
+スクワークル角丸
+超椭圆圆角
+스쿼클 모서리
+
+The smooth corner shape macOS uses, instead of a plain arc
+Kiểu góc bo mượt như macOS, thay cho cung tròn thường
+単純な円弧ではなく、macOS のような滑らかな角の形
+使用 macOS 的平滑圆角，而非普通圆弧
+단순한 원호 대신 macOS의 부드러운 모서리 모양
+
+Black
+Đen
+黒
+黑色
+검정
+
+Custom
+Tùy chọn
+カスタム
+自定义
+사용자 지정
+
+Soft shadow around windows
+Bóng mềm quanh cửa sổ
+ウインドウの周りの柔らかい影
+窗口周围的柔和阴影
+창 둘레의 부드러운 그림자
+
+Window shadow
+Bóng cửa sổ
+ウインドウの影
+窗口阴影
+창 그림자
+
+Shadow size
+Cỡ bóng
+影の大きさ
+阴影大小
+그림자 크기
+
+How far the shadow drops below the window
+Bóng đổ xuống dưới cửa sổ bao xa
+影がウインドウの下にどれだけ落ちるか
+阴影向窗口下方偏移的距离
+그림자가 창 아래로 떨어지는 거리
+
+Shadow offset
+Độ lệch bóng
+影のオフセット
+阴影偏移
+그림자 오프셋
+
+Shadow strength
+Độ đậm bóng
+影の濃さ
+阴影强度
+그림자 진하기
+
+Shadow color
+Màu bóng
+影の色
+阴影颜色
+그림자 색상
+
+Islands
+Đảo
+アイランド
+灵动岛
+아일랜드
+
+Auto
+Tự động
+自動
+自动
+자동
+
+Clear
+Trong suốt
+透明
+通透
+투명
+
+Color
+Màu
+色
+颜色
+색상
+
+Shadow
+Đổ bóng
+シャドウ
+阴影
+그림자
+
+Tinted
+Phủ tối
+色付き
+着色
+틴트
+
+Medium
+Vừa
+中
+中等
+중간
+
+Regular
+Thường
+標準
+常规
+보통
+
+Semibold
+Đậm vừa
+セミボールド
+半粗
+세미볼드
+
+Accent
+Màu nhấn
+アクセント
+强调色
+강조색
+
+Reset
+Đặt lại
+リセット
+重置
+재설정
+
+Close · minimize · maximize
+Đóng · thu nhỏ · phóng to
+閉じる · 最小化 · 最大化
+关闭 · 最小化 · 最大化
+닫기 · 최소화 · 최대화
+
+Window buttons
+Nút cửa sổ
+ウインドウボタン
+窗口按钮
+창 버튼
+
+Button style
+Kiểu nút
+ボタンのスタイル
+按钮样式
+버튼 스타일
+
+Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar
+Trơn (mặc định) · đổ bóng · luôn hiện ký hiệu · xám đến khi rê chuột · viền. Cũng dùng cho nút trên thanh menu
+シンプル（デフォルト）· 立体 · 常に記号を表示 · ホバーまでグレー · 輪郭。メニューバーのボタンにも使われます
+纯色（默认）· 立体 · 始终显示符号 · 悬停前为灰色 · 描边。菜单栏中的按钮也使用此样式
+기본(기본값) · 입체 · 기호 항상 표시 · 올리기 전 회색 · 외곽선. 메뉴 막대의 버튼에도 적용됩니다
+
+Round all four corners of every window
+Bo tròn cả bốn góc của mọi cửa sổ
+すべてのウインドウの四隅を丸くします
+将每个窗口的四个角都变为圆角
+모든 창의 네 모서리를 둥글게 합니다
+
+Rounded corners
+Bo tròn góc
+角丸
+圆角
+둥근 모서리
+
+Apps that draw their own frame
+Ứng dụng tự vẽ khung
+独自の枠を描くアプリ
+自绘边框的应用
+자체 테두리를 그리는 앱
+
+Window class, e.g. ugeeTablet
+Lớp cửa sổ, ví dụ ugeeTablet
+ウインドウクラス（例：ugeeTablet）
+窗口类名，例如 ugeeTablet
+창 클래스, 예: ugeeTablet
+
+Add
+Thêm
+追加
+添加
+추가
+
+Pick a window…
+Chọn cửa sổ…
+ウインドウを選択…
+选取窗口…
+창 선택…
+
+If an app already draws its own border or rounded corners and MacMint adds a second frame, add it here (live). Pick a window, then click the app.
+Nếu ứng dụng đã tự vẽ viền hoặc bo góc mà MacMint thêm khung thứ hai, hãy thêm nó vào đây (áp dụng ngay). Chọn cửa sổ rồi bấm vào ứng dụng.
+アプリが独自の枠や角丸を描いていて、MacMint の枠が二重になる場合はここに追加します（すぐに反映）。「ウインドウを選択」してからアプリをクリックします。
+如果某应用自带边框或圆角，而 MacMint 又加了一层，请在此添加（即时生效）。先选取窗口，再点击该应用。
+앱이 자체 테두리나 둥근 모서리를 그려 MacMint 테두리가 겹치면 여기에 추가하세요(즉시 적용). '창 선택'을 누른 뒤 앱을 클릭합니다.
+
+Windows with a double frame
+Cửa sổ bị hai lớp khung
+枠が二重になるウインドウ
+出现双重边框的窗口
+테두리가 겹치는 창
+
+Auto: bright wallpaper gets dark text and no bar, otherwise white text · Color paints the bar with a color of your choice
+Tự động: hình nền sáng thì chữ tối và không nền, còn lại chữ trắng · Màu: tô thanh bằng màu bạn chọn
+自動：明るい壁紙では文字を暗くしバーなし、それ以外は白文字 · 色：好きな色でバーを塗ります
+自动：浅色壁纸用深色文字且无底色，否则为白色文字 · 颜色：用所选颜色填充菜单栏
+자동: 밝은 배경화면에서는 어두운 글자와 막대 없음, 그 외에는 흰 글자 · 색상: 원하는 색으로 막대를 칠합니다
+
+Menu bar background
+Nền thanh menu
+メニューバーの背景
+菜单栏背景
+메뉴 막대 배경
+
+Menu bar height
+Chiều cao thanh menu
+メニューバーの高さ
+菜单栏高度
+메뉴 막대 높이
+
+No preview for this cursor theme
+Không có bản xem trước cho bộ con trỏ này
+このカーソルテーマはプレビューできません
+此光标主题无法预览
+이 커서 테마는 미리 보기가 없습니다
+
+Remove
+Gỡ bỏ
+削除
+移除
+제거
+
+Click the window…
+Bấm vào cửa sổ…
+ウインドウをクリック…
+请点击窗口…
+창을 클릭하세요…
+
+Choose an icon pack or cursor theme
+Chọn bộ biểu tượng hoặc chủ đề con trỏ
+アイコンパックまたはカーソルテーマを選択
+选择图标包或光标主题
+아이콘 팩 또는 커서 테마 선택
+
+Cancel
+Hủy
+キャンセル
+取消
+취소
+
+Install
+Cài đặt
+インストール
+安装
+설치
+
+Archives (.tar.gz, .tar.xz, .tar.bz2, .zip)
+Tệp nén (.tar.gz, .tar.xz, .tar.bz2, .zip)
+アーカイブ (.tar.gz, .tar.xz, .tar.bz2, .zip)
+压缩包 (.tar.gz, .tar.xz, .tar.bz2, .zip)
+압축 파일 (.tar.gz, .tar.xz, .tar.bz2, .zip)
+
+Installing…
+Đang cài đặt…
+インストール中…
+正在安装…
+설치 중…
+
+Could not install: 
+Không cài được: 
+インストールできませんでした: 
+无法安装: 
+설치할 수 없습니다: 
+
+Installed: 
+Đã cài: 
+インストールしました: 
+已安装: 
+설치됨: 
+
+Already installed (left as is): 
+Đã có sẵn (giữ nguyên): 
+インストール済み（変更なし）: 
+已安装（保持原样）: 
+이미 설치됨(그대로 둠): 
+
+Nothing to install.
+Không có gì để cài.
+インストールするものはありません。
+没有可安装的内容。
+설치할 항목이 없습니다.
+
+Size
+Kích thước
+サイズ
+大小
+크기
+
+Shape
+Hình dạng
+形
+形状
+형태
+
+Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons
+Chuẩn: một thanh ngang màn hình · Đảo: ba khối đen quanh menu, tiêu đề và biểu tượng trạng thái
+標準：画面幅いっぱいのバー · アイランド：メニュー、タイトル、ステータスを囲む3つの黒い形
+标准：横贯屏幕的一条栏 · 灵动岛：菜单、标题和状态图标周围的三块黑色区域
+표준: 화면을 가로지르는 막대 · 아일랜드: 메뉴, 제목, 상태 아이콘을 감싸는 검은 모양 세 개
+
+Accent border
+Viền màu nhấn
+アクセントカラーの枠線
+强调色边框
+강조색 테두리
+
+Experimental · a frame in your accent color around the islands and the screen edges
+Thử nghiệm · khung màu nhấn quanh các đảo và cạnh màn hình
+試験的 · アイランドと画面端をアクセントカラーの枠で囲みます
+实验性 · 在灵动岛和屏幕边缘加一圈强调色边框
+실험적 · 아일랜드와 화면 가장자리를 강조색 테두리로 두릅니다
+
+Border opacity
+Độ đậm viền
+枠線の不透明度
+边框不透明度
+테두리 불투명도
+
+Border thickness
+Độ dày viền
+枠線の太さ
+边框粗细
+테두리 두께
+
+Border
+Viền
+枠線
+边框
+테두리
+
+Background
+Nền
+背景
+背景
+배경
+
+Darkness
+Độ tối
+暗さ
+暗度
+어둡기
+
+How dark the fade (Shadow) or the bar (Tinted) is · helps on bright wallpapers
+Độ tối của dải mờ (Đổ bóng) hoặc của thanh (Phủ tối) · hữu ích với hình nền sáng
+グラデーション（シャドウ）やバー（色付き）の暗さ · 明るい壁紙で役立ちます
+渐变（阴影）或菜单栏（着色）的深浅 · 适合浅色壁纸
+그러데이션(그림자) 또는 막대(틴트)의 어둡기 · 밝은 배경화면에 유용
+
+Accent follows your accent color · Custom lets you pick any color
+Màu nhấn: theo màu nhấn của bạn · Tùy chọn: chọn màu bất kỳ
+アクセント：アクセントカラーに合わせます · カスタム：好きな色を選べます
+强调色：跟随强调色 · 自定义：任选颜色
+강조색: 강조 색상을 따름 · 사용자 지정: 원하는 색 선택
+
+0 is see-through, 100 is solid · dark or light text is chosen to suit the color
+0 là trong suốt, 100 là đặc · chữ sáng hay tối được chọn theo màu
+0 は透明、100 は不透明 · 文字の明暗は色に合わせて選ばれます
+0 为透明，100 为不透明 · 文字深浅随颜色自动选择
+0은 투명, 100은 불투명 · 글자 밝기는 색에 맞춰 정해집니다
+
+Opacity
+Độ đục
+不透明度
+不透明度
+불투명도
+
+Items
+Thành phần
+項目
+项目
+항목
+
+On: shown only while a window is maximized, like the traffic lights in a macOS title bar. Off: always shown.
+Bật: chỉ hiện khi có cửa sổ phóng to, như ba nút tròn trên macOS. Tắt: luôn hiện.
+オン：macOS の信号機ボタンのように、ウインドウを最大化している間だけ表示。オフ：常に表示。
+开启：仅在窗口最大化时显示，类似 macOS 的红绿灯按钮。关闭：始终显示。
+켬: macOS의 신호등 버튼처럼 창을 최대화했을 때만 표시. 끔: 항상 표시.
+
+Longer titles are cut after this many characters.
+Tiêu đề dài hơn số ký tự này sẽ bị cắt.
+この文字数を超えるタイトルは省略されます。
+超过此字符数的标题会被截断。
+이 글자 수보다 긴 제목은 잘립니다.
+
+Window title length
+Độ dài tiêu đề cửa sổ
+タイトルの長さ
+窗口标题长度
+창 제목 길이
+
+Hide the address that browsers put in front of some titles.
+Ẩn địa chỉ mà trình duyệt chèn trước một số tiêu đề.
+ブラウザがタイトルの前に付けるアドレスを隠します。
+隐藏浏览器在某些标题前添加的网址。
+브라우저가 일부 제목 앞에 붙이는 주소를 숨깁니다.
+
+Tidy web page titles
+Làm gọn tiêu đề trang web
+ウェブページのタイトルを整える
+精简网页标题
+웹 페이지 제목 정리
+
+Text size
+Cỡ chữ
+文字サイズ
+文字大小
+글자 크기
+
+Window title
+Tiêu đề cửa sổ
+ウインドウタイトル
+窗口标题
+창 제목
+
+Clock and status text
+Chữ đồng hồ và trạng thái
+時計とステータスの文字
+时钟和状态文字
+시계 및 상태 글자
+
+The app name or window title in the middle of the bar · theme size {} pt
+Tên ứng dụng hoặc tiêu đề cửa sổ ở giữa thanh · cỡ của theme {0} pt
+バー中央のアプリ名またはウインドウタイトル · テーマの標準 {0} pt
+菜单栏中间的应用名或窗口标题 · 主题默认 {0} pt
+막대 가운데의 앱 이름 또는 창 제목 · 테마 기본 {0} pt
+
+Date and time, and the small texts beside the icons · theme size {} pt
+Ngày giờ và chữ nhỏ cạnh các biểu tượng · cỡ của theme {0} pt
+日付と時刻、アイコン横の小さな文字 · テーマの標準 {0} pt
+日期时间以及图标旁的小字 · 主题默认 {0} pt
+날짜와 시간, 아이콘 옆의 작은 글자 · 테마 기본 {0} pt
+
+Text and icons
+Chữ và biểu tượng
+文字とアイコン
+文字与图标
+글자와 아이콘
+
+A soft shadow under the clock, menus and icons so they stay readable
+Bóng nhẹ dưới đồng hồ, menu và biểu tượng để dễ đọc
+時計、メニュー、アイコンに薄い影を付けて読みやすくします
+在时钟、菜单和图标下加柔和阴影，便于辨认
+시계, 메뉴, 아이콘 아래 옅은 그림자로 잘 보이게 합니다
+
+Text shadow
+Bóng chữ
+文字の影
+文字阴影
+글자 그림자
+
+A little heavier text is easier to read over a picture
+Chữ đậm hơn một chút sẽ dễ đọc trên ảnh nền
+少し太い文字は写真の上でも読みやすくなります
+稍粗的文字在图片上更易阅读
+조금 굵은 글자는 사진 위에서 읽기 쉽습니다
+
+Text weight
+Độ đậm chữ
+文字の太さ
+文字粗细
+글자 굵기
+
+Shown while no window is maximized. When a window is maximized the bar is solid, like on macOS.
+Áp dụng khi không có cửa sổ phóng to. Khi phóng to, thanh chuyển sang nền đặc như macOS.
+ウインドウが最大化されていないときの表示です。最大化すると macOS のようにバーは不透明になります。
+仅在没有窗口最大化时显示。窗口最大化时，菜单栏像 macOS 一样变为不透明。
+최대화한 창이 없을 때의 모습입니다. 창을 최대화하면 macOS처럼 막대가 불투명해집니다.
+
+Frosted
+Kính mờ
+すりガラス
+磨砂
+반투명
+
+Glass
+Kính
+ガラス
+玻璃
+유리
+
+Compact
+Gọn
+コンパクト
+紧凑
+작게
+
+Normal
+Thường
+通常
+常规
+보통
+
+How solid the background is · far left is automatic
+Độ đặc của nền · kéo hết sang trái là tự động
+背景の濃さ · 左端は自動
+背景的不透明程度 · 最左为自动
+배경의 진하기 · 맨 왼쪽은 자동
+
+Tint
+Độ phủ
+色合い
+色调
+틴트
+
+Border strength
+Độ đậm viền
+枠線の濃さ
+边框强度
+테두리 진하기
+
+Menus and notifications
+Menu và thông báo
+メニューと通知
+菜单与通知
+메뉴와 알림
+
+Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through
+Kính: viền sáng, mờ lỏng · Kính mờ: mờ nhẹ · Đen mờ: nền đặc · Trong suốt: nhìn xuyên
+ガラス：明るい縁と液体のようなぼかし · すりガラス：柔らかいぼかし · マット：不透明 · 透明：背景が透ける
+玻璃：亮边、流动模糊 · 磨砂：柔和模糊 · 哑光：不透明 · 通透：可看穿
+유리: 밝은 테두리와 액체 같은 흐림 · 반투명: 부드러운 흐림 · 매트: 불투명 · 투명: 비쳐 보임
+
+Style
+Kiểu
+スタイル
+样式
+스타일
+
+Glass in Dark mode
+Dùng Kính ở chế độ Tối
+ダークモードではガラス
+深色模式使用玻璃
+다크 모드에서 유리
+
+Switch to Glass by itself whenever the desktop is dark
+Tự chuyển sang Kính mỗi khi màn hình ở chế độ tối
+デスクトップがダークのときは自動でガラスに切り替えます
+桌面为深色时自动切换为玻璃
+바탕화면이 어두우면 자동으로 유리로 바꿉니다
+
+A thin line around menus and cards
+Đường mảnh quanh menu và thẻ thông báo
+メニューとカードの周りの細い線
+菜单和卡片周围的细线
+메뉴와 카드 둘레의 얇은 선
+
+Close app pop-ups by themselves
+Tự đóng thông báo của ứng dụng
+アプリの通知を自動で閉じる
+自动关闭应用弹窗
+앱 팝업 자동 닫기
+
+Also the “urgent” ones apps like Chrome send · they stay in the notification list
+Gồm cả thông báo “khẩn” của ứng dụng như Chrome · vẫn còn trong danh sách thông báo
+Chrome などが送る「緊急」通知も対象 · 通知一覧には残ります
+包括 Chrome 等应用发送的“紧急”通知 · 仍保留在通知列表中
+Chrome 같은 앱이 보내는 '긴급' 알림도 포함 · 알림 목록에는 남습니다
+
+Full
+Đầy đủ
+強
+完全
+전체
+
+None
+Không
+なし
+无
+없음
+
+Slight
+Nhẹ
+弱
+轻微
+약하게
+
+Grayscale
+Thang xám
+グレースケール
+灰度
+회색조
+
+Subpixel (RGBA)
+Điểm ảnh phụ (RGBA)
+サブピクセル (RGBA)
+次像素 (RGBA)
+서브픽셀 (RGBA)
+
+Font selection
+Chọn phông chữ
+フォントの選択
+字体选择
+글꼴 선택
+
+Apps and menus · the menu bar follows it
+Ứng dụng và menu · thanh menu dùng theo
+アプリとメニュー · メニューバーもこれに従います
+应用和菜单 · 菜单栏随之变化
+앱과 메뉴 · 메뉴 막대도 따라갑니다
+
+Default font
+Phông mặc định
+標準フォント
+默认字体
+기본 글꼴
+
+Desktop font
+Phông màn hình nền
+デスクトップのフォント
+桌面字体
+바탕화면 글꼴
+
+Icon labels on the desktop
+Tên biểu tượng trên màn hình nền
+デスクトップのアイコン名
+桌面图标标签
+바탕화면 아이콘 이름
+
+Title bars
+Thanh tiêu đề
+タイトルバー
+标题栏
+제목 표시줄
+
+Window title font
+Phông tiêu đề cửa sổ
+ウインドウタイトルのフォント
+窗口标题字体
+창 제목 글꼴
+
+Document font
+Phông tài liệu
+書類のフォント
+文档字体
+문서 글꼴
+
+Monospace font
+Phông đơn cách
+等幅フォント
+等宽字体
+고정폭 글꼴
+
+Terminals and code
+Terminal và mã nguồn
+ターミナルとコード
+终端与代码
+터미널과 코드
+
+Font settings
+Cài đặt phông chữ
+フォント設定
+字体设置
+글꼴 설정
+
+1.00 is normal size
+1.00 là cỡ bình thường
+1.00 が標準サイズ
+1.00 为正常大小
+1.00이 기본 크기
+
+Text scaling
+Tỷ lệ chữ
+文字の拡大率
+文字缩放
+글자 배율
+
+Hinting
+Hinting
+ヒンティング
+字形微调
+힌팅
+
+Slight keeps letter shapes closest to macOS
+Nhẹ giữ dáng chữ gần với macOS nhất
+「弱」は macOS に最も近い字形を保ちます
+“轻微”能让字形最接近 macOS
+'약하게'가 macOS의 글자 모양에 가장 가깝습니다
+
+Antialiasing
+Khử răng cưa
+アンチエイリアス
+抗锯齿
+안티에일리어싱
+
+Grayscale is smoother and closest to macOS; Subpixel is sharper on some screens
+Thang xám mượt hơn và gần macOS nhất; Điểm ảnh phụ sắc hơn trên một số màn hình
+グレースケールは滑らかで macOS に近く、サブピクセルは画面によってはより鮮明です
+灰度更平滑、最接近 macOS；次像素在部分屏幕上更清晰
+회색조는 더 부드럽고 macOS에 가깝습니다. 서브픽셀은 일부 화면에서 더 선명합니다
+
+Only used with Subpixel antialiasing
+Chỉ dùng khi khử răng cưa theo Điểm ảnh phụ
+サブピクセルのアンチエイリアスでのみ使われます
+仅用于次像素抗锯齿
+서브픽셀 안티에일리어싱에서만 사용됩니다
+
+Subpixel order
+Thứ tự điểm ảnh phụ
+サブピクセルの順序
+次像素排列
+서브픽셀 순서
+
+Make it look like macOS
+Làm cho giống macOS
+macOS らしい表示にする
+让它看起来像 macOS
+macOS처럼 보이게
+
+Closest to macOS
+Gần macOS nhất
+macOS に最も近い
+最接近 macOS
+macOS에 가장 가깝게
+
+Inter, slight hinting and grayscale smoothing give the clean, even text of macOS
+Phông Inter, hinting nhẹ và làm mịn thang xám cho chữ gọn, đều như macOS
+Inter、弱いヒンティング、グレースケール平滑化で macOS のような整った文字になります
+Inter 字体、轻微微调和灰度平滑，呈现 macOS 般干净匀称的文字
+Inter, 약한 힌팅, 회색조 다듬기로 macOS처럼 깔끔하고 고른 글자를 만듭니다
+
+Font manager
+Quản lý phông chữ
+フォント管理
+字体管理
+글꼴 관리
+
+Search fonts
+Tìm phông chữ
+フォントを検索
+搜索字体
+글꼴 검색
+
+All installed fonts
+Tất cả phông đã cài
+すべてのインストール済みフォント
+所有已安装字体
+설치된 모든 글꼴
+
+My fonts
+Phông của tôi
+マイフォント
+我的字体
+내 글꼴
+
+The quick brown fox jumps over the lazy dog 0123456789
+Tiếng Việt: Con cáo nâu nhanh nhẹn 0123456789
+いろはにほへと ちりぬるを 0123456789
+敏捷的棕色狐狸跳过懒狗 0123456789
+다람쥐 헌 쳇바퀴에 타고파 0123456789
+
+Add fonts…
+Thêm phông…
+フォントを追加…
+添加字体…
+글꼴 추가…
+
+Use as default font
+Dùng làm phông mặc định
+標準フォントにする
+设为默认字体
+기본 글꼴로 사용
+
+Open Font Manager
+Mở trình quản lý phông
+Font Manager を開く
+打开字体管理器
+글꼴 관리자 열기
+
+Fonts you add are kept in your home folder (no admin rights needed) and are available to every app after a moment.
+Phông bạn thêm được lưu trong thư mục cá nhân (không cần quyền quản trị) và mọi ứng dụng dùng được sau giây lát.
+追加したフォントはホームフォルダに保存され（管理者権限は不要）、まもなくすべてのアプリで使えます。
+添加的字体保存在主文件夹中（无需管理员权限），稍后即可在所有应用中使用。
+추가한 글꼴은 홈 폴더에 저장되며(관리자 권한 불필요) 잠시 후 모든 앱에서 쓸 수 있습니다.
+
+ · use Add fonts… to install some
+ · dùng “Thêm phông…” để cài
+ ·「フォントを追加…」でインストールできます
+ · 使用“添加字体…”安装
+ · '글꼴 추가…'로 설치하세요
+
+{} font famil{}
+{0} họ phông
+{0} 件のフォントファミリー
+{0} 个字体系列
+글꼴 모음 {0}개
+
+Add fonts
+Thêm phông chữ
+フォントを追加
+添加字体
+글꼴 추가
+
+Fonts and archives
+Phông chữ và tệp nén
+フォントとアーカイブ
+字体和压缩包
+글꼴 및 압축 파일
+
+No font files found.
+Không tìm thấy tệp phông nào.
+フォントファイルが見つかりません。
+未找到字体文件。
+글꼴 파일이 없습니다.
+
+Could not add: 
+Không thêm được: 
+追加できませんでした: 
+无法添加: 
+추가할 수 없습니다: 
+
+Added {} font file{}.
+Đã thêm {0} tệp phông.
+フォントファイルを {0} 件追加しました。
+已添加 {0} 个字体文件。
+글꼴 파일 {0}개를 추가했습니다.
+
+Remove “{}”?
+Gỡ “{0}”?
+「{0}」を削除しますか？
+要移除“{0}”吗？
+'{0}'을(를) 제거할까요?
+
+{} file(s) in your fonts folder will be deleted.
+{0} tệp trong thư mục phông của bạn sẽ bị xóa.
+フォントフォルダ内の {0} 個のファイルが削除されます。
+字体文件夹中的 {0} 个文件将被删除。
+글꼴 폴더의 파일 {0}개가 삭제됩니다.
+
+Removed {}.
+Đã gỡ {0}.
+{0} を削除しました。
+已移除 {0}。
+{0}을(를) 제거했습니다.
+
+That font is installed for the whole system; switch to My fonts to remove your own.
+Phông này cài cho toàn hệ thống; chuyển sang “Phông của tôi” để gỡ phông của bạn.
+このフォントはシステム全体にインストールされています。自分のフォントを削除するには「マイフォント」に切り替えてください。
+该字体为全系统安装；要移除自己的字体，请切换到“我的字体”。
+시스템 전체에 설치된 글꼴입니다. 내 글꼴을 제거하려면 '내 글꼴'로 전환하세요.
+
+Default font set to {} (shown now; press Apply to keep it).
+Đã đặt phông mặc định là {0} (đang hiện; nhấn Áp dụng để giữ).
+標準フォントを {0} にしました（表示中。「適用」で保存）。
+默认字体已设为 {0}（正在预览；点击“应用”保留）。
+기본 글꼴을 {0}(으)로 설정했습니다(미리 보기 중, '적용'을 누르면 유지).
+
+The macOS-style dock with magnification, bounce and stacks.
+Dock kiểu macOS có phóng to, nảy và ngăn xếp.
+拡大、バウンド、スタックを備えた macOS 風の Dock。
+macOS 风格的 Dock，支持放大、弹跳和叠放。
+확대, 튀어오름, 스택을 갖춘 macOS 스타일 Dock.
+
+The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.
+Trung tâm điều khiển: Wi-Fi, Bluetooth, độ sáng, âm thanh và nội dung đang phát.
+コントロールセンター：Wi-Fi、Bluetooth、明るさ、サウンド、再生中の項目。
+控制中心：Wi-Fi、蓝牙、亮度、声音和正在播放。
+제어 센터: Wi-Fi, Bluetooth, 밝기, 소리, 재생 중인 항목.
+
+Spotlight-style search for apps, windows, files, maths and the web.
+Tìm kiếm kiểu Spotlight cho ứng dụng, cửa sổ, tệp, phép tính và web.
+アプリ、ウインドウ、ファイル、計算、ウェブの Spotlight 風検索。
+类似聚焦的搜索：应用、窗口、文件、计算和网页。
+앱, 창, 파일, 계산, 웹을 위한 Spotlight 방식 검색.
+
+The macOS icon and cursor set. Installed into your home folder, no admin rights.
+Bộ biểu tượng và con trỏ kiểu macOS. Cài vào thư mục cá nhân, không cần quyền quản trị.
+macOS 風のアイコンとカーソル。ホームフォルダにインストールされ、管理者権限は不要です。
+macOS 图标和光标套装。安装到主文件夹，无需管理员权限。
+macOS 아이콘과 커서 모음. 홈 폴더에 설치되며 관리자 권한이 필요 없습니다.
+
+WhiteSur icons and cursors
+Biểu tượng và con trỏ WhiteSur
+WhiteSur のアイコンとカーソル
+WhiteSur 图标和光标
+WhiteSur 아이콘과 커서
+
+Inter font
+Phông Inter
+Inter フォント
+Inter 字体
+Inter 글꼴
+
+The closest free match to San Francisco.
+Phông miễn phí giống San Francisco nhất.
+San Francisco に最も近い無料フォント。
+最接近 San Francisco 的免费字体。
+San Francisco에 가장 가까운 무료 글꼴.
+
+Fallback icon set used when WhiteSur is not installed.
+Bộ biểu tượng dự phòng khi chưa cài WhiteSur.
+WhiteSur がないときに使う代替アイコン。
+未安装 WhiteSur 时使用的备用图标。
+WhiteSur가 없을 때 쓰는 대체 아이콘.
+
+Papirus icons
+Biểu tượng Papirus
+Papirus アイコン
+Papirus 图标
+Papirus 아이콘
+
+Installed
+Đã cài
+インストール済み
+已安装
+설치됨
+
+Check for update
+Kiểm tra cập nhật
+更新を確認
+检查更新
+업데이트 확인
+
+Open page
+Mở trang
+ページを開く
+打开页面
+페이지 열기
+
+Not installed
+Chưa cài
+未インストール
+未安装
+설치 안 됨
+
+Everything is already installed.
+Mọi thứ đã được cài.
+すべてインストール済みです。
+所有内容均已安装。
+모두 이미 설치되어 있습니다.
+
+Installing {}…
+Đang cài {0}…
+{0} をインストール中…
+正在安装 {0}…
+{0} 설치 중…
+
+{}: not installed (cancelled or failed)
+{0}: chưa cài được (đã hủy hoặc lỗi)
+{0}: インストールされていません（中止または失敗）
+{0}: 未安装（已取消或失败）
+{0}: 설치되지 않음(취소 또는 실패)
+
+{}: no package found in the latest release
+{0}: bản phát hành mới nhất không có gói cài
+{0}: 最新リリースにパッケージがありません
+{0}: 最新版本中没有安装包
+{0}: 최신 릴리스에 패키지가 없습니다
+
+{}: download incomplete
+{0}: tải về chưa trọn vẹn
+{0}: ダウンロードが不完全です
+{0}: 下载不完整
+{0}: 다운로드가 완전하지 않습니다
+
+{} is not published yet
+{0} chưa được phát hành
+{0} はまだ公開されていません
+{0} 尚未发布
+{0}은(는) 아직 공개되지 않았습니다
+
+WhiteSur: needs git (sudo apt install git)
+WhiteSur: cần git (sudo apt install git)
+WhiteSur: git が必要です (sudo apt install git)
+WhiteSur：需要 git (sudo apt install git)
+WhiteSur: git이 필요합니다 (sudo apt install git)
+
+WhiteSur icons and cursors installed (choose them in Appearance)
+Đã cài biểu tượng và con trỏ WhiteSur (chọn trong mục Giao diện)
+WhiteSur のアイコンとカーソルをインストールしました（「外観」で選択）
+已安装 WhiteSur 图标和光标（在“外观”中选择）
+WhiteSur 아이콘과 커서를 설치했습니다('모양'에서 선택)
+
+Pictures
+Hình ảnh
+ピクチャ
+图片
+사진
+
+Album
+Album
+アルバム
+相册
+앨범
+
+Add a folder of pictures
+Thêm thư mục ảnh
+写真フォルダを追加
+添加图片文件夹
+사진 폴더 추가
+
+Remove this folder from the list
+Bỏ thư mục này khỏi danh sách
+このフォルダを一覧から削除
+从列表中移除此文件夹
+목록에서 이 폴더 제거
+
+Display
+Hiển thị
+表示
+显示
+표시
+
+Selected picture
+Ảnh đã chọn
+選択した写真
+所选图片
+선택한 사진
+
+Slideshow
+Trình chiếu
+スライドショー
+幻灯片
+슬라이드쇼
+
+Fill screen
+Lấp đầy màn hình
+画面を埋める
+填充屏幕
+화면 채우기
+
+Fit inside
+Vừa khung
+画面に合わせる
+适应屏幕
+화면에 맞춤
+
+Stretch
+Kéo giãn
+引き伸ばす
+拉伸
+늘이기
+
+Center
+Căn giữa
+中央に配置
+居中
+가운데
+
+Span monitors
+Trải trên các màn hình
+複数画面にまたがる
+跨显示器
+모니터에 걸쳐
+
+Tile
+Lát gạch
+並べて表示
+平铺
+바둑판식
+
+Change picture
+Đổi ảnh
+写真を切り替える
+更换图片
+사진 바꾸기
+
+Every…
+Mỗi…
+間隔
+每隔…
+간격
+
+Shuffle
+Ngẫu nhiên
+シャッフル
+随机
+무작위
+
+Mode
+Chế độ
+モード
+模式
+모드
+
+Picture fit
+Cách đặt ảnh
+写真の表示方法
+图片适配
+사진 맞춤
+
+Choose a folder of pictures
+Chọn thư mục ảnh
+写真フォルダを選択
+选择图片文件夹
+사진 폴더 선택
+
+No pictures in this album
+Album này chưa có ảnh
+このアルバムに写真はありません
+此相册中没有图片
+이 앨범에 사진이 없습니다
+
+Not set
+Chưa đặt
+未設定
+未设置
+설정 안 됨
+
+Could not listen to the keyboard. Try again.
+Không đọc được bàn phím. Hãy thử lại.
+キーボードを読み取れませんでした。もう一度お試しください。
+无法读取键盘，请重试。
+키보드를 읽을 수 없습니다. 다시 시도하세요.
+
+Press the keys…  (Esc cancels, ⌫ clears)
+Nhấn tổ hợp phím…  (Esc hủy, ⌫ xóa)
+キーを押してください…（Esc で中止、⌫ で消去）
+请按下按键…（Esc 取消，⌫ 清除）
+키를 누르세요… (Esc 취소, ⌫ 지우기)
+
+Now press another key, or let go for a shortcut made of modifiers only.
+Nhấn thêm một phím, hoặc thả ra để dùng tổ hợp chỉ gồm phím bổ trợ.
+続けて別のキーを押すか、離すと修飾キーだけのショートカットになります。
+请再按一个键，或松开以仅用修饰键作为快捷键。
+다른 키를 누르거나, 손을 떼면 보조 키만으로 단축키가 됩니다.
+
+Shortcut removed.
+Đã xóa phím tắt.
+ショートカットを削除しました。
+已删除快捷键。
+단축키를 삭제했습니다.
+
+Add Ctrl, Alt or Super so it does not get in the way of typing.
+Thêm Ctrl, Alt hoặc Super để không vướng khi gõ chữ.
+入力の邪魔にならないよう、Ctrl、Alt、Super のいずれかを加えてください。
+请加上 Ctrl、Alt 或 Super，以免影响打字。
+입력에 방해되지 않도록 Ctrl, Alt 또는 Super를 함께 누르세요.
+
+Desktop effects
+Hiệu ứng màn hình
+デスクトップ効果
+桌面效果
+바탕화면 효과
+
+Apps
+Ứng dụng
+アプリ
+应用
+앱
+
+Install everything that is missing
+Cài tất cả phần còn thiếu
+足りないものをすべてインストール
+安装所有缺少的项目
+빠진 항목 모두 설치
+
+More to install
+Cài thêm
+追加インストール
+更多可安装项
+추가 설치
+
+Keyboard
+Bàn phím
+キーボード
+键盘
+키보드
+
+Experimental
+Thử nghiệm
+試験的
+实验性
+실험적
+
+Downloads come from the projects' official pages; nothing is installed until you press a button, and installing a package asks for your password.
+Tệp tải về từ trang chính thức của các dự án; không cài gì cho đến khi bạn bấm nút, và cài gói sẽ hỏi mật khẩu.
+ダウンロードは各プロジェクトの公式ページから行います。ボタンを押すまで何もインストールされず、パッケージの導入時にはパスワードが求められます。
+下载来自各项目的官方页面；按下按钮前不会安装任何内容，安装软件包时会要求输入密码。
+각 프로젝트의 공식 페이지에서 내려받습니다. 버튼을 누르기 전에는 설치하지 않으며, 패키지 설치 시 비밀번호를 묻습니다.
+
+Settings
+Cài đặt
+設定
+设置
+설정
+
+Open WaveDock settings
+Mở cài đặt WaveDock
+WaveDock の設定を開く
+打开 WaveDock 设置
+WaveDock 설정 열기
+
+All WaveDock settings
+Toàn bộ cài đặt WaveDock
+WaveDock のすべての設定
+全部 WaveDock 设置
+WaveDock의 모든 설정
+
+Size, magnification, position, hiding, previews and more. WaveDock keeps its own settings and applies them as you change them.
+Kích thước, phóng to, vị trí, ẩn, xem trước và hơn nữa. WaveDock tự lưu cài đặt và áp dụng ngay khi bạn đổi.
+サイズ、拡大、位置、自動的に隠す、プレビューなど。WaveDock は独自の設定を持ち、変更はすぐ反映されます。
+大小、放大、位置、隐藏、预览等。WaveDock 自行保存设置，更改即时生效。
+크기, 확대, 위치, 숨기기, 미리 보기 등. WaveDock은 자체 설정을 저장하며 바꾸는 즉시 적용합니다.
+
+Open GlassDeck settings
+Mở cài đặt GlassDeck
+GlassDeck の設定を開く
+打开 GlassDeck 设置
+GlassDeck 설정 열기
+
+All GlassDeck settings
+Toàn bộ cài đặt GlassDeck
+GlassDeck のすべての設定
+全部 GlassDeck 设置
+GlassDeck의 모든 설정
+
+Trigger corner, dwell time, modules, sliders and more.
+Góc kích hoạt, thời gian chờ, mô-đun, thanh trượt và hơn nữa.
+呼び出す隅、待ち時間、モジュール、スライダーなど。
+触发角、停留时间、模块、滑块等。
+실행 모서리, 대기 시간, 모듈, 슬라이더 등.
+
+Click, then press the keys you want (Alt + Super works too). Esc cancels, Backspace removes it.
+Bấm rồi nhấn tổ hợp bạn muốn (Alt + Super cũng được). Esc hủy, Backspace xóa.
+クリックして使いたいキーを押します（Alt + Super も可）。Esc で中止、Backspace で削除。
+点击后按下想用的按键（Alt + Super 也可以）。Esc 取消，Backspace 删除。
+클릭한 뒤 원하는 키를 누르세요(Alt + Super도 가능). Esc 취소, Backspace 삭제.
+
+Shortcut
+Phím tắt
+ショートカット
+快捷键
+단축키
+
+Menu bar icon
+Biểu tượng trên thanh menu
+メニューバーのアイコン
+菜单栏图标
+메뉴 막대 아이콘
+
+Shows that Glimmer is running; click it to search.
+Cho biết Glimmer đang chạy; bấm vào để tìm kiếm.
+Glimmer が動作中であることを示します。クリックで検索します。
+表示 Glimmer 正在运行；点击即可搜索。
+Glimmer 실행 중임을 보여 줍니다. 클릭하면 검색합니다.
+
+Off: Glimmer starts only when you turn it on.
+Tắt: Glimmer chỉ chạy khi bạn bật.
+オフ：Glimmer は自分でオンにしたときだけ起動します。
+关闭：仅在你开启时启动 Glimmer。
+끔: 직접 켤 때만 Glimmer가 시작됩니다.
+
+Start at login
+Khởi động khi đăng nhập
+ログイン時に起動
+登录时启动
+로그인할 때 시작
+
+System
+Theo hệ thống
+システム
+跟随系统
+시스템
+
+White
+Trắng
+白
+白色
+흰색
+
+Background color
+Màu nền
+背景色
+背景颜色
+배경색
+
+Background opacity
+Độ đục nền
+背景の不透明度
+背景不透明度
+배경 불투명도
+
+Search bar background
+Nền thanh tìm kiếm
+検索バーの背景
+搜索栏背景
+검색창 배경
+
+White by default. System follows light or dark mode.
+Mặc định màu trắng. “Theo hệ thống” đổi theo chế độ sáng hoặc tối.
+標準は白。「システム」はライト／ダークに合わせます。
+默认白色。“跟随系统”随浅色或深色模式变化。
+기본은 흰색입니다. '시스템'은 라이트/다크 모드를 따릅니다.
+
+Accent uses your MacMint accent color.
+“Màu nhấn” dùng màu nhấn MacMint của bạn.
+「アクセント」は MacMint のアクセントカラーを使います。
+“强调色”使用 MacMint 的强调色。
+'강조색'은 MacMint 강조 색상을 사용합니다.
+
+Border color
+Màu viền
+枠線の色
+边框颜色
+테두리 색상
+
+Custom color
+Màu tùy chọn
+カスタムカラー
+自定义颜色
+사용자 색상
+
+A thin line around the search bar.
+Đường mảnh quanh thanh tìm kiếm.
+検索バーの周りの細い線。
+搜索栏周围的细线。
+검색창 둘레의 얇은 선.
+
+Files and folders
+Tệp và thư mục
+ファイルとフォルダ
+文件和文件夹
+파일 및 폴더
+
+Looks through your home folder.
+Tìm trong thư mục cá nhân của bạn.
+ホームフォルダ内を検索します。
+在你的主文件夹中查找。
+홈 폴더를 검색합니다.
+
+Open windows
+Cửa sổ đang mở
+開いているウインドウ
+打开的窗口
+열린 창
+
+Switch to a window by its name.
+Chuyển đến cửa sổ theo tên.
+名前でウインドウを切り替えます。
+按名称切换到窗口。
+이름으로 창을 전환합니다.
+
+Calculator
+Máy tính
+計算機
+计算器
+계산기
+
+Lock, sleep, log out, dark mode…
+Khóa, ngủ, đăng xuất, chế độ tối…
+ロック、スリープ、ログアウト、ダークモードなど
+锁定、睡眠、注销、深色模式…
+잠금, 잠자기, 로그아웃, 다크 모드…
+
+System actions
+Thao tác hệ thống
+システム操作
+系统操作
+시스템 동작
+
+Type 2+3*4 or 15% of 200.
+Gõ 2+3*4 hoặc 15% of 200.
+2+3*4 や 15% of 200 と入力します。
+输入 2+3*4 或 15% of 200。
+2+3*4 또는 15% of 200을 입력하세요.
+
+Offered when nothing else matches.
+Gợi ý khi không có kết quả nào khác.
+他に一致がないときに表示します。
+当没有其他匹配时显示。
+다른 결과가 없을 때 제안합니다.
+
+Web search
+Tìm trên web
+ウェブ検索
+网页搜索
+웹 검색
+
+Don't look for these file types
+Bỏ qua các loại tệp này
+検索しないファイル形式
+忽略这些文件类型
+검색에서 제외할 파일 형식
+
+File endings separated by spaces, e.g. log tmp bak.
+Đuôi tệp cách nhau bằng dấu cách, ví dụ log tmp bak.
+拡張子をスペースで区切ります（例：log tmp bak）。
+用空格分隔的扩展名，例如 log tmp bak。
+확장자를 공백으로 구분합니다. 예: log tmp bak.
+
+Web search engine
+Công cụ tìm kiếm web
+ウェブ検索エンジン
+网页搜索引擎
+웹 검색 엔진
+
+In pixels.
+Tính bằng pixel.
+ピクセル単位。
+单位为像素。
+픽셀 단위.
+
+Results shown
+Số kết quả hiển thị
+表示する結果数
+显示结果数
+표시할 결과 수
+
+Window width
+Chiều rộng cửa sổ
+ウインドウの幅
+窗口宽度
+창 너비
+
+Undo last apply
+Hoàn tác lần áp dụng trước
+直前の適用を取り消す
+撤销上次应用
+마지막 적용 취소
+
+Restoring the setup from before the last apply…
+Đang khôi phục thiết lập trước lần áp dụng cuối…
+直前の適用より前の設定に戻しています…
+正在恢复上次应用前的设置…
+마지막 적용 이전 설정으로 되돌리는 중…
+
+Restore original
+Khôi phục gốc
+元に戻す
+恢复原始设置
+원래대로 복원
+
+Go back to how things were right before you pressed Apply.
+Trở lại đúng trạng thái trước khi bạn nhấn Áp dụng.
+「適用」を押す直前の状態に戻します。
+回到点击“应用”之前的状态。
+'적용'을 누르기 직전 상태로 돌아갑니다.
+
+Back to my original setup
+Về thiết lập ban đầu của tôi
+元の環境に戻す
+恢复到我原来的设置
+원래 설정으로 돌아가기
+
+Panels, themes, fonts and dock exactly as before MacMint.
+Thanh panel, chủ đề, phông chữ và dock y như trước khi có MacMint.
+パネル、テーマ、フォント、Dock を MacMint 導入前の状態にします。
+面板、主题、字体和 Dock 恢复到安装 MacMint 之前。
+패널, 테마, 글꼴, Dock을 MacMint 설치 전과 똑같이 되돌립니다.
+
+My saved setups
+Thiết lập đã lưu
+保存した設定
+我保存的方案
+저장한 설정
+
+Name, e.g. Work or Bright wallpaper
+Tên, ví dụ Công việc hoặc Nền sáng
+名前（例：仕事、明るい壁紙）
+名称，例如“工作”或“浅色壁纸”
+이름, 예: 업무, 밝은 배경
+
+Save current setup
+Lưu thiết lập hiện tại
+現在の設定を保存
+保存当前方案
+현재 설정 저장
+
+A saved setup keeps your theme, fonts, menu bar, dock, wallpaper choice and every MacMint option, so you can switch back in one click.
+Thiết lập đã lưu giữ chủ đề, phông, thanh menu, dock, hình nền và mọi tùy chọn MacMint, để bạn chuyển lại chỉ với một cú bấm.
+保存した設定にはテーマ、フォント、メニューバー、Dock、壁紙、すべての MacMint オプションが含まれ、ワンクリックで戻せます。
+保存的方案包含主题、字体、菜单栏、Dock、壁纸和所有 MacMint 选项，一键即可切换回来。
+저장한 설정에는 테마, 글꼴, 메뉴 막대, Dock, 배경화면과 모든 MacMint 옵션이 담겨 한 번에 되돌릴 수 있습니다.
+
+Reset settings
+Đặt lại cài đặt
+設定のリセット
+重置设置
+설정 초기화
+
+Reset dock…
+Đặt lại dock…
+Dock をリセット…
+重置 Dock…
+Dock 재설정…
+
+Reset MacMint to defaults
+Đưa MacMint về mặc định
+MacMint を初期設定に戻す
+将 MacMint 恢复默认
+MacMint 기본값으로 재설정
+
+Forget your choices (font, icons, wallpaper, features…) and apply the default macOS look. Your original setup stays saved.
+Bỏ các lựa chọn của bạn (phông, biểu tượng, hình nền, tính năng…) và áp dụng giao diện macOS mặc định. Thiết lập gốc vẫn được giữ.
+選んだ内容（フォント、アイコン、壁紙、機能など）を消して、標準の macOS 風にします。元の環境は保存されたままです。
+清除你的选择（字体、图标、壁纸、功能…）并应用默认的 macOS 外观。原始设置仍会保留。
+선택한 항목(글꼴, 아이콘, 배경화면, 기능 등)을 지우고 기본 macOS 모양을 적용합니다. 원래 설정은 보관됩니다.
+
+Reset WaveDock and GlassDeck
+Đặt lại WaveDock và GlassDeck
+WaveDock と GlassDeck をリセット
+重置 WaveDock 和 GlassDeck
+WaveDock와 GlassDeck 재설정
+
+Put their settings back to MacMint's template. Pinned apps are kept. Nothing else ever overwrites them.
+Đưa cài đặt của chúng về mẫu MacMint. Giữ các ứng dụng đã ghim. Ngoài ra không gì ghi đè lên chúng.
+設定を MacMint のテンプレートに戻します。固定したアプリは残ります。それ以外で上書きされることはありません。
+将它们的设置恢复为 MacMint 模板。固定的应用会保留。其他情况下不会覆盖它们。
+설정을 MacMint 템플릿으로 되돌립니다. 고정한 앱은 유지되며, 그 외에는 덮어쓰지 않습니다.
+
+Delete
+Xóa
+削除
+删除
+삭제
+
+Nothing saved yet.
+Chưa lưu gì.
+まだ保存されていません。
+尚未保存任何内容。
+아직 저장한 것이 없습니다.
+
+Pick a short name (letters, numbers, spaces, - and _), not “original”, “previous” or starting with “manual-”.
+Đặt tên ngắn (chữ, số, dấu cách, - và _), không dùng “original”, “previous” hay bắt đầu bằng “manual-”.
+短い名前を付けてください（文字、数字、スペース、-、_）。「original」「previous」や「manual-」で始まる名前は使えません。
+请使用简短名称（字母、数字、空格、- 和 _），不能为“original”、“previous”或以“manual-”开头。
+짧은 이름(글자, 숫자, 공백, -, _)을 정하세요. 'original', 'previous' 또는 'manual-'로 시작하는 이름은 안 됩니다.
+
+Replace “{}”?
+Thay thế “{0}”?
+「{0}」を置き換えますか？
+要替换“{0}”吗？
+'{0}'을(를) 바꿀까요?
+
+A saved setup with this name already exists and will be overwritten.
+Đã có thiết lập cùng tên và sẽ bị ghi đè.
+同じ名前の設定があり、上書きされます。
+同名方案已存在，将被覆盖。
+같은 이름의 설정이 있어 덮어씁니다.
+
+Replace
+Thay thế
+置き換える
+替换
+바꾸기
+
+Saving…
+Đang lưu…
+保存中…
+正在保存…
+저장 중…
+
+Previews you had not applied were not included.
+Các bản xem trước chưa áp dụng không được lưu kèm.
+適用していないプレビューは含まれていません。
+未应用的预览内容未包含在内。
+적용하지 않은 미리 보기는 포함되지 않았습니다.
+
+Saved “{}”. 
+Đã lưu “{0}”. 
+「{0}」を保存しました。
+已保存“{0}”。
+'{0}'을(를) 저장했습니다. 
+
+Restoring “{}”…
+Đang khôi phục “{0}”…
+「{0}」を復元中…
+正在恢复“{0}”…
+'{0}' 복원 중…
+
+Something went wrong:\n
+Đã xảy ra lỗi:\n
+エラーが発生しました:\n
+出错了:\n
+문제가 발생했습니다:\n
+
+Delete “{}”?
+Xóa “{0}”?
+「{0}」を削除しますか？
+要删除“{0}”吗？
+'{0}'을(를) 삭제할까요?
+
+This saved setup will be removed. Your current setup is not changed.
+Thiết lập đã lưu này sẽ bị xóa. Thiết lập hiện tại không đổi.
+この保存した設定は削除されます。現在の設定は変わりません。
+该保存方案将被删除。当前设置不会改变。
+저장한 설정이 삭제됩니다. 현재 설정은 바뀌지 않습니다.
+
+Deleted “{}”.
+Đã xóa “{0}”.
+「{0}」を削除しました。
+已删除“{0}”。
+'{0}'을(를) 삭제했습니다.
+
+Check now
+Kiểm tra ngay
+今すぐ確認
+立即检查
+지금 확인
+
+Install update
+Cài bản cập nhật
+更新をインストール
+安装更新
+업데이트 설치
+
+Installed version
+Phiên bản đang cài
+インストール中のバージョン
+已安装版本
+설치된 버전
+
+Status
+Trạng thái
+状態
+状态
+상태
+
+A notification at login, at most once per version.
+Thông báo khi đăng nhập, mỗi phiên bản tối đa một lần.
+ログイン時に通知します（バージョンごとに1回まで）。
+登录时通知，每个版本最多一次。
+로그인할 때 알림, 버전당 한 번만.
+
+Tell me when an update is out
+Báo khi có bản cập nhật
+新しい更新を通知する
+有更新时通知我
+업데이트가 나오면 알림
+
+Spotlight-style launcher: apps, files, calculations and web search
+Trình khởi chạy kiểu Spotlight: ứng dụng, tệp, phép tính và tìm web
+Spotlight 風ランチャー：アプリ、ファイル、計算、ウェブ検索
+类似聚焦的启动器：应用、文件、计算和网页搜索
+Spotlight 방식 실행기: 앱, 파일, 계산, 웹 검색
+
+The dock at the bottom, with macOS-style wave zoom
+Dock ở cạnh dưới, phóng to gợn sóng kiểu macOS
+macOS 風の波打つ拡大効果を持つ画面下部の Dock
+底部 Dock，带 macOS 风格的波浪缩放
+macOS처럼 물결치며 확대되는 하단 Dock
+
+Control Center in the top-right corner
+Trung tâm điều khiển ở góc trên bên phải
+右上隅のコントロールセンター
+右上角的控制中心
+오른쪽 위 모서리의 제어 센터
+
+Hina (beta)
+Hina (bản thử)
+Hina（ベータ版）
+Hina（测试版）
+Hina(베타)
+
+Just for fun: a little AI companion living on your desktop
+Cho vui: một bạn đồng hành AI nhỏ sống trên màn hình của bạn
+お楽しみ：デスクトップに住む小さな AI の相棒
+纯属娱乐：住在桌面上的小小 AI 伙伴
+재미로: 바탕화면에 사는 작은 AI 친구
+
+MacMint gives Linux Mint (Cinnamon) the look and feel of macOS: windows, menu bar, dock, fonts and icons, set up from one app.
+MacMint mang giao diện và cảm giác của macOS đến Linux Mint (Cinnamon): cửa sổ, thanh menu, dock, phông chữ và biểu tượng, thiết lập từ một ứng dụng.
+MacMint は Linux Mint (Cinnamon) に macOS のような見た目と操作感をもたらします。ウインドウ、メニューバー、Dock、フォント、アイコンを一つのアプリで設定できます。
+MacMint 让 Linux Mint (Cinnamon) 拥有 macOS 的外观与体验：窗口、菜单栏、Dock、字体和图标，一个应用即可完成设置。
+MacMint는 Linux Mint(Cinnamon)에 macOS의 모습과 느낌을 더합니다. 창, 메뉴 막대, Dock, 글꼴, 아이콘을 앱 하나로 설정합니다.
+
+WHERE IT IS GOING
+ĐỊNH HƯỚNG
+目指すところ
+发展方向
+나아갈 방향
+
+Calm, polished and consistent, while it stays Mint underneath: the same soft corners everywhere, changes you can preview before you keep them, an easy way back, and a light footprint. Free and open source (GPL-3.0).
+Nhẹ nhàng, chỉn chu và đồng bộ, mà bên dưới vẫn là Mint: góc bo mềm giống nhau ở mọi nơi, xem trước thay đổi rồi mới giữ, dễ dàng quay lại và nhẹ máy. Miễn phí, mã nguồn mở (GPL-3.0).
+落ち着いて洗練され、統一感がありながら、中身は Mint のまま。どこでも同じ柔らかな角、保存前に確認できる変更、簡単に戻せる仕組み、軽い動作。無料のオープンソース（GPL-3.0）。
+沉静、精致、统一，内核依然是 Mint：处处一致的柔和圆角，改动可先预览再保留，轻松还原，占用轻量。免费开源（GPL-3.0）。
+차분하고 매끄럽고 일관되면서도 속은 그대로 Mint입니다. 어디서나 같은 부드러운 모서리, 저장 전에 미리 보는 변경, 쉬운 되돌리기, 가벼운 동작. 무료 오픈 소스(GPL-3.0).
+
+The hope is simple: a really good experience, with a beautiful interface that is easy to use.
+Mong muốn đơn giản: trải nghiệm thật tốt, giao diện đẹp và dễ sử dụng.
+願いはシンプルです。本当に良い使い心地と、美しく使いやすい画面。
+愿望很简单：真正出色的体验，美观又易用的界面。
+바라는 것은 단 하나, 아름답고 쓰기 쉬운 화면의 정말 좋은 경험입니다.
+
+COMPANION APPS
+ỨNG DỤNG ĐI KÈM
+関連アプリ
+配套应用
+함께 쓰는 앱
+
+Everyone is welcome to contribute: ideas, bug reports, translations or code.
+Mong mọi người cùng đóng góp: ý tưởng, báo lỗi, bản dịch hay mã nguồn.
+アイデア、不具合の報告、翻訳、コードなど、どなたの参加も歓迎します。
+欢迎大家参与贡献：想法、错误反馈、翻译或代码。
+아이디어, 버그 제보, 번역, 코드 등 누구든 기여를 환영합니다.
+
+Join in
+Tham gia
+参加する
+参与
+참여하기
+
+Thank you for trying it. Enjoy your Mint!
+Cảm ơn bạn đã dùng thử. Chúc bạn tận hưởng Mint thật vui!
+お試しいただきありがとうございます。Mint をお楽しみください！
+感谢试用，祝你用 Mint 愉快！
+사용해 주셔서 감사합니다. Mint를 즐기세요!
+
+MacMint on GitHub
+MacMint trên GitHub
+GitHub の MacMint
+GitHub 上的 MacMint
+GitHub의 MacMint
+
+About MacMint
+Giới thiệu MacMint
+MacMint について
+关于 MacMint
+MacMint 정보
+
+Applying…
+Đang áp dụng…
+適用中…
+正在应用…
+적용 중…
+
+Checking…
+Đang kiểm tra…
+確認中…
+正在检查…
+확인 중…
+
+Could not reach GitHub, or no release is published yet.
+Không kết nối được GitHub, hoặc chưa có bản phát hành.
+GitHub に接続できないか、まだリリースがありません。
+无法连接 GitHub，或尚未发布任何版本。
+GitHub에 연결할 수 없거나 아직 릴리스가 없습니다.
+
+You are up to date.
+Bạn đang dùng bản mới nhất.
+最新の状態です。
+已是最新版本。
+최신 버전입니다.
+
+Downloading and installing the update… (you will be asked for your password)
+Đang tải và cài bản cập nhật… (bạn sẽ được hỏi mật khẩu)
+更新をダウンロードしてインストール中…（パスワードを求められます）
+正在下载并安装更新…（会要求输入密码）
+업데이트를 내려받아 설치하는 중… (비밀번호를 묻습니다)
+
+Updated. Reopening MacMint Settings…
+Đã cập nhật. Đang mở lại Cài đặt MacMint…
+更新しました。MacMint 設定を開き直します…
+更新完成。正在重新打开 MacMint 设置…
+업데이트했습니다. MacMint 설정을 다시 여는 중…
+
+Update failed or was cancelled.
+Cập nhật thất bại hoặc đã bị hủy.
+更新に失敗したか、中止されました。
+更新失败或已取消。
+업데이트에 실패했거나 취소되었습니다.
+
+Reset MacMint to its defaults?
+Đưa MacMint về mặc định?
+MacMint を初期設定に戻しますか？
+将 MacMint 恢复默认设置？
+MacMint를 기본값으로 재설정할까요?
+
+Your choices are forgotten and the default macOS look is applied. Your original (pre-MacMint) setup is still saved under Restore.
+Các lựa chọn của bạn sẽ bị bỏ và giao diện macOS mặc định được áp dụng. Thiết lập gốc (trước MacMint) vẫn nằm trong mục Khôi phục.
+選んだ内容は消え、標準の macOS 風になります。元の環境（MacMint 導入前）は「復元」に保存されています。
+你的选择将被清除并应用默认 macOS 外观。原始设置（安装 MacMint 前）仍保存在“恢复”中。
+선택 항목은 지워지고 기본 macOS 모양이 적용됩니다. 원래 설정(MacMint 설치 전)은 '복원'에 남아 있습니다.
+
+Resetting…
+Đang đặt lại…
+リセット中…
+正在重置…
+재설정 중…
+
+Reset WaveDock and GlassDeck settings?
+Đặt lại cài đặt WaveDock và GlassDeck?
+WaveDock と GlassDeck の設定をリセットしますか？
+要重置 WaveDock 和 GlassDeck 的设置吗？
+WaveDock와 GlassDeck 설정을 재설정할까요?
+
+Their settings go back to MacMint's template (the dock restarts). Your pinned apps are kept.
+Cài đặt của chúng trở về mẫu MacMint (dock khởi động lại). Ứng dụng đã ghim được giữ.
+設定は MacMint のテンプレートに戻ります（Dock が再起動します）。固定したアプリは残ります。
+它们的设置将恢复为 MacMint 模板（Dock 会重启）。固定的应用会保留。
+설정이 MacMint 템플릿으로 돌아갑니다(Dock이 다시 시작됩니다). 고정한 앱은 유지됩니다.
+
+Resetting the dock and Control Center…
+Đang đặt lại dock và Trung tâm điều khiển…
+Dock とコントロールセンターをリセット中…
+正在重置 Dock 和控制中心…
+Dock과 제어 센터를 재설정하는 중…
+
+Go back to your original setup?
+Trở về thiết lập ban đầu?
+元の環境に戻しますか？
+要恢复到原始设置吗？
+원래 설정으로 돌아갈까요?
+
+This restores the panels, themes, fonts and dock settings you had before MacMint.
+Thao tác này khôi phục panel, chủ đề, phông chữ và dock như trước khi có MacMint.
+MacMint 導入前のパネル、テーマ、フォント、Dock の設定を復元します。
+这将恢复安装 MacMint 之前的面板、主题、字体和 Dock 设置。
+MacMint 설치 전의 패널, 테마, 글꼴, Dock 설정을 복원합니다.
+
+Restoring your original setup…
+Đang khôi phục thiết lập ban đầu…
+元の環境を復元中…
+正在恢复原始设置…
+원래 설정을 복원하는 중…
+
+Done. If the panel looks half-changed, press Alt+F2, type r, Enter.
+Xong. Nếu panel đổi chưa hết, nhấn Alt+F2, gõ r, Enter.
+完了しました。パネルが中途半端に見える場合は、Alt+F2 を押して r と入力し Enter。
+完成。如果面板只改了一半，请按 Alt+F2，输入 r，回车。
+완료했습니다. 패널이 덜 바뀌어 보이면 Alt+F2를 누르고 r 입력 후 Enter.
+
+ Try another.
+ Hãy thử tổ hợp khác.
+ 別のキーをお試しください。
+ 请换一个试试。
+ 다른 키를 시도하세요.

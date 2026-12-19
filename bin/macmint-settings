@@ -38,6 +38,17 @@ if not os.path.exists(UPDATE):
 
 DEFAULT_ACCENT = "#0a84ff"
 
+# the interface language: translated as text reaches the widgets, so this has to be in place before any is made
+for _d in (os.path.join(HERE, "..", "payload", "i18n"), "/usr/share/macmint/payload/i18n"):
+    if os.path.isdir(_d):
+        sys.path.insert(0, _d); break
+try:
+    sys.dont_write_bytecode = True
+    import i18n
+    i18n.install()
+except Exception as e:   # no translations is no reason not to open
+    print("translations not loaded:", e, file=sys.stderr); i18n = None
+
 
 def squircle(cr, x, y, w, h, r, n=3.0, k=1.5):
     """The same superellipse corners as the dock, GlassDeck and Glimmer."""
@@ -489,6 +500,14 @@ class Win(Gtk.Window):
         sidebar.get_style_context().add_class("mm-sidebar"); sidebar.set_size_request(210, -1)
         t = Gtk.Label(label="MACMINT", xalign=0); t.get_style_context().add_class("mm-side-title")
         sidebar.pack_start(t, False, False, 0); sidebar.pack_start(self.side, False, False, 0)
+        self.relaunch = False
+        if i18n:
+            lang = Gtk.ComboBoxText(margin_start=14, margin_end=14, margin_bottom=14)
+            for code, name in i18n.LANGUAGES:
+                lang.append(code, name)
+            lang.set_active_id(i18n.current()); lang.connect("changed", self.change_language)
+            sidebar.pack_end(lang, False, False, 0)
+            h = Gtk.Label(label="Language", xalign=0); h.get_style_context().add_class("mm-side-title"); sidebar.pack_end(h, False, False, 0)
 
         self.status = Gtk.Label(xalign=0, wrap=True, margin_start=28, margin_end=28, margin_bottom=10, margin_top=4)
         self.status.get_style_context().add_class("mm-status")
@@ -529,6 +548,13 @@ class Win(Gtk.Window):
             json.dump({"w": self._win_size[0], "h": self._win_size[1]}, open(WINCFG, "w"))
         except OSError:
             pass
+
+    def change_language(self, combo):
+        """Save the choice and open the window again in it. Closing undoes previews that were not applied."""
+        i18n.save(combo.get_active_id())
+        self.relaunch = True
+        row = self.side.get_selected_row(); self.side_page = row.get_index() if row else 0
+        GLib.idle_add(self.destroy)   # not from inside the list's own signal: that crashes GTK
 
     def page(self, title):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_start=28, margin_end=28, margin_top=22, margin_bottom=16)
@@ -2725,3 +2751,6 @@ if __name__ == "__main__":
         w.side.select_row(w.side.get_row_at_index(int(sys.argv[sys.argv.index("--page") + 1])))
     w.connect("destroy", Gtk.main_quit)
     Gtk.main()
+    if w.relaunch:
+        page = w.side_page
+        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), "--page", str(page)])

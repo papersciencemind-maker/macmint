@@ -17,6 +17,8 @@ Bundles everything from your hand-made setup into one pack:
 ## Settings app
 Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Light, font, icon pack (live preview), cursor, window-button side, menu-bar height, wallpaper albums with preview, picture fit and slideshow timer, and switch Blur, Rounded corners, Transparent bar, WaveDock, GlassDeck, Glimmer and Mac-style shortcuts on or off. *Apply* saves to `~/.config/macmint/config.json` and runs `macmint-apply`; *Undo last apply* and *Back to my original setup* are one click.
 
+The settings app speaks English (default), Tiếng Việt, 日本語, 中文（简体） and 한국어: pick one at the bottom of the sidebar. Translations live in `payload/i18n/strings.txt`; fixes are welcome.
+
 ### Live preview and packs
 Icon pack, cursor, font, wallpaper picture and picture fit show immediately; **Apply** keeps them, closing without Apply puts them back. **Install a pack** unpacks an icon or cursor theme (.tar.gz/.tar.xz/.zip) into `~/.local/share/icons` — it never overwrites an existing theme.
 
