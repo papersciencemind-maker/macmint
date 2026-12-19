@@ -195,7 +195,7 @@ MyExtension.prototype = {
 			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); });
 			return;
 		}
-		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set() };
+		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11 };
 		Main.getPanels().forEach(panel => {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
 			let area = new St.DrawingArea({ reactive: false });
@@ -219,16 +219,33 @@ MyExtension.prototype = {
 		});
 	},
 
+	// Where a shape meets a screen edge it flows down beside the window below. That curve runs parallel to the
+	// window's own corner: same centre, larger by the tiling gap.
+	_mm_flare: function () {
+		let dir = GLib.get_user_config_dir();
+		let rc = this._mm_json(dir + "/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json");
+		let tg = this._mm_json(dir + "/macmint/tilegap.json");
+		let on = (imports.gi.Gio.Settings.new("org.cinnamon").get_strv("enabled-extensions")).indexOf("RoundedCorners@klangman") >= 0;
+		let r = on && rc["corner-radius"] ? rc["corner-radius"].value : 0;
+		if(rc["corner-squircle"] && rc["corner-squircle"].value) r *= 1.5;   // as the window corners are drawn
+		let gap = tg.enabled && tg.edges !== false ? tg.gap : 4;
+		return Math.max(11, Math.round(r + gap));
+	},
+
 	_mm_islands_measure: function () {
 		let s = this._mm_isl;
 		if(!s) return;
 		let moved = false;
+		if(!(s.tick++ % 16)) {   // the radius or the gap may have been changed: look again every two seconds
+			let flare = this._mm_flare();
+			if(flare !== s.flare) { s.flare = flare; s.bars.forEach(b => b.area.queue_repaint()); }
+		}
 		s.bars.forEach(bar => {
 			this._mm_title_watch(bar);
 			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 13;
 			let full = this._mm_touched(bar.panel) ? 1 : 0;
 			if(full !== bar.full.to) { bar.full = { v: bar.full.v, from: bar.full.v, to: full, t0: GLib.get_monotonic_time() }; moved = true; }
-			if(bar.area.width !== w || bar.area.height !== h + 16) bar.area.set_size(w, h + 16);
+			if(bar.area.width !== w || bar.area.height !== h + s.flare + 2) bar.area.set_size(w, h + s.flare + 2);
 			bar.area.set_position(x, a.y);
 			[bar.panel._leftBox, bar.panel._centerBox, bar.panel._rightBox].forEach((box, i) => {
 				let e = this._mm_extent(box);
@@ -303,6 +320,8 @@ MyExtension.prototype = {
 
 	_mm_islands_paint: function (bar) {
 		let cr = bar.area.get_context(), h = bar.panel.actor.height, W = bar.panel.actor.width;
+		// beside a maximized window (square corners) the flow is small again
+		let E = 11 + ((this._mm_isl ? this._mm_isl.flare : 11) - 11) * (1 - bar.full.v);
 		const F = 11, R = h - F;   // squircle bottom corners running straight into the flare where a shape meets a screen edge where a shape meets a screen edge
 		// a quarter of a superellipse (n = 3, the squircle of the windows and the dock), from angle a0 to a1
 		let arc = (cx, cy, r, a0, a1) => {
@@ -318,12 +337,14 @@ MyExtension.prototype = {
 				cr.moveTo(0, 0); cr.lineTo(r + F, 0);
 				arc(r + F, F, F, 1.5 * P, P);
 				cr.arc(r - C, h - C, C, 0, 0.5 * P);
-				arc(F, h + F, F, 1.5 * P, P);
+				cr.lineTo(E, h);
+				arc(E, h + E, E, 1.5 * P, P);
 			} else if(i === 2) {    // right: the mirror image
 				cr.moveTo(W, 0); cr.lineTo(l - F, 0);
 				arc(l - F, F, F, 1.5 * P, 2 * P);
 				arc(l + R, h - R, R, P, 0.5 * P);
-				arc(W - F, h + F, F, 1.5 * P, 2 * P);
+				cr.lineTo(W - E, h);
+				arc(W - E, h + E, E, 1.5 * P, 2 * P);
 			} else {                // middle: a notch
 				cr.moveTo(l - F, 0); cr.lineTo(r + F, 0);
 				arc(r + F, F, F, 1.5 * P, P);
