@@ -375,9 +375,21 @@ MyExtension.prototype = {
 		this._mm_class = null;
 	},
 
+	// menu looks are generated files: drop the ones left by earlier settings
+	_mm_cleanup: function () {
+		try {
+			let dir = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint");
+			let list = dir.enumerate_children("standard::name", Gio.FileQueryInfoFlags.NONE, null), info;
+			while((info = list.next_file(null)) !== null)
+				if(/^(popups-.*\.css|shape-.*\.svg)$/.test(info.get_name()))
+					dir.get_child(info.get_name()).delete(null);
+		} catch (e) {}
+	},
+
 	_mm_popups: function () {
 		try {
 			this._mm_loaded = {};
+			this._mm_cleanup();
 			this._mm_iface = new Gio.Settings({ schema_id: "org.cinnamon.desktop.interface" });
 			let restyle = () => { this._mm_popups_load(); this._mm_outline(); };
 			this._mm_ids = [[this._mm_iface, this._mm_iface.connect("changed::gtk-theme", restyle)]];

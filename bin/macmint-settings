@@ -25,7 +25,7 @@ TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
 GLIMMER_CFG = os.path.expanduser("~/.config/glimmer/config.json")
 GLIMMER_DEFAULTS = {"files": True, "windows": True, "system": True, "web": True, "calc": True, "max_results": 8,
                     "engine": "https://duckduckgo.com/?q={q}", "width": 680, "background": "white", "bg_color": "#ffffff", "bg_opacity": 97, "border": "accent",
-                    "border_color": "#0a84ff", "border_opacity": 60, "exclude_ext": "log tmp pyc o bak swp"}
+                    "border_color": "#0a84ff", "border_opacity": 60, "exclude_ext": "log tmp pyc o bak swp", "tray": True}
 ENGINES = [("DuckDuckGo", "https://duckduckgo.com/?q={q}"), ("Google", "https://www.google.com/search?q={q}"),
            ("Bing", "https://www.bing.com/search?q={q}"), ("Brave", "https://search.brave.com/search?q={q}"),
            ("Ecosia", "https://www.ecosia.org/search?q={q}")]
@@ -60,6 +60,20 @@ def paint_card(w, cr):
     cr.set_source_rgba(0, 0, 0, 0.14) if light else cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.10)
     cr.set_line_width(1); cr.stroke()
     return False
+
+
+def reveal(rev, on):
+    """Open or close a folded part. If the slide animation stalls (a window that stopped getting frames from the
+    compositor), show the result at once instead of leaving the card empty."""
+    rev.set_reveal_child(on)
+    def check():
+        if rev.get_reveal_child() == on and rev.get_child_revealed() != on:
+            rev.set_transition_type(Gtk.RevealerTransitionType.NONE)
+            rev.set_reveal_child(not on); rev.set_reveal_child(on)
+        top = rev.get_toplevel()
+        top.queue_resize(); top.queue_draw()
+        return False
+    GLib.timeout_add(rev.get_transition_duration() + 150, check)
 
 
 def make_css(ACCENT):
@@ -560,7 +574,7 @@ class Win(Gtk.Window):
             rev.add(more); c.pack_start(rev, False, False, 0)
             btn = Gtk.Button(label=f"Show {len(rows) - keep} more"); btn.get_style_context().add_class("mm-more")
             def toggle(*_):
-                on = not rev.get_reveal_child(); rev.set_reveal_child(on)
+                on = not rev.get_reveal_child(); reveal(rev, on)
                 btn.set_label("Show less" if on else f"Show {len(rows) - keep} more")
             btn.connect("clicked", toggle)
             c.pack_start(Gtk.Separator(), False, False, 0); c.pack_start(btn, False, False, 0)
@@ -1414,10 +1428,18 @@ class Win(Gtk.Window):
                 self.pop_orig = open(POPUP_OPTS).read()
             except OSError:
                 self.pop_orig = ""
-        os.makedirs(os.path.dirname(POPUP_OPTS), exist_ok=True)
-        json.dump(self.popup_value(), open(POPUP_OPTS, "w"))
+        if getattr(self, "_pop_timer", 0):
+            GLib.source_remove(self._pop_timer)
+        def write():
+            self._pop_timer = 0
+            os.makedirs(os.path.dirname(POPUP_OPTS), exist_ok=True)
+            json.dump(self.popup_value(), open(POPUP_OPTS, "w"))
+            return False
+        self._pop_timer = GLib.timeout_add(350, write)
 
     def popup_restore(self):
+        if getattr(self, "_pop_timer", 0):
+            GLib.source_remove(self._pop_timer); self._pop_timer = 0
         if getattr(self, "pop_orig", None) is not None:
             if self.pop_orig:
                 open(POPUP_OPTS, "w").write(self.pop_orig)
@@ -2166,7 +2188,7 @@ class Win(Gtk.Window):
         inner.pack_start(content, False, False, 0); inner.show_all(); rev.add(inner)
         wrap.pack_start(header, False, False, 0); wrap.pack_start(rev, False, False, 0)
         def toggle(*_):
-            on = not rev.get_reveal_child(); rev.set_reveal_child(on)
+            on = not rev.get_reveal_child(); reveal(rev, on)
             chev.set_image(Gtk.Image.new_from_icon_name("pan-down-symbolic" if on else "pan-end-symbolic", Gtk.IconSize.BUTTON))
         chev.connect("clicked", toggle)
         wrap.chev = chev
@@ -2182,7 +2204,7 @@ class Win(Gtk.Window):
         rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=200)
         content.show_all(); rev.add(content); rev.set_reveal_child(opened)
         def toggle(*_):
-            on = not rev.get_reveal_child(); rev.set_reveal_child(on)
+            on = not rev.get_reveal_child(); reveal(rev, on)
             arrow.set_from_icon_name("pan-down-symbolic" if on else "pan-end-symbolic", Gtk.IconSize.BUTTON)
         hb.connect("clicked", toggle)
         box.pack_start(hb, False, False, 0); box.pack_start(rev, False, False, 0)
@@ -2238,6 +2260,19 @@ class Win(Gtk.Window):
         gbox = Gtk.Box(spacing=10); gbox.pack_start(self.gl_msg, False, False, 0); gbox.pack_start(self.gl_btn, False, False, 0)
         self.gl_row = self.row("Shortcut", gbox, "Click, then press the keys you want (Alt + Super works too). Esc cancels, Backspace removes it.")
         rows = [self.gl_row]
+        tray = Gtk.Switch(active=bool(c.get("tray", True)))
+        tray.connect("notify::active", lambda w, _p: self.gl_save("tray", w.get_active()))
+        rows.append(self.row("Menu bar icon", tray, "Shows that Glimmer is running; click it to search."))
+        login_file = os.path.join(HOME, ".config/autostart/glimmer.desktop")
+        try:
+            t = open(login_file).read()
+            at_login = "Hidden=true" not in t and "X-GNOME-Autostart-enabled=false" not in t
+        except OSError:
+            at_login = False
+        login = Gtk.Switch(active=at_login)
+        login.connect("notify::active", lambda w, _p: subprocess.Popen(["glimmer", "--autostart" if w.get_active() else "--no-autostart"],
+                                                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        rows.append(self.row("Start at login", login, "Off: Glimmer starts only when you turn it on."))
         # background and border
         def colorbtn(hexv, key):
             cb = Gtk.ColorButton(); cb.set_use_alpha(False)
