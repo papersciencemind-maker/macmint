@@ -492,7 +492,7 @@ class Win(Gtk.Window):
         self.status = Gtk.Label(xalign=0, wrap=True, margin_start=28, margin_end=28, margin_bottom=10, margin_top=4)
         self.status.get_style_context().add_class("mm-status")
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        foot = Gtk.Box(spacing=10, margin_end=20, margin_bottom=10, margin_top=6)
+        foot = Gtk.Box(spacing=10, margin_end=28, margin_bottom=10, margin_top=6)
         foot.pack_start(self.status, True, True, 0)
         foot.pack_end(self.apply_btn, False, False, 0); foot.pack_end(self.spinner, False, False, 0)
         self.status.set_margin_bottom(0)
