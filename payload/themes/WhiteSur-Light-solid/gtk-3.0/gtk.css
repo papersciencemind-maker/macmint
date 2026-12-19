@@ -12,3 +12,6 @@ decoration:backdrop { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.08), 0 8px 8px 0 r
 .nemo-window > * > * > box > button:first-child { margin-left: 10px; }
 .nemo-window > * > * > box > scale { margin-right: 10px; }
 vte-terminal { padding: 4px 10px 9px 10px; }
+
+/* MacMint: File / Edit / View in black on light windows, white on dark ones */
+.menubar, .menubar:backdrop, menubar > menuitem label { color: #000000; }

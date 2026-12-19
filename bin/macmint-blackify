@@ -103,6 +103,15 @@ def no_window_line(css):
                   lambda m: m.group(1) + "{" + _RING.sub("", m.group(2)) + "}" if _SEL.match(m.group(1).strip()) else m.group(0), css)
 
 
+def menubar_text(css):
+    """File / Edit / View in black on light windows, white on dark ones (the base theme greys them)."""
+    c = re.search(r"(?m)^\.menubar \{[^}]*?\n\s*color: #([0-9a-fA-F]{6})", css)
+    if not c:
+        return ""
+    col = "#ffffff" if int(c.group(1)[2:4], 16) > 127 else "#000000"
+    return f"\n.menubar, .menubar:backdrop, menubar > menuitem label {{ color: {col}; }}\n"
+
+
 TITLEBAR_CSS = """
 headerbar.default-decoration { min-height: 36px; }
 /* keep the bottom bar of the file manager and the terminal's text clear of the rounded corners */
@@ -152,7 +161,8 @@ def main(argv):
             css = subprocess.run(["gresource", "extract", gr, f"/org/gnome/theme/{fn}"], capture_output=True, text=True)
             if css.returncode == 0 and css.stdout:
                 extra = TITLEBAR_CSS if sub == "gtk-3.0" else ""
-                open(os.path.join(d, fn), "w").write(no_window_line(recolor(css.stdout, black, shift, hexmap, rgbmap)) + extra)
+                out = no_window_line(recolor(css.stdout, black, shift, hexmap, rgbmap))
+                open(os.path.join(d, fn), "w").write(out + extra + (menubar_text(out) if sub == "gtk-3.0" else ""))
     # GTK2 theme (also what Qt5 apps use through the "gtk2" platform theme)
     for root_, _, files in os.walk(os.path.join(dst, "gtk-2.0")):
         for fn in files:
