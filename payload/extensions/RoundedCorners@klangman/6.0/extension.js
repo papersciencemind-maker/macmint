@@ -124,7 +124,8 @@ const NO_INSET = { left: 0, top: 0, right: 0, bottom: 0 };
 // Muffin themes for Muffin-decorated windows, and Gtk/Firefox client-side decorations
 // (as part of their shadow). Grow the clip by this much on every side to keep that line.
 // Per-app CLIP_INSETS are applied on top of this.
-const BORDER_OUTSET = 1;
+// MacMint: 0, not 1: a line outside the frame was lost over the desktop on the straight edges and missing in the corners
+const BORDER_OUTSET = 0;
 
 // A new window's actor exists (with its full size) before the app has drawn anything into it.
 // Until then the surface is empty, but the border and shadow would still be drawn around it,
