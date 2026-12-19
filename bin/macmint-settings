@@ -807,6 +807,10 @@ class Win(Gtk.Window):
         self.shadow_rows = [r_shsize, r_shoff, r_shop, r_shcol]
 
         pb = self.panelbg_state()
+        shseg, self.get_pbshape, self.pbshape_btns = self.segmented([("standard", "Standard"), ("islands", "Islands")], pb.get("shape", "standard"))
+        self.pb_shape_row = shseg
+        for bt in self.pbshape_btns.values():
+            bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
         pseg, self.get_panelbg, self.panelbg_btns = self.segmented(
             [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted"), ("color", "Color")], pb["style"])
         self.pb_strength = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
@@ -1238,7 +1242,7 @@ class Win(Gtk.Window):
         c = self.pb_color.get_rgba()
         custom = "#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
         src = self.get_pbsrc()
-        return {"style": self.get_panelbg(), "strength": int(self.pb_strength.get_value()),
+        return {"shape": self.get_pbshape(), "style": self.get_panelbg(), "strength": int(self.pb_strength.get_value()),
                 "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight(),
                 "color_src": src, "color": (self.accent or DEFAULT_ACCENT) if src == "accent" else custom,
                 "opacity": int(self.pb_opacity.get_value()),
@@ -1343,20 +1347,22 @@ class Win(Gtk.Window):
     def page_menubar(self):
         box = self.page("Menu bar")
         self.section(box, "Size")
-        self.card(box, [self.menubar_rows[0]])
+        r_shape = self.row("Shape", self.pb_shape_row, "Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons")
+        self.card(box, [r_shape, self.menubar_rows[0]])
         pseg, strength, tshadow, wseg, csrc_box, opacity = self.pb_widgets
         self.section(box, "Background")
         r_str = self.row("Darkness", strength, "How dark the fade (Shadow) or the bar (Tinted) is · helps on bright wallpapers")
         r_col = self.row("Color", csrc_box, "Accent follows your accent color · Custom lets you pick any color")
         r_op = self.row("Opacity", opacity, "0 is see-through, 100 is solid · dark or light text is chosen to suit the color")
-        self.card(box, [self.menubar_rows[1], r_str, r_col, r_op])
+        bg_card = [self.menubar_rows[1], r_str, r_col, r_op]
+        self.card(box, bg_card)
         # items of the menu bar (the macmint-menubar applet): live through ~/.config/macmint/menubar.json
         self.mb_orig = None
         try:
             mo = json.load(open(MENUBAR_OPTS))
         except (OSError, ValueError):
             mo = {}
-        mo = {**{"only_max": True, "title_len": 60, "strip_urls": True}, **(s_mb if (s_mb := self.saved.get("menubar")) else mo)}
+        mo = {**{"only_max": True, "title_len": 90, "strip_urls": True}, **(s_mb if (s_mb := self.saved.get("menubar")) else mo)}
         self.mb_only = Gtk.Switch(active=bool(mo["only_max"]))
         self.mb_len = Gtk.SpinButton.new_with_range(10, 200, 5); self.mb_len.set_value(int(mo["title_len"]))
         self.mb_urls = Gtk.Switch(active=bool(mo["strip_urls"]))
@@ -1375,9 +1381,11 @@ class Win(Gtk.Window):
         note = Gtk.Label(label="Shown while no window is maximized. When a window is maximized the bar is solid, like on macOS.", xalign=0, wrap=True)
         note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
         def sync(*_):
-            self.vis(r_str, self.get_panelbg() in ("shadow", "tinted"))
-            self.vis(r_col, self.get_panelbg() == "color"); self.vis(r_op, self.get_panelbg() == "color")
-        for b in self.panelbg_btns.values():
+            bar = self.get_pbshape() == "standard"   # islands are always black: no background to choose
+            self.vis(self.menubar_rows[1], bar)
+            self.vis(r_str, bar and self.get_panelbg() in ("shadow", "tinted"))
+            self.vis(r_col, bar and self.get_panelbg() == "color"); self.vis(r_op, bar and self.get_panelbg() == "color")
+        for b in list(self.panelbg_btns.values()) + list(self.pbshape_btns.values()):
             b.connect("toggled", sync)
         sync()
         self.popup_section(box)

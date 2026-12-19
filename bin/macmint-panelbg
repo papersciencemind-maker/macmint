@@ -24,7 +24,7 @@ STATE = os.path.expanduser("~/.config/macmint/panelbg.json")
 STYLE_FILE = os.path.expanduser("~/.config/macmint/panelbg.style")
 MAP = {"color": "panel-semi-transparent", "auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
 WEIGHT = {"regular": 400, "medium": 500, "semibold": 600}
-DEFAULT = {"style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
+DEFAULT = {"shape": "standard", "style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
            "color": "#0a84ff", "color_src": "accent", "opacity": 60,
            "title_size": 0, "clock_size": 0, "def_title": 0, "def_clock": 0}
 
@@ -41,6 +41,7 @@ def load_state():
         except (OSError, ValueError, KeyError):
             pass
     d["style"] = d["style"] if d["style"] in MAP else "auto"
+    d["shape"] = "islands" if d["shape"] == "islands" else "standard"
     d["strength"] = max(0, min(100, int(d["strength"])))
     d["text_shadow"] = max(0, min(100, int(d["text_shadow"])))
     d["weight"] = d["weight"] if d["weight"] in WEIGHT else "regular"
@@ -96,7 +97,8 @@ def resolve(d):
 
 def look(d):
     """-> (panel style declarations, helper classes) for the resolved look."""
-    d = resolve(d)
+    islands = d["shape"] == "islands"   # the extension draws three black shapes; the bar itself is not painted
+    d = resolve({**d, "style": "transparent", "text_shadow": 0} if islands else d)
     a = d["strength"] / 100
     if d["style"] == "transparent":
         top = bot = "rgba(0,0,0,0)"
@@ -112,6 +114,8 @@ def look(d):
     cls = [f"mm-sh{lvl}", f"mm-w{ {'regular': 4, 'medium': 5, 'semibold': 6}[d['weight']] }"]
     if d["dark_text"]:
         cls.insert(0, "mm-dark")
+    if islands:
+        cls.append("mm-islands")
     if d["clock_size"]:
         cls.append(f"mm-cs{d['clock_size']}")
     if d["title_size"]:
@@ -217,7 +221,7 @@ def main(a):
             return 2
     if a[:1] == ["set"] and len(a) > 1 and a[1] in MAP:
         new = {"style": a[1]}
-        for flag, key, conv in (("--color", "color", str), ("--opacity", "opacity", int), ("--color-src", "color_src", str), ("--strength", "strength", int), ("--text-shadow", "text_shadow", int), ("--weight", "weight", str)):
+        for flag, key, conv in (("--color", "color", str), ("--opacity", "opacity", int), ("--color-src", "color_src", str), ("--shape", "shape", str), ("--strength", "strength", int), ("--text-shadow", "text_shadow", int), ("--weight", "weight", str)):
             if flag in a:
                 new[key] = conv(a[a.index(flag) + 1])
         return set_state(new, reload)

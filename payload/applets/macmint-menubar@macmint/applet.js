@@ -170,8 +170,8 @@ class MenuBar extends Applet.TextIconApplet {
             if (w && w.get_window_type() != 1) t = w.get_title() || ""
             let strip = this.opt && this.opt.strip_urls !== undefined ? this.opt.strip_urls : !!this.regex
             if (this.regex && strip) t = t.replace(this.regex, "")
-            let len = (this.opt && parseInt(this.opt.title_len)) || parseInt(this.titleLen) || 60
-            this.set_applet_label(t.substring(0, len))
+            let len = (this.opt && parseInt(this.opt.title_len)) || parseInt(this.titleLen) || 90
+            this.set_applet_label(t.length > len ? t.substring(0, len).trimEnd() + "…" : t)
             return
         }
         let t = w ? w.get_window_type() : -1
