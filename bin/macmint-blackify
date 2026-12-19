@@ -92,6 +92,17 @@ def clean(keep):
 
 
 # the window manager takes the title bar's height from the GTK theme: a touch taller than WhiteSur's 32px
+# The theme's own 1-2px window line clashes with the outline drawn by the Rounded Corners extension (and is cut at
+# its rounder corners): keep the soft shadows, drop the rings
+_SEL = re.compile(r"^(decoration|decoration:backdrop|\.tiled[^{}]*decoration[^{}]*|window\.csd|window\.csd:backdrop)$")
+_RING = re.compile(r",\s*0 0 0 [12]px rgba\([^)]*\)")
+
+
+def no_window_line(css):
+    return re.sub(r"(?m)^([^{}\n;]*)\{([^}]*)\}",
+                  lambda m: m.group(1) + "{" + _RING.sub("", m.group(2)) + "}" if _SEL.match(m.group(1).strip()) else m.group(0), css)
+
+
 TITLEBAR_CSS = "\nheaderbar.default-decoration { min-height: 36px; }\n"
 
 
@@ -134,7 +145,7 @@ def main(argv):
             css = subprocess.run(["gresource", "extract", gr, f"/org/gnome/theme/{fn}"], capture_output=True, text=True)
             if css.returncode == 0 and css.stdout:
                 extra = TITLEBAR_CSS if sub == "gtk-3.0" else ""
-                open(os.path.join(d, fn), "w").write(recolor(css.stdout, black, shift, hexmap, rgbmap) + extra)
+                open(os.path.join(d, fn), "w").write(no_window_line(recolor(css.stdout, black, shift, hexmap, rgbmap)) + extra)
     # GTK2 theme (also what Qt5 apps use through the "gtk2" platform theme)
     for root_, _, files in os.walk(os.path.join(dst, "gtk-2.0")):
         for fn in files:

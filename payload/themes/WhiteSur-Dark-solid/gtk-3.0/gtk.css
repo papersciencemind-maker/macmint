@@ -1,2 +1,8 @@
 @import url("resource:///org/gnome/theme/gtk.css");
 headerbar.default-decoration { min-height: 36px; }
+
+/* MacMint: the window outline is drawn by the Rounded Corners extension; the theme's own line would be cut at the corners */
+decoration { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.35), 0 8px 8px 0 rgba(0, 0, 0, 0.35), 0 16px 16px 0 rgba(0, 0, 0, 0.35); }
+decoration:backdrop { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.15), 0 8px 8px 0 rgba(0, 0, 0, 0.15), 0 16px 16px 0 transparent; }
+.tiled decoration, .tiled-top decoration, .tiled-right decoration, .tiled-bottom decoration, .tiled-left decoration { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.35); }
+.tiled decoration:backdrop, .tiled-top decoration:backdrop, .tiled-right decoration:backdrop, .tiled-bottom decoration:backdrop, .tiled-left decoration:backdrop { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.15); }

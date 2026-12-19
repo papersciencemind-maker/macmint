@@ -1,1 +1,5 @@
 @import url("resource:///org/gnome/theme/gtk-dark.css");
+
+/* MacMint: the window outline is drawn by the Rounded Corners extension; the theme's own line would be cut at the corners */
+window.csd { box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35), 0 7px 12px rgba(0, 0, 0, 0.35), 0 12px 20px rgba(0, 0, 0, 0.35); }
+window.csd:backdrop { box-shadow: 0 3px 6px rgba(0, 0, 0, 0.15), 0 7px 12px rgba(0, 0, 0, 0.15), 0 12px 20px transparent; }
