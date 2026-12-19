@@ -200,13 +200,23 @@ MyExtension.prototype = {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
 			let area = new St.DrawingArea({ reactive: false });
 			panel.actor.get_parent().insert_child_below(area, panel.actor);
-			let bar = { panel: panel, area: area, now: [null, null, null], want: [null, null, null], from: [], t0: [], labels: new Map() };
+			let bar = { panel: panel, area: area, now: [null, null, null], want: [null, null, null], from: [], t0: [], labels: new Map(), full: { v: 0, from: 0, to: 0, t0: 0 } };
 			bar.vis = panel.actor.connect("notify::visible", () => area.visible = panel.actor.visible);
 			area.connect("repaint", () => this._mm_islands_paint(bar));
 			s.bars.push(bar);
 		});
 		s.poll = Mainloop.timeout_add(120, () => { this._mm_islands_measure(); return true; });
 		this._mm_islands_measure();
+	},
+
+	// does a window reach the bar (maximized, or tiled against it)? Then the islands join into one black bar.
+	_mm_touched: function (panel) {
+		let bottom = panel.actor.y + panel.actor.height, ws = global.workspace_manager.get_active_workspace();
+		return ws.list_windows().some(w => {
+			let type = w.get_window_type();
+			if(w.minimized || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;   // normal and dialogs
+			return w.get_frame_rect().y <= bottom + 1;
+		});
 	},
 
 	_mm_islands_measure: function () {
@@ -216,6 +226,8 @@ MyExtension.prototype = {
 		s.bars.forEach(bar => {
 			this._mm_title_watch(bar);
 			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 13;
+			let full = this._mm_touched(bar.panel) ? 1 : 0;
+			if(full !== bar.full.to) { bar.full = { v: bar.full.v, from: bar.full.v, to: full, t0: GLib.get_monotonic_time() }; moved = true; }
 			if(bar.area.width !== w || bar.area.height !== h + 16) bar.area.set_size(w, h + 16);
 			bar.area.set_position(x, a.y);
 			[bar.panel._leftBox, bar.panel._centerBox, bar.panel._rightBox].forEach((box, i) => {
@@ -244,6 +256,12 @@ MyExtension.prototype = {
 							n[k] = bar.from[i][k] + (t[k] - bar.from[i][k]) * e;
 						if(f < 1) busy = true;
 						if(i === 1 && f >= 0.8) this._mm_title_show(bar);
+					}
+					let u = bar.full;
+					if(u.v !== u.to) {
+						let f = Math.min(1, (now - u.t0) / 200000);
+						u.v = u.from + (u.to - u.from) * (1 - Math.pow(1 - f, 3));
+						if(f < 1) busy = true; else u.v = u.to;
 					}
 					bar.area.queue_repaint();
 				});
@@ -315,6 +333,11 @@ MyExtension.prototype = {
 			}
 			cr.closePath();
 		};
+		if(bar.full.v > 0) {
+			cr.rectangle(0, 0, W, h);
+			cr.setSourceRGBA(0, 0, 0, bar.full.v);
+			cr.fill();
+		}
 		bar.now.forEach((n, i) => {
 			if(!n || n[1] - n[0] < (i === 1 ? 2 * R : i === 0 ? h / 2 + F : R + F)) return;
 			path(i, n[0], n[1]);
