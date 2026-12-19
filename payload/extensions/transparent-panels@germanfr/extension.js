@@ -180,10 +180,41 @@ MyExtension.prototype = {
 		return hi > lo ? [lo, hi, count === 1 ? mid : null] : null;
 	},
 
+	// With Islands, menus hang free instead of sticking to the screen edge: the same gap as tiled windows from the
+	// edge and from the bar, so that their corners run parallel to the bar's curve like the windows' do
+	_mm_place_menus: function (on) {
+		let proto = imports.ui.popupMenu.PopupMenu.prototype, ext = this;
+		if(!on) {
+			if(this._mm_place_orig) proto._calculatePosition = this._mm_place_orig;
+			this._mm_place_orig = null;
+			return;
+		}
+		if(this._mm_place_orig) return;
+		let orig = this._mm_place_orig = proto._calculatePosition;
+		proto._calculatePosition = function () {
+			let [x, y] = orig.call(this);
+			try {
+				let s = ext._mm_isl;
+				if(s && this._orientation === St.Side.TOP && !this.sideFlipped) {
+					let m = Main.layoutManager.findMonitorForActor(this.sourceActor);
+					let bar = s.bars.find(b => b.panel.monitorIndex === m.index);
+					if(bar && y <= m.y + bar.panel.actor.height + 1) {   // a menu hanging from the menu bar
+						let w = this.actor.get_preferred_size()[2];
+						y = m.y + bar.panel.actor.height + s.gap;
+						x = Math.round(Math.max(m.x + s.gap, Math.min(x, m.x + m.width - w - s.gap)));
+					}
+				}
+			} catch (e) { global.logError(e); }
+			return [x, y];
+		};
+	},
+
 	_mm_islands_set: function (on) {
 		if(on === !!this._mm_isl) return;
 		if(!on) {
 			let s = this._mm_isl; this._mm_isl = null;
+			this._mm_place_menus(false);
+			if(this._mm_iface) this._mm_popups_load();
 			Mainloop.source_remove(s.poll);
 			if(s.soon) Mainloop.source_remove(s.soon);
 			s.ids.forEach(([o, id]) => o.disconnect(id));
@@ -197,7 +228,8 @@ MyExtension.prototype = {
 			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); b.foot.destroy(); b.sides.forEach(a => a.destroy()); });
 			return;
 		}
-		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11 };
+		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11, gap: 4 };
+		this._mm_place_menus(true);
 		Main.getPanels().forEach(panel => {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
 			let area = new St.DrawingArea({ reactive: false });
@@ -247,6 +279,7 @@ MyExtension.prototype = {
 		let r = on && rc["corner-radius"] ? rc["corner-radius"].value : 0;
 		if(rc["corner-squircle"] && rc["corner-squircle"].value) r *= 1.5;   // as the window corners are drawn
 		let gap = tg.enabled && tg.edges !== false ? tg.gap : 4;
+		if(this._mm_isl) this._mm_isl.gap = gap;
 		return Math.max(11, Math.round(r + gap));
 	},
 
@@ -298,7 +331,10 @@ MyExtension.prototype = {
 		if(!(s.tick++ % 16)) {   // the radius or the gap may have been changed: look again every two seconds
 			this._mm_islands_line();
 			let flare = this._mm_flare();
-			if(flare !== s.flare) { s.flare = flare; s.bars.forEach(b => { b.area.queue_repaint(); b.foot.queue_repaint(); }); }
+			if(flare !== s.flare) {
+				s.flare = flare; s.bars.forEach(b => { b.area.queue_repaint(); b.foot.queue_repaint(); });
+				if(this._mm_iface) this._mm_popups_load();   // menus follow the same curve
+			}
 		}
 		s.bars.forEach(bar => {
 			this._mm_title_watch(bar);
@@ -605,6 +641,8 @@ MyExtension.prototype = {
 		let kinds = { glass: [10, 65, 35, 140], frosted: [4, 80, 55, 110], matte: [4, 100, 100, 100], clear: [3, 65, 40, 100] };
 		let k = kinds[o.style] || kinds.frosted;
 		o.blur = k[0]; o.sat = k[3];
+		// with Islands a menu takes the windows' corner, to lie parallel to the bar's curve
+		o.menuR = this._mm_isl ? Math.max(o.radius + 2, Math.round((this._mm_isl.flare - this._mm_isl.gap) / 1.5)) : o.radius + 2;
 		o.opacity = o.tint >= 0 && o.style !== "matte" ? o.tint : k[o.dark ? 2 : 1];
 		return o;
 	},
@@ -659,8 +697,13 @@ MyExtension.prototype = {
 		let ir = Math.min(r, 7);
 		return `
 .menu, .menu.menu-top, .menu.menu-bottom, .menu.menu-left, .menu.menu-right, .popup-menu, .popup-combo-menu {
-	${q(bg, color(edge || line), r + 2)}; color: ${fg}; border-radius: ${r + 2}px; box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
+	${q(bg, color(edge || line), o.menuR)}; color: ${fg}; border-radius: ${o.menuR}px; box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
 .popup-menu-content { padding: ${z.pad} 0; }
+.appmenu-background .popup-menu-content { padding: 0; }
+/* Cinnamon drops its built-in style of an element as soon as any rule here touches it: repeat the sizes too */
+.appmenu-sidebar { padding: 10px 0px; border-right-width: 1px; border-radius: ${o.menuR + 4}px 0 0 ${o.menuR + 4}px;
+	background-color: ${dark ? "#303030" : "rgba(0,0,0,0.06)"}; border-color: ${dark ? "#333333" : "rgba(0,0,0,0.08)"}; }
+${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
 .popup-menu-item, .menu .popup-menu-item { color: ${fg}; border: none; border-radius: ${Math.min(r, 8)}px; margin: 0 5px; padding: ${z.item}; font-size: ${z.font}; }
 .popup-menu-item:active, .menu .popup-menu-item:active { ${q(o.accent, null, ir)}; color: #ffffff; }
 .popup-menu-item:insensitive, .menu .popup-menu-item:insensitive { background-color: transparent; color: ${dim}; }
@@ -680,6 +723,41 @@ MyExtension.prototype = {
 .notification-button, .notification-button:focus { background-color: rgba(${ink},0.09); color: ${fg}; border: none; border-radius: ${Math.min(r, 8)}px; padding: 4px 10px; }
 .notification-button:hover { ${q(o.accent, null, ir)}; color: #ffffff; }
 .notification-icon-button, .notification-icon-button:focus { background-color: rgba(${ink},0.09); border: none; border-radius: ${Math.min(r, 8)}px; padding: 4px; }
+`;
+	},
+
+	// the Cinnamon theme paints the calendar and the app menu for a dark background: repaint them for a light one
+	_mm_light_css: function (o, fg, dim, ink) {
+		return `
+.calendar, .calendar-month-label, .datemenu-date-label, .calendar-day-base, .calendar-day, .calendar-day-heading, .calendar-week-number, .calendar-day-with-events { color: ${fg}; }
+.calendar-other-month-day { color: rgba(${ink},0.30); }
+.calendar-day-base:hover { color: ${o.accent}; }
+.calendar-today, .calendar-today:hover { color: #ffffff; background-color: ${o.accent}; }
+.calendar-main-box { margin: 8px; color: ${fg}; }
+.calendar-events-date-label { font-weight: 700; font-size: 1.182em; text-align: center; color: ${fg}; }
+.calendar-events-no-events-label { font-weight: 700; font-size: 1.364em; text-align: center; margin-top: 16px; color: ${dim}; }
+.calendar-events-no-events-icon { icon-size: 128px; color: ${dim}; }
+.calendar-event-summary { color: ${fg}; }
+.calendar-event-time { color: ${dim}; }
+.calendar-event-countdown { font-weight: 400; font-size: 0.818em; color: ${dim}; }
+.appmenu-application-button, .appmenu-category-button, .appmenu-application-button-selected, .appmenu-category-button-selected, .appmenu-category-button-greyed { padding: 6px; spacing: 4px; border-radius: 8px; color: ${fg}; }
+.appmenu-sidebar-button { padding: 3px 6px; margin: 0 10px; spacing: 4px; border-radius: 8px; color: ${fg}; }
+.appmenu-sidebar-button:hover { background-color: rgba(${ink},0.08); }
+.appmenu-sidebar .popup-menu-item { color: ${fg}; }
+.appmenu-sidebar StLabel, .appmenu-sidebar-user-box StIcon { color: ${fg}; }
+.appmenu-sidebar .appmenu-system-button-shutdown StIcon { color: #ffffff; }
+.appmenu-application-button-description { font-weight: 400; font-size: 0.818em; color: ${dim}; }
+.appmenu-application-button-selected { color: #ffffff; background-color: ${o.accent}; }
+.appmenu-application-button-selected .appmenu-application-button-description { color: #ffffff; }
+.appmenu-category-button-selected { background-color: rgba(${ink},0.10); }
+.appmenu-category-button-greyed { font-style: italic; color: ${dim}; }
+.appmenu-sidebar .appmenu-system-button { padding: 8.4px; border-radius: 9999px; color: ${fg}; background-color: rgba(${ink},0.10); border: 1px solid rgba(${ink},0.10); }
+.appmenu-sidebar .appmenu-system-button:hover { background-color: rgba(${ink},0.18); }
+.appmenu-sidebar .appmenu-system-button-shutdown { color: #ffffff; background-color: #c01c28; }
+.appmenu-sidebar .appmenu-system-button-shutdown:hover { background-color: #d61f2d; }
+#appmenu-search-entry { min-height: 22px; border-radius: 8px; padding: 6px 9px; caret-size: 1px; color: ${fg}; caret-color: ${fg}; background-color: rgba(${ink},0.06); border: 1px solid rgba(${ink},0.12); }
+#appmenu-search-entry:focus { border-color: ${o.accent}; }
+.appmenu-search-entry-icon { icon-size: 1.091em; color: ${dim}; }
 `;
 	},
 
@@ -720,7 +798,7 @@ MyExtension.prototype = {
 			             "allow-transparent-color-popup": false, "allow-transparent-color-notifications": false };
 			["popup", "notification"].forEach(n => {
 				want[n + "-blendColor"] = color; want[n + "-opacity"] = 0; want[n + "-blurType"] = o.blur;
-				want[n + "-radius"] = o.radius + (n === "popup" ? 2 : 0); want[n + "-saturation"] = o.sat;
+				want[n + "-radius"] = n === "popup" ? o.menuR : o.radius; want[n + "-saturation"] = o.sat;
 				want[n + "-grain"] = o.style === "frosted" ? 2 : 0;
 			});
 			let changed = false;
