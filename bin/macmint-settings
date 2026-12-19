@@ -40,6 +40,13 @@ DEFAULT_ACCENT = "#0a84ff"
 
 
 def make_css(ACCENT):
+    name = Gtk.Settings.get_default().get_property("gtk-theme-name") or ""
+    light = "" if any(w in name.lower() for w in ("dark", "black", "matte")) else """
+window.mm-win { background: #ececee; }
+window.mm-win viewport, window.mm-win stack, window.mm-win scrolledwindow { background: transparent; }
+window.mm-win .mm-sidebar { background: #e3e3e6; }
+window.mm-win .mm-card { background: #ffffff; border: 1px solid rgba(0,0,0,0.14); box-shadow: 0 1px 3px rgba(0,0,0,0.07); }
+"""
     return f"""
 .mm-sidebar {{ background: alpha(@theme_fg_color, 0.045); border-right: 1px solid alpha(@theme_fg_color, 0.10); }}
 .mm-sidebar list, .mm-sidebar row {{ background: transparent; }}
@@ -57,6 +64,7 @@ def make_css(ACCENT):
 .mm-b6 {{ background: #ff453a; }}
 .mm-choice {{ background: transparent; border: 2px solid transparent; border-radius: 14px; padding: 6px; box-shadow: none; }}
 .mm-choice:checked {{ border-color: {ACCENT}; background: alpha({ACCENT}, 0.10); }}
+.mm-choice label, .mm-choice:checked label {{ color: @theme_fg_color; text-shadow: none; }}
 button.mm-primary {{ background: {ACCENT}; color: #ffffff; border-radius: 8px; border: none; padding: 5px 18px;
                     font-weight: 600; box-shadow: none; text-shadow: none; }}
 button.mm-primary:disabled {{ opacity: .45; }}
@@ -71,7 +79,7 @@ flowboxchild:selected {{ background: {ACCENT}; }}
 .mm-banner {{ background: {ACCENT}; color: #fff; border-radius: 10px; padding: 8px 14px; }}
 .mm-banner label {{ color: #fff; font-weight: 600; }}
 .mm-danger {{ background: #ff453a; color: #fff; border-radius: 7px; padding: 4px 14px; border: none; }}
-"""
+""" + light
 
 
 def gget(schema, key, default=""):
@@ -383,6 +391,7 @@ def draw_mode(light):
 class Win(Gtk.Window):
     def __init__(self):
         super().__init__(title="MacMint Settings")
+        self.get_style_context().add_class("mm-win")
         w0, h0 = 900, 720
         try:
             ws = json.load(open(WINCFG)); w0, h0 = int(ws["w"]), int(ws["h"])
@@ -395,6 +404,8 @@ class Win(Gtk.Window):
         self.connect("destroy", lambda *_: self._save_size())
         self.css_prov = Gtk.CssProvider(); self.css_prov.load_from_data(make_css(DEFAULT_ACCENT).encode())
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css_prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gtk.Settings.get_default().connect("notify::gtk-theme-name",   # light and dark have their own card colours
+            lambda *_: self.css_prov.load_from_data(make_css(getattr(self, "accent", None) or DEFAULT_ACCENT).encode()))
 
         self.saved = {}
         try:
@@ -423,7 +434,8 @@ class Win(Gtk.Window):
         self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         for key, title, ic, color, builder in pages:
             sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-            sc.add(builder()); self.stack.add_named(sc, key)
+            page = builder()
+            sc.add(self.fold_sections(page) if key in ("appearance", "menubar") else page); self.stack.add_named(sc, key)
             row = Gtk.ListBoxRow(); row.get_style_context().add_class("mm-side-row"); row.key = key
             h = Gtk.Box(spacing=10); h.pack_start(badge(ic, color), False, False, 0)
             h.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
@@ -1295,7 +1307,7 @@ class Win(Gtk.Window):
     # ------------------------------------------------------------------ Menus and notifications
     def popup_section(self, box):
         """The look of menus and notification cards: the panel extension reads ~/.config/macmint/popups.json live."""
-        o = {"style": "frosted", "glass_dark": True, "tint": -1, "radius": 12, "border": True, "border_opacity": 12, "size": "compact"}
+        o = {"style": "frosted", "glass_dark": True, "tint": -1, "radius": 12, "border": True, "border_opacity": 20, "size": "compact"}
         try:
             o.update(json.load(open(POPUP_OPTS)))
         except (OSError, ValueError):
@@ -2103,15 +2115,36 @@ class Win(Gtk.Window):
         wrap.chev = chev
         return wrap
 
-    def collapsible(self, box, title, content):
+    def fold_sections(self, box):
+        """Turn every section of a page into a foldable one; only the first starts open."""
+        groups, lead = [], []
+        for w in box.get_children():
+            if isinstance(w, Gtk.Label) and w.get_style_context().has_class("mm-section"):
+                groups.append((w.get_label(), []))
+            else:
+                (groups[-1][1] if groups else lead).append(w)
+        if len(groups) < 2:
+            return box
+        for w in box.get_children():
+            box.remove(w)
+        for w in lead:
+            box.pack_start(w, False, False, 0)
+        for i, (title, items) in enumerate(groups):
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
+            for w in items:
+                content.pack_start(w, False, False, 0)
+            self.collapsible(box, title, content, i == 0)
+        return box
+
+    def collapsible(self, box, title, content, opened=False):
         """A section heading with an arrow; the content stays folded until you open it."""
         hb = Gtk.Button(relief=Gtk.ReliefStyle.NONE, halign=Gtk.Align.START); hb.get_style_context().add_class("mm-fold")
         row = Gtk.Box(spacing=6)
         lab = Gtk.Label(label=title.upper(), xalign=0); lab.get_style_context().add_class("mm-section")
-        arrow = Gtk.Image.new_from_icon_name("pan-end-symbolic", Gtk.IconSize.BUTTON)
+        arrow = Gtk.Image.new_from_icon_name("pan-down-symbolic" if opened else "pan-end-symbolic", Gtk.IconSize.BUTTON)
         row.pack_start(arrow, False, False, 0); row.pack_start(lab, False, False, 0); hb.add(row)
         rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=200)
-        content.show_all(); rev.add(content)
+        content.show_all(); rev.add(content); rev.set_reveal_child(opened)
         def toggle(*_):
             on = not rev.get_reveal_child(); rev.set_reveal_child(on)
             arrow.set_from_icon_name("pan-down-symbolic" if on else "pan-end-symbolic", Gtk.IconSize.BUTTON)
