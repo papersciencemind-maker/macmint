@@ -163,7 +163,7 @@ MyExtension.prototype = {
 	},
 
 	_mm_extent: function (box) {
-		let lo = Infinity, hi = -Infinity, pending = null;
+		let lo = Infinity, hi = -Infinity, pending = null, count = 0, mid = 0;
 		box.get_children().forEach(applet => {
 			// a separator counts, and is seen, only when something follows it
 			if(/separator/.test(applet.get_style_class_name() || "") || (applet._applet && applet._applet._uuid === "separator@cinnamon.org")) {
@@ -174,9 +174,10 @@ MyExtension.prototype = {
 			if(isNaN(x) || w < 2) return;
 			if(pending) { this._mm_isl.seps.add(pending); pending.opacity = 255; pending = null; }
 			lo = Math.min(lo, x); hi = Math.max(hi, x + w);
+			count++; mid = x + w / 2;
 		});
 		if(pending) { this._mm_isl.seps.add(pending); pending.opacity = 0; }
-		return hi > lo ? [lo, hi] : null;
+		return hi > lo ? [lo, hi, count === 1 ? mid : null] : null;
 	},
 
 	_mm_islands_set: function (on) {
@@ -186,6 +187,11 @@ MyExtension.prototype = {
 			Mainloop.source_remove(s.poll);
 			if(s.anim) Mainloop.source_remove(s.anim);
 			s.seps.forEach(a => { try { a.opacity = 255; } catch (e) {} });
+			s.bars.forEach(b => {
+				if(b.soon) Mainloop.source_remove(b.soon);
+				b.labels.forEach(([text, id]) => { try { text.disconnect(id); } catch (e) {} });
+				try { b.panel._centerBox.remove_all_transitions(); b.panel._centerBox.opacity = 255; } catch (e) {}
+			});
 			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); });
 			return;
 		}
@@ -194,7 +200,7 @@ MyExtension.prototype = {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
 			let area = new St.DrawingArea({ reactive: false });
 			panel.actor.get_parent().insert_child_below(area, panel.actor);
-			let bar = { panel: panel, area: area, now: [null, null, null], want: [null, null, null] };
+			let bar = { panel: panel, area: area, now: [null, null, null], want: [null, null, null], from: [], t0: [], labels: new Map() };
 			bar.vis = panel.actor.connect("notify::visible", () => area.visible = panel.actor.visible);
 			area.connect("repaint", () => this._mm_islands_paint(bar));
 			s.bars.push(bar);
@@ -208,39 +214,73 @@ MyExtension.prototype = {
 		if(!s) return;
 		let moved = false;
 		s.bars.forEach(bar => {
+			this._mm_title_watch(bar);
 			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 13;
 			if(bar.area.width !== w || bar.area.height !== h + 16) bar.area.set_size(w, h + 16);
 			bar.area.set_position(x, a.y);
 			[bar.panel._leftBox, bar.panel._centerBox, bar.panel._rightBox].forEach((box, i) => {
 				let e = this._mm_extent(box);
 				let t = e && [e[0] - x - pad, e[1] - x + pad];
-				if(t && i === 0) t[0] = 0;
+				// left: the round corner is drawn around the menu button itself (same centre, half the bar in radius)
+				if(t && i === 0) t = [0, e[2] !== null ? e[2] - x + h / 2 : e[1] - x + 8];
 				if(t && i === 2) t[1] = w;
 				if(JSON.stringify(t) !== JSON.stringify(bar.want[i])) {
-					bar.want[i] = t; moved = true;
-					if(!bar.now[i] && t) bar.now[i] = i === 1 ? [(t[0] + t[1]) / 2, (t[0] + t[1]) / 2] : i ? [w, w] : [0, 0];
+					bar.want[i] = t; moved = true; bar.t0[i] = GLib.get_monotonic_time();
+					bar.from[i] = bar.now[i] ? bar.now[i].slice() : null;
+					if(!bar.now[i] && t) bar.from[i] = (bar.now[i] = i === 1 ? [(t[0] + t[1]) / 2, (t[0] + t[1]) / 2] : i ? [w, w] : [0, 0]).slice();
 				}
 			});
 		});
 		if(moved && !s.anim)
 			s.anim = Mainloop.timeout_add(16, () => {
-				let busy = false;
+				let busy = false, now = GLib.get_monotonic_time();
 				s.bars.forEach(bar => {
 					for(let i = 0; i < 3; i++) {
 						let n = bar.now[i], t = bar.want[i];
 						if(!n) continue;
 						if(!t) { bar.now[i] = null; continue; }
-						for(let k = 0; k < 2; k++) {
-							let d = t[k] - n[k];
-							if(Math.abs(d) < 0.6) n[k] = t[k];
-							else { n[k] += d * 0.24; busy = true; }
-						}
+						let f = Math.min(1, (now - bar.t0[i]) / 240000), e = 1 - Math.pow(1 - f, 3);   // ease out
+						for(let k = 0; k < 2; k++)
+							n[k] = bar.from[i][k] + (t[k] - bar.from[i][k]) * e;
+						if(f < 1) busy = true;
+						if(i === 1 && f >= 0.8) this._mm_title_show(bar);
 					}
 					bar.area.queue_repaint();
 				});
 				if(!busy) s.anim = 0;
 				return busy;
 			});
+		s.bars.forEach(bar => {   // nothing to grow: show the title again at once
+			if(!s.anim) this._mm_title_show(bar);
+		});
+	},
+
+	// The title waits for its island: hidden when a text of another width arrives, faded in once the shape is there.
+	_mm_title_watch: function (bar) {
+		let box = bar.panel._centerBox;
+		let visit = a => {
+			if(a.get_clutter_text && !bar.labels.has(a)) {
+				let text = a.get_clutter_text();
+				bar.labels.set(a, [text, text.connect("text-changed", () => {
+					let width = a.get_preferred_width(-1)[1];
+					if(Math.abs(width - (bar.textw || 0)) < 8) return;   // same size (a counter, a percentage): no blink
+					bar.textw = width;
+					box.remove_all_transitions();
+					box.opacity = 0; bar.hidden = true;
+					if(bar.soon) Mainloop.source_remove(bar.soon);
+					bar.soon = Mainloop.timeout_add(30, () => { bar.soon = 0; this._mm_islands_measure(); return false; });
+				})]);
+				a.connect("destroy", () => bar.labels.delete(a));
+			}
+			if(a.get_children) a.get_children().forEach(visit);
+		};
+		visit(box);
+	},
+
+	_mm_title_show: function (bar) {
+		if(!bar.hidden || bar.soon) return;
+		bar.hidden = false;
+		bar.panel._centerBox.ease({ opacity: 255, duration: 150, mode: imports.gi.Clutter.AnimationMode.EASE_OUT_QUAD });
 	},
 
 	_mm_islands_paint: function (bar) {
@@ -255,10 +295,11 @@ MyExtension.prototype = {
 		};
 		const P = Math.PI;
 		let path = (i, l, r) => {
-			if(i === 0) {           // left: flush with the left edge, flaring down along it
+			if(i === 0) {           // left: flush with the left edge, flaring down along it; round like the menu button
+				let C = h / 2;
 				cr.moveTo(0, 0); cr.lineTo(r + F, 0);
 				arc(r + F, F, F, 1.5 * P, P);
-				arc(r - R, h - R, R, 0, 0.5 * P);
+				cr.arc(r - C, h - C, C, 0, 0.5 * P);
 				arc(F, h + F, F, 1.5 * P, P);
 			} else if(i === 2) {    // right: the mirror image
 				cr.moveTo(W, 0); cr.lineTo(l - F, 0);
@@ -275,7 +316,7 @@ MyExtension.prototype = {
 			cr.closePath();
 		};
 		bar.now.forEach((n, i) => {
-			if(!n || n[1] - n[0] < (i === 1 ? 2 * R : R + F)) return;
+			if(!n || n[1] - n[0] < (i === 1 ? 2 * R : i === 0 ? h / 2 + F : R + F)) return;
 			path(i, n[0], n[1]);
 			cr.setSourceRGBA(0, 0, 0, 1);
 			cr.fill();
