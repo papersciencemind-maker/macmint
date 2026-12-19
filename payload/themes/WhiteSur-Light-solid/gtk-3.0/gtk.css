@@ -2,10 +2,12 @@
 headerbar.default-decoration { min-height: 36px; }
 
 /* MacMint: the window outline is drawn by the Rounded Corners extension; the theme's own line would be cut at the corners */
-decoration { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.15), 0 8px 8px 0 rgba(0, 0, 0, 0.15), 0 16px 16px 0 rgba(0, 0, 0, 0.15); }
-decoration:backdrop { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.08), 0 8px 8px 0 rgba(0, 0, 0, 0.08), 0 16px 16px 0 transparent; }
-.tiled decoration, .tiled-top decoration, .tiled-right decoration, .tiled-bottom decoration, .tiled-left decoration { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.15); }
-.tiled decoration:backdrop, .tiled-top decoration:backdrop, .tiled-right decoration:backdrop, .tiled-bottom decoration:backdrop, .tiled-left decoration:backdrop { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.08); }
+window.csd > decoration { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.15), 0 8px 8px 0 rgba(0, 0, 0, 0.15), 0 16px 16px 0 rgba(0, 0, 0, 0.15); }
+window.csd > decoration:backdrop { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.08), 0 8px 8px 0 rgba(0, 0, 0, 0.08), 0 16px 16px 0 transparent; }
+window.csd.tiled > decoration, window.csd.tiled-top > decoration, window.csd.tiled-right > decoration, window.csd.tiled-bottom > decoration, window.csd.tiled-left > decoration { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.15); }
+window.csd.tiled > decoration:backdrop, window.csd.tiled-top > decoration:backdrop, window.csd.tiled-right > decoration:backdrop, window.csd.tiled-bottom > decoration:backdrop, window.csd.tiled-left > decoration:backdrop { box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.08); }
+window.csd.maximized > decoration, window.csd.fullscreen > decoration, window.csd.maximized > decoration:backdrop, window.csd.fullscreen > decoration:backdrop { box-shadow: none; }
+.ssd decoration, .ssd decoration:backdrop, .ssd decoration.backdrop { box-shadow: none; }
 
 /* MacMint: keep the bottom bar of the file manager and the terminal's text clear of the rounded corners */
 .nemo-window > * > * > box > button { margin-top: 2px; margin-bottom: 4px; }
