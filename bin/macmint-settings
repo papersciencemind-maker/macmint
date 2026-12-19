@@ -107,6 +107,7 @@ button.mm-primary {{ background: {ACCENT}; color: #ffffff; border-radius: 8px; b
                     font-weight: 600; box-shadow: none; text-shadow: none; }}
 button.mm-primary:disabled {{ opacity: .45; }}
 button.mm-soft {{ border-radius: 8px; padding: 5px 14px; }}
+button.mm-head {{ border: none; background: none; box-shadow: none; padding: 2px 6px; }}
 button.mm-chevron {{ padding: 2px 4px; min-width: 0; min-height: 0; border: none; background: none; box-shadow: none; opacity: .6; }}
 button.mm-chevron:hover {{ opacity: 1; }}
 button.mm-fold {{ padding: 2px 0; border: none; background: none; box-shadow: none; }}
@@ -687,8 +688,7 @@ class Win(Gtk.Window):
         self.update_icon_preview(self.icons.get_active_text())
         self.cursors = ThemePicker()
         self.cursors.set_items(theme_dirs("cursors"), s.get("cursor_theme") or gget(IFACE, "cursor-theme"))
-        self.cursor_strip = Gtk.Box(spacing=18, halign=Gtk.Align.CENTER)
-        cstrip_row = Gtk.Box(); cstrip_row.get_style_context().add_class("mm-row"); cstrip_row.pack_start(self.cursor_strip, True, True, 0)
+        self.cursor_strip = Gtk.Box(spacing=12, valign=Gtk.Align.CENTER)   # sits on the Cursor row, left of the list
         self.update_cursor_preview(self.cursors.get_active_text())
         # live preview: what you pick is shown at once; Apply keeps it, closing without Apply puts it back
         self.live_cur = {}
@@ -712,8 +712,9 @@ class Win(Gtk.Window):
         web = Gtk.Button(label="Browse online"); web.get_style_context().add_class("mm-soft")
         web.connect("clicked", lambda *_: subprocess.Popen(["xdg-open", "https://www.gnome-look.org/browse?cat=132"]))
         ib = Gtk.Box(spacing=8); ib.pack_start(web, False, False, 0); ib.pack_start(inst, False, False, 0)
+        cpick = Gtk.Box(spacing=18); cpick.pack_start(self.cursor_strip, False, False, 0); cpick.pack_start(self.cursors, False, False, 0)
         self.card(box, [self.row("Icon pack", self.icons, "Shown right away · press Apply to keep it"), strip_row,
-                        self.row("Cursor", self.cursors), cstrip_row,
+                        self.row("Cursor", cpick),
                         self.row("Cursor size", self.cursor_size, "In pixels (24 is the usual size, 32 to 48 is easier to see on a high-resolution screen). Shown right away."),
                         self.row("Install a pack", ib, "Icon or cursor theme from a .tar.gz, .tar.xz or .zip")])
 
@@ -936,6 +937,8 @@ class Win(Gtk.Window):
         for names in self.CURSORS:
             pb = cursor_pixbuf(name, names) if name else None
             if pb:
+                if pb.get_height() > 36:   # a large cursor size must not make the row grow
+                    pb = pb.scale_simple(max(1, pb.get_width() * 36 // pb.get_height()), 36, GdkPixbuf.InterpType.BILINEAR)
                 img = Gtk.Image.new_from_pixbuf(pb); img.set_tooltip_text(names[0])
                 self.cursor_strip.pack_start(img, False, False, 0)
         if not self.cursor_strip.get_children():
@@ -2504,7 +2507,53 @@ class Win(Gtk.Window):
                         self.row("Status", bx, None),
                         self.row("Tell me when an update is out", self.auto_sw, "A notification at login, at most once per version.")])
         self.upd_msg.set_margin_start(4); box.pack_start(self.upd_msg, False, False, 0)
+        self.about_card(box)
         return box
+
+    ABOUT = "https://github.com/papersciencemind-maker/"
+    FAMILY = [("glimmer", "Glimmer", "Spotlight-style launcher: apps, files, calculations and web search"),
+              ("wavedock", "WaveDock", "The dock at the bottom, with macOS-style wave zoom"),
+              ("glassdeck", "GlassDeck", "Control Center in the top-right corner"),
+              ("hina", "Hina (beta)", "Just for fun: a little AI companion living on your desktop")]
+
+    def about_card(self, box):
+        """A folded card, closed until asked for: what MacMint is, where it is going, and its companions."""
+        def text(t, cls=None):
+            l = Gtk.Label(label=t, xalign=0, wrap=True, max_width_chars=70)
+            if cls: l.get_style_context().add_class(cls)
+            return l
+        def link(url, label):
+            b = Gtk.LinkButton.new_with_label(url, label); b.set_halign(Gtk.Align.END); b.set_valign(Gtk.Align.CENTER)
+            return b
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10); body.get_style_context().add_class("mm-row")
+        for t, cls in (("MacMint gives Linux Mint (Cinnamon) the look and feel of macOS: windows, menu bar, dock, fonts and icons, set up from one app.", None),
+                       ("WHERE IT IS GOING", "mm-section"),
+                       ("Calm, polished and consistent, while it stays Mint underneath: the same soft corners everywhere, changes you can preview before you keep them, "
+                        "an easy way back, and a light footprint. Free and open source (GPL-3.0).", None),
+                       ("COMPANION APPS", "mm-section")):
+            body.pack_start(text(t, cls), False, False, 0)
+        for repo, name, what in self.FAMILY:
+            h = Gtk.Box(spacing=12); v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+            v.pack_start(text(name), False, False, 0); v.pack_start(text(what, "mm-sub"), False, False, 0)
+            h.pack_start(v, True, True, 0); h.pack_end(link(self.ABOUT + repo, "GitHub"), False, False, 0)
+            body.pack_start(h, False, False, 0)
+        end = Gtk.Box(spacing=12); end.pack_start(text("Thank you for trying it. Enjoy your Mint!"), True, True, 0)
+        end.pack_end(link(self.ABOUT + "macmint", "MacMint on GitHub"), False, False, 0)
+        body.pack_start(Gtk.Separator(), False, False, 0); body.pack_start(end, False, False, 0)
+
+        rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=200); rev.add(body)
+        head = Gtk.Button(); head.get_style_context().add_class("mm-head"); head.set_relief(Gtk.ReliefStyle.NONE)
+        arrow = Gtk.Image.new_from_icon_name("pan-end-symbolic", Gtk.IconSize.MENU)
+        h = Gtk.Box(spacing=10, margin=8); h.pack_start(text("About MacMint"), True, True, 0); h.pack_end(arrow, False, False, 0)
+        head.add(h)
+        def toggle(*_):
+            on = not rev.get_reveal_child(); reveal(rev, on)
+            arrow.set_from_icon_name("pan-down-symbolic" if on else "pan-end-symbolic", Gtk.IconSize.MENU)
+        head.connect("clicked", toggle)
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); c.connect("draw", paint_card)
+        c.pack_start(head, False, False, 0); c.pack_start(rev, False, False, 0)
+        box.pack_start(c, False, False, 0)
+        self.about_toggle = toggle
 
     # ------------------------------------------------------------------ actions
     def collect(self):
