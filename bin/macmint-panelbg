@@ -24,7 +24,7 @@ STATE = os.path.expanduser("~/.config/macmint/panelbg.json")
 STYLE_FILE = os.path.expanduser("~/.config/macmint/panelbg.style")
 MAP = {"color": "panel-semi-transparent", "auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
 WEIGHT = {"regular": 400, "medium": 500, "semibold": 600}
-DEFAULT = {"shape": "standard", "island_border": False, "style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
+DEFAULT = {"shape": "standard", "island_border": False, "island_border_opacity": 100, "island_border_width": 2, "style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
            "color": "#0a84ff", "color_src": "accent", "opacity": 60,
            "title_size": 0, "clock_size": 0, "def_title": 0, "def_clock": 0}
 
@@ -46,6 +46,8 @@ def load_state():
     d["text_shadow"] = max(0, min(100, int(d["text_shadow"])))
     d["weight"] = d["weight"] if d["weight"] in WEIGHT else "regular"
     d["opacity"] = max(0, min(100, int(d["opacity"])))
+    d["island_border_opacity"] = max(10, min(100, int(d["island_border_opacity"])))
+    d["island_border_width"] = max(1, min(4, int(d["island_border_width"])))
     for k in ("def_title", "def_clock"):
         d[k] = int(d[k]) if 8 <= int(d[k]) <= 24 else 0
     for k in ("title_size", "clock_size"):
@@ -117,7 +119,7 @@ def look(d):
     if islands:
         cls.append("mm-islands")
         if d["island_border"]:
-            cls.append("mm-ib")
+            cls += ["mm-ib", f"mm-ibo{d['island_border_opacity']}", f"mm-ibw{d['island_border_width']}"]
     if d["clock_size"]:
         cls.append(f"mm-cs{d['clock_size']}")
     if d["title_size"]:

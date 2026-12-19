@@ -813,6 +813,11 @@ class Win(Gtk.Window):
             bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
         self.pb_border = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(pb.get("island_border")))
         self.pb_border.connect("notify::active", lambda *_: self.preview_panelbg())
+        self.pb_bop = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
+        self.pb_bop.set_value(pb.get("island_border_opacity", 100)); self.pb_bop.set_size_request(180, -1); self.pb_bop.set_value_pos(Gtk.PositionType.RIGHT)
+        self.pb_bw = Gtk.SpinButton.new_with_range(1, 4, 1); self.pb_bw.set_value(pb.get("island_border_width", 2))
+        for w_ in (self.pb_bop, self.pb_bw):
+            w_.connect("value-changed", lambda *_: self.preview_panelbg())
         pseg, self.get_panelbg, self.panelbg_btns = self.segmented(
             [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted"), ("color", "Color")], pb["style"])
         self.pb_strength = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
@@ -1244,7 +1249,7 @@ class Win(Gtk.Window):
         c = self.pb_color.get_rgba()
         custom = "#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
         src = self.get_pbsrc()
-        return {"shape": self.get_pbshape(), "island_border": self.pb_border.get_active(), "style": self.get_panelbg(), "strength": int(self.pb_strength.get_value()),
+        return {"shape": self.get_pbshape(), "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.get_panelbg(), "strength": int(self.pb_strength.get_value()),
                 "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight(),
                 "color_src": src, "color": (self.accent or DEFAULT_ACCENT) if src == "accent" else custom,
                 "opacity": int(self.pb_opacity.get_value()),
@@ -1350,8 +1355,13 @@ class Win(Gtk.Window):
         box = self.page("Menu bar")
         self.section(box, "Size")
         r_shape = self.row("Shape", self.pb_shape_row, "Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons")
-        r_border = self.row("Accent border", self.pb_border, "Experimental · outline the islands and screen corners in your accent color")
-        self.card(box, [r_shape, r_border, self.menubar_rows[0]])
+        r_border = self.row("Accent border", self.pb_border, "Experimental · a frame in your accent color around the islands and the screen edges")
+        bwbox = Gtk.Box(spacing=6); bwbox.add(self.pb_bw); bwbox.add(Gtk.Label(label="px"))
+        r_bop = self.row("Border opacity", self.pb_bop); r_bw = self.row("Border thickness", bwbox)
+        self.card(box, [r_shape, self.menubar_rows[0]])
+        self.section(box, "Border")
+        self.card(box, [r_border, r_bop, r_bw])
+        frame_group = box.get_children()[-2:]   # heading and card: islands only
         pseg, strength, tshadow, wseg, csrc_box, opacity = self.pb_widgets
         self.section(box, "Background")
         r_str = self.row("Darkness", strength, "How dark the fade (Shadow) or the bar (Tinted) is · helps on bright wallpapers")
@@ -1387,13 +1397,16 @@ class Win(Gtk.Window):
         def sync(*_):
             bar = self.get_pbshape() == "standard"   # islands are always black: no background to choose
             self.vis(self.menubar_rows[1], bar)
-            self.vis(r_border, not bar)
+            for w_ in frame_group:
+                w_.set_no_show_all(bar); w_.set_visible(not bar)
+            self.vis(r_bop, not bar and self.pb_border.get_active()); self.vis(r_bw, not bar and self.pb_border.get_active())
             for w_ in bg_group:
                 w_.set_no_show_all(not bar); w_.set_visible(bar)
             self.vis(r_str, bar and self.get_panelbg() in ("shadow", "tinted"))
             self.vis(r_col, bar and self.get_panelbg() == "color"); self.vis(r_op, bar and self.get_panelbg() == "color")
         for b in list(self.panelbg_btns.values()) + list(self.pbshape_btns.values()):
             b.connect("toggled", sync)
+        self.pb_border.connect("notify::active", sync)
         sync()
         self.popup_section(box)
         return box

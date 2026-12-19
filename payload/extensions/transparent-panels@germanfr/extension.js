@@ -194,7 +194,7 @@ MyExtension.prototype = {
 				b.labels.forEach(([text, id]) => { try { text.disconnect(id); } catch (e) {} });
 				try { b.panel._centerBox.remove_all_transitions(); b.panel._centerBox.opacity = 255; } catch (e) {}
 			});
-			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); b.foot.destroy(); });
+			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); b.foot.destroy(); b.sides.forEach(a => a.destroy()); });
 			return;
 		}
 		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11 };
@@ -202,11 +202,17 @@ MyExtension.prototype = {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
 			let area = new St.DrawingArea({ reactive: false });
 			panel.actor.get_parent().insert_child_below(area, panel.actor);
-			let bar = { panel: panel, area: area, now: [null, null, null], want: [null, null, null], from: [], t0: [], labels: new Map(), low: [{ v: 1, from: 1, to: 1, t0: 0 }, { v: 1, from: 1, to: 1, t0: 0 }], full: { v: 0, from: 0, to: 0, t0: 0 } };
+			let bar = { panel: panel, area: area, now: [null, null, null], want: [null, null, null], from: [], t0: [], labels: new Map(), low: [{ v: 1, from: 1, to: 1, t0: 0 }, { v: 1, from: 1, to: 1, t0: 0 }], full: { v: 0, from: 0, to: 0, t0: 0 },
+			            edge: [0, 1, 2].map(() => ({ v: 1, from: 1, to: 1, t0: 0 })) };   // left, right, bottom screen edge free
+			bar.sides = [0, 1].map(() => {   // the outline down the two sides of the screen
+				let side = new St.Widget({ reactive: false, visible: false });
+				panel.actor.get_parent().insert_child_below(side, panel.actor);
+				return side;
+			});
 			bar.foot = new St.DrawingArea({ reactive: false });
 			panel.actor.get_parent().insert_child_below(bar.foot, panel.actor);
 			bar.foot.connect("repaint", () => this._mm_islands_foot(bar));
-			bar.vis = panel.actor.connect("notify::visible", () => area.visible = bar.foot.visible = panel.actor.visible);
+			bar.vis = panel.actor.connect("notify::visible", () => { area.visible = bar.foot.visible = panel.actor.visible; this._mm_islands_sides(bar); });
 			area.connect("repaint", () => this._mm_islands_paint(bar));
 			s.bars.push(bar);
 		});
@@ -256,6 +262,35 @@ MyExtension.prototype = {
 		});
 	},
 
+	// does a window lie over this screen edge (0 left, 1 right, 2 bottom), where the outline would cross it?
+	_mm_edge_taken: function (panel, k) {
+		let m = Main.layoutManager.monitors[panel.monitorIndex], ws = global.workspace_manager.get_active_workspace();
+		let lw = this._mm_isl.line ? this._mm_isl.line.w : 2;
+		return ws.list_windows().some(w => {
+			let type = w.get_window_type();
+			if(w.minimized || !w.showing_on_its_workspace() || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;
+			if(w.get_maximized() === 3) return true;
+			let r = w.get_frame_rect();
+			return k === 0 ? r.x < m.x + lw : k === 1 ? r.x + r.width > m.x + m.width - lw : r.y + r.height > m.y + m.height - lw;
+		});
+	},
+
+	// the two vertical runs of the outline, from where the bar's flow ends to where the bottom corner begins
+	_mm_islands_sides: function (bar) {
+		let s = this._mm_isl;
+		if(!s) return;
+		let line = s.line, m = Main.layoutManager.monitors[bar.panel.monitorIndex], a = bar.panel.actor;
+		bar.sides.forEach((side, k) => {
+			let alpha = line ? line.a * bar.edge[k].v * (1 - bar.full.v) : 0;
+			let y0 = Math.round(a.y + a.height + s.flare * (1 - bar.full.v)), y1 = Math.round(m.y + m.height - s.flare * bar.low[k].v);
+			side.visible = a.visible && alpha > 0.01 && y1 > y0;
+			if(!side.visible) return;
+			side.set_position(k ? m.x + m.width - line.w : m.x, y0);
+			side.set_size(line.w, y1 - y0);
+			side.set_style("background-color: rgba(" + line.css + "," + alpha.toFixed(3) + ");");
+		});
+	},
+
 	_mm_islands_measure: function () {
 		let s = this._mm_isl;
 		if(!s) return;
@@ -274,11 +309,16 @@ MyExtension.prototype = {
 				let want = this._mm_corner_taken(bar.panel, side) ? 0 : 1;
 				if(want !== u.to) { u.from = u.v; u.to = want; u.t0 = GLib.get_monotonic_time(); moved = true; }
 			});
+			bar.edge.forEach((u, k) => {
+				let want = this._mm_edge_taken(bar.panel, k) ? 0 : 1;
+				if(want !== u.to) { u.from = u.v; u.to = want; u.t0 = GLib.get_monotonic_time(); moved = true; }
+			});
 			let m = Main.layoutManager.monitors[bar.panel.monitorIndex];
 			if(bar.foot.width !== m.width || bar.foot.height !== s.flare) bar.foot.set_size(m.width, s.flare);
 			bar.foot.set_position(m.x, m.y + m.height - s.flare);
 			if(bar.area.width !== w || bar.area.height !== h + s.flare + 2) bar.area.set_size(w, h + s.flare + 2);
 			bar.area.set_position(x, a.y);
+			this._mm_islands_sides(bar);
 			[bar.panel._leftBox, bar.panel._centerBox, bar.panel._rightBox].forEach((box, i) => {
 				let e = this._mm_extent(box);
 				let t = e && [e[0] - x - pad, e[1] - x + pad];
@@ -306,12 +346,13 @@ MyExtension.prototype = {
 						if(f < 1) busy = true;
 						if(i === 1 && f >= 0.8) this._mm_title_show(bar);
 					}
-					[bar.full, bar.low[0], bar.low[1]].forEach(u => {
+					[bar.full, bar.low[0], bar.low[1], ...bar.edge].forEach(u => {
 						if(u.v === u.to) return;
 						let f = Math.min(1, (now - u.t0) / 200000);
 						u.v = u.from + (u.to - u.from) * (1 - Math.pow(1 - f, 3));
 						if(f < 1) busy = true; else u.v = u.to;
 					});
+					this._mm_islands_sides(bar);
 					bar.foot.queue_repaint();
 					bar.area.queue_repaint();
 				});
@@ -357,12 +398,15 @@ MyExtension.prototype = {
 		bar.low.forEach((u, side) => {
 			let E = H * u.v;
 			if(E < 1) return;
+			let h2 = line ? line.w / 2 : 0;   // the stroke stays wholly on the screen
 			// the screen corner minus the same squircle quarter as at the top
 			let x = t => side ? W - E + E * t : E - E * t;
-			let curve = () => {
+			let curve = open => {
 				for(let i = 0; i <= 24; i++) {
 					let a = Math.PI / 2 * i / 24;
-					cr.lineTo(x(Math.pow(Math.sin(a), 2 / 3)), H - E + E * Math.pow(Math.cos(a), 2 / 3));
+					let px = x(Math.pow(Math.sin(a), 2 / 3)), py = H - E + E * Math.pow(Math.cos(a), 2 / 3);
+					if(open) { px = Math.min(Math.max(px, h2), W - h2); py = Math.min(py, H - h2); }
+					cr.lineTo(px, py);
 				}
 			};
 			cr.moveTo(side ? W : 0, H);
@@ -372,12 +416,20 @@ MyExtension.prototype = {
 			cr.fill();
 			if(line) {
 				cr.newPath();
-				curve();
-				cr.setLineWidth(2);
-				cr.setSourceRGBA(line[0], line[1], line[2], 1);
+				curve(true);
+				cr.setLineWidth(line.w);
+				cr.setSourceRGBA(line.rgb[0], line.rgb[1], line.rgb[2], line.a);
 				cr.stroke();
 			}
 		});
+		if(line && bar.edge[2].v > 0.01) {   // along the bottom, from corner to corner
+			cr.newPath();
+			cr.moveTo(H * bar.low[0].v, H - line.w / 2);
+			cr.lineTo(W - H * bar.low[1].v, H - line.w / 2);
+			cr.setLineWidth(line.w);
+			cr.setSourceRGBA(line.rgb[0], line.rgb[1], line.rgb[2], line.a * bar.edge[2].v);
+			cr.stroke();
+		}
 		cr.$dispose();
 	},
 
@@ -387,11 +439,16 @@ MyExtension.prototype = {
 		let E = (this._mm_isl ? this._mm_isl.flare : 11) * (1 - bar.full.v);
 		const F = 11, R = h - F;   // squircle bottom corners running straight into the flare where a shape meets a screen edge where a shape meets a screen edge
 		// a quarter of a superellipse (n = 3, the squircle of the windows and the dock), from angle a0 to a1
+		let line = this._mm_isl && this._mm_isl.line, clamp = false;
 		let arc = (cx, cy, r, a0, a1, maxX) => {
 			for(let i = 0; i <= 16; i++) {
 				let t = a0 + (a1 - a0) * i / 16, c = Math.cos(t), s = Math.sin(t);
 				let x = cx + r * Math.sign(c) * Math.pow(Math.abs(c), 2 / 3);
-				if(maxX === undefined || x <= maxX) cr.lineTo(x, cy + r * Math.sign(s) * Math.pow(Math.abs(s), 2 / 3));
+				if(maxX !== undefined && x > maxX) continue;
+				let y = cy + r * Math.sign(s) * Math.pow(Math.abs(s), 2 / 3);
+				// an outline running into a screen edge stays wholly on the screen
+				if(clamp) cr.lineTo(Math.min(Math.max(x, line.w / 2), W - line.w / 2), Math.max(y, line.w / 2));
+				else cr.lineTo(x, y);
 			}
 		};
 		const P = Math.PI;
@@ -419,25 +476,39 @@ MyExtension.prototype = {
 			}
 			if(!open) cr.closePath();
 		};
-		let line = this._mm_isl && this._mm_isl.line;
 		if(bar.full.v > 0) {
 			cr.rectangle(0, 0, W, h);
 			cr.setSourceRGBA(0, 0, 0, bar.full.v);
 			cr.fill();
 		}
+		let shown = [];
 		bar.now.forEach((n, i) => {
 			if(!n || n[1] - n[0] < (i === 1 ? 2 * R : i === 0 ? h / 2 + F : R + F)) return;
+			shown.push([i ? n[0] - F : 0, i < 2 ? n[1] + F : W]);
 			path(i, n[0], n[1]);
 			cr.setSourceRGBA(0, 0, 0, 1);
 			cr.fill();
 			if(line && bar.full.v < 1) {   // fades away as the bar turns solid over a maximized window
 				cr.newPath();
-				path(i, n[0], n[1], true);
-				cr.setLineWidth(2);
-				cr.setSourceRGBA(line[0], line[1], line[2], 1 - bar.full.v);
+				clamp = true; path(i, n[0], n[1], true); clamp = false;
+				cr.setLineWidth(line.w);
+				cr.setSourceRGBA(line.rgb[0], line.rgb[1], line.rgb[2], line.a * (1 - bar.full.v));
 				cr.stroke();
 			}
 		});
+		if(line && bar.full.v < 1) {   // along the top of the screen, between the islands
+			let from = 0;
+			shown.concat([[W, W]]).forEach(seg => {
+				if(seg[0] > from) {
+					cr.newPath();
+					cr.moveTo(from, line.w / 2); cr.lineTo(seg[0], line.w / 2);
+					cr.setLineWidth(line.w);
+					cr.setSourceRGBA(line.rgb[0], line.rgb[1], line.rgb[2], line.a * (1 - bar.full.v));
+					cr.stroke();
+				}
+				from = Math.max(from, seg[1]);
+			});
+		}
 		cr.$dispose();
 	},
 
@@ -462,11 +533,13 @@ MyExtension.prototype = {
 		if(this._mm_classes.indexOf("mm-ib") >= 0) {
 			let theme = imports.gi.Gio.Settings.new("org.cinnamon.desktop.interface").get_string("gtk-theme");
 			let m = theme.match(/-([0-9a-fA-F]{6})$/), hex = m ? m[1] : "0860f2";
-			line = [0, 2, 4].map(i => parseInt(hex.substr(i, 2), 16) / 255);
+			let num = (re, d) => { let n = this._mm_classes.map(c => c.match(re)).find(x => x); return n ? Number(n[1]) : d; };
+			let rgb = [0, 2, 4].map(i => parseInt(hex.substr(i, 2), 16));
+			line = { rgb: rgb.map(v => v / 255), css: rgb.join(","), a: num(/^mm-ibo(\d+)$/, 100) / 100, w: num(/^mm-ibw(\d+)$/, 2) };
 		}
-		if(String(line) === String(s.line)) return;
+		if(JSON.stringify(line) === JSON.stringify(s.line)) return;
 		s.line = line;
-		s.bars.forEach(b => { b.area.queue_repaint(); b.foot.queue_repaint(); });
+		s.bars.forEach(b => { b.area.queue_repaint(); b.foot.queue_repaint(); this._mm_islands_sides(b); });
 	},
 
 	// icons appear and disappear while you work: look again every few seconds
