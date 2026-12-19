@@ -165,15 +165,17 @@ MyExtension.prototype = {
 	_mm_extent: function (box) {
 		let lo = Infinity, hi = -Infinity, pending = null;
 		box.get_children().forEach(applet => {
+			// a separator counts, and is seen, only when something follows it
+			if(/separator/.test(applet.get_style_class_name() || "") || (applet._applet && applet._applet._uuid === "separator@cinnamon.org")) {
+				pending = applet; return;
+			}
 			if(!this._mm_ink(applet)) return;
 			let x = applet.get_transformed_position()[0], w = applet.get_transformed_size()[0];
 			if(isNaN(x) || w < 2) return;
-			// a separator counts only when something follows it
-			let sep = applet._applet && applet._applet._uuid === "separator@cinnamon.org" || /separator/.test(applet.get_style_class_name() || "");
-			if(sep) { pending = [x, x + w]; return; }
-			lo = Math.min(lo, x, pending ? pending[0] : x); hi = Math.max(hi, x + w);
-			pending = null;
+			if(pending) { this._mm_isl.seps.add(pending); pending.opacity = 255; pending = null; }
+			lo = Math.min(lo, x); hi = Math.max(hi, x + w);
 		});
+		if(pending) { this._mm_isl.seps.add(pending); pending.opacity = 0; }
 		return hi > lo ? [lo, hi] : null;
 	},
 
@@ -183,10 +185,11 @@ MyExtension.prototype = {
 			let s = this._mm_isl; this._mm_isl = null;
 			Mainloop.source_remove(s.poll);
 			if(s.anim) Mainloop.source_remove(s.anim);
+			s.seps.forEach(a => { try { a.opacity = 255; } catch (e) {} });
 			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); });
 			return;
 		}
-		let s = this._mm_isl = { bars: [], anim: 0 };
+		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set() };
 		Main.getPanels().forEach(panel => {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
 			let area = new St.DrawingArea({ reactive: false });
@@ -205,7 +208,7 @@ MyExtension.prototype = {
 		if(!s) return;
 		let moved = false;
 		s.bars.forEach(bar => {
-			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 14;
+			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 16;
 			if(bar.area.width !== w || bar.area.height !== h + 16) bar.area.set_size(w, h + 16);
 			bar.area.set_position(x, a.y);
 			[bar.panel._leftBox, bar.panel._centerBox, bar.panel._rightBox].forEach((box, i) => {
@@ -242,7 +245,7 @@ MyExtension.prototype = {
 
 	_mm_islands_paint: function (bar) {
 		let cr = bar.area.get_context(), h = bar.panel.actor.height, W = bar.panel.actor.width;
-		const R = 16, F = 11;   // bottom corners, and the flare where a shape meets a screen edge
+		const R = Math.min(20, h / 2), F = 11;   // round bottom corners (half the bar, like the menu button), and the flare where a shape meets a screen edge
 		// a quarter of a superellipse (n = 3, the squircle of the windows and the dock), from angle a0 to a1
 		let arc = (cx, cy, r, a0, a1) => {
 			for(let i = 0; i <= 16; i++) {
@@ -255,18 +258,18 @@ MyExtension.prototype = {
 			if(i === 0) {           // left: flush with the left edge, flaring down along it
 				cr.moveTo(0, 0); cr.lineTo(r + F, 0);
 				arc(r + F, F, F, 1.5 * P, P);
-				arc(r - R, h - R, R, 0, 0.5 * P);
+				cr.arc(r - R, h - R, R, 0, 0.5 * P);
 				arc(F, h + F, F, 1.5 * P, P);
 			} else if(i === 2) {    // right: the mirror image
 				cr.moveTo(W, 0); cr.lineTo(l - F, 0);
 				arc(l - F, F, F, 1.5 * P, 2 * P);
-				arc(l + R, h - R, R, P, 0.5 * P);
+				cr.arcNegative(l + R, h - R, R, P, 0.5 * P);
 				arc(W - F, h + F, F, 1.5 * P, 2 * P);
 			} else {                // middle: a notch
 				cr.moveTo(l - F, 0); cr.lineTo(r + F, 0);
 				arc(r + F, F, F, 1.5 * P, P);
-				arc(r - R, h - R, R, 0, 0.5 * P);
-				arc(l + R, h - R, R, 0.5 * P, P);
+				cr.arc(r - R, h - R, R, 0, 0.5 * P);
+				cr.arc(l + R, h - R, R, 0.5 * P, P);
 				arc(l - F, F, F, 2 * P, 1.5 * P);
 			}
 			cr.closePath();

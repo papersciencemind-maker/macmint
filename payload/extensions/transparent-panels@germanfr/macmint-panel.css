@@ -62,3 +62,5 @@
 #panel.mm-ts24 .mm-title .applet-label, #panel.mm-ts24 .mm-title StLabel { font-size: 24pt; }
 /* Islands: white text and icons on the black shapes */
 #panel.mm-islands StLabel, #panel.mm-islands .panel-button, #panel.mm-islands .applet-label, #panel.mm-islands .system-status-icon, #panel.mm-islands StIcon { color: #ffffff; }
+#panel.mm-islands #panelLeft { padding-left: 8px; }
+#panel.mm-islands #panelRight { padding-right: 8px; }
