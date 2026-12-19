@@ -208,7 +208,7 @@ MyExtension.prototype = {
 		if(!s) return;
 		let moved = false;
 		s.bars.forEach(bar => {
-			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 16;
+			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 13;
 			if(bar.area.width !== w || bar.area.height !== h + 16) bar.area.set_size(w, h + 16);
 			bar.area.set_position(x, a.y);
 			[bar.panel._leftBox, bar.panel._centerBox, bar.panel._rightBox].forEach((box, i) => {
@@ -245,7 +245,7 @@ MyExtension.prototype = {
 
 	_mm_islands_paint: function (bar) {
 		let cr = bar.area.get_context(), h = bar.panel.actor.height, W = bar.panel.actor.width;
-		const R = Math.min(20, h / 2), F = 11;   // round bottom corners (half the bar, like the menu button), and the flare where a shape meets a screen edge
+		const F = 11, R = h - F;   // squircle bottom corners running straight into the flare where a shape meets a screen edge where a shape meets a screen edge
 		// a quarter of a superellipse (n = 3, the squircle of the windows and the dock), from angle a0 to a1
 		let arc = (cx, cy, r, a0, a1) => {
 			for(let i = 0; i <= 16; i++) {
@@ -258,24 +258,24 @@ MyExtension.prototype = {
 			if(i === 0) {           // left: flush with the left edge, flaring down along it
 				cr.moveTo(0, 0); cr.lineTo(r + F, 0);
 				arc(r + F, F, F, 1.5 * P, P);
-				cr.arc(r - R, h - R, R, 0, 0.5 * P);
+				arc(r - R, h - R, R, 0, 0.5 * P);
 				arc(F, h + F, F, 1.5 * P, P);
 			} else if(i === 2) {    // right: the mirror image
 				cr.moveTo(W, 0); cr.lineTo(l - F, 0);
 				arc(l - F, F, F, 1.5 * P, 2 * P);
-				cr.arcNegative(l + R, h - R, R, P, 0.5 * P);
+				arc(l + R, h - R, R, P, 0.5 * P);
 				arc(W - F, h + F, F, 1.5 * P, 2 * P);
 			} else {                // middle: a notch
 				cr.moveTo(l - F, 0); cr.lineTo(r + F, 0);
 				arc(r + F, F, F, 1.5 * P, P);
-				cr.arc(r - R, h - R, R, 0, 0.5 * P);
-				cr.arc(l + R, h - R, R, 0.5 * P, P);
+				arc(r - R, h - R, R, 0, 0.5 * P);
+				arc(l + R, h - R, R, 0.5 * P, P);
 				arc(l - F, F, F, 2 * P, 1.5 * P);
 			}
 			cr.closePath();
 		};
 		bar.now.forEach((n, i) => {
-			if(!n || n[1] - n[0] < 2 * R) return;
+			if(!n || n[1] - n[0] < (i === 1 ? 2 * R : R + F)) return;
 			path(i, n[0], n[1]);
 			cr.setSourceRGBA(0, 0, 0, 1);
 			cr.fill();
