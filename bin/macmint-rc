@@ -7,7 +7,7 @@ Used by macmint-apply and by the live preview in macmint-settings.
   macmint-rc [options] apply    edit, then reload only that extension; exit 3 if that didn't take
   macmint-rc reload             reload the extension (a one-frame gap instead of seconds)
 
-options: --black 0|1  --dark 0|1  --outline N  --accent #rrggbb  --accent-border 0|1  --radius N  --shadow JSON  --squircle 0|1
+options: --black 0|1  --dark 0|1  --outline N (opacity %)  --outline-width 1..4  --accent #rrggbb  --accent-border 0|1  --radius N  --shadow JSON  --squircle 0|1
 """
 import json, os, subprocess, sys, time
 
@@ -31,11 +31,10 @@ def wanted(o):
     if acc and ab:
         h = acc.lstrip("#"); r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4)); a = min(1.0, ol / 40)
         bm, bf, bu = "custom-colors", f"rgba({r},{g},{b},{a:g})", f"rgba({r},{g},{b},{a / 2:g})"
-    elif o["dark"] == "0":      # light windows: a dark hairline, a bit stronger than the light one of dark windows
-        a = min(1.0, ol * 2 / 100)
-        bm, bf, bu = "custom-colors", f"rgba(0,0,0,{a:g})", f"rgba(0,0,0,{a:g})"   # same on every window
-    elif black or o["dark"] == "1":
-        bm, bf, bu = "custom-colors", f"rgba(255,255,255,{ol / 100:g})", f"rgba(255,255,255,{ol / 200:g})"
+    elif o["dark"] == "0" or black or o["dark"] == "1":
+        # dark hairline around light windows, light one around dark windows; the chosen opacity, the same on every window
+        v = "0,0,0" if o["dark"] == "0" else "255,255,255"
+        bm, bf = "custom-colors", f"rgba({v},{min(100, ol) / 100:g})"; bu = bf
     else:
         bm, bf, bu = "match", "rgba(0,0,0,0.3)", "rgba(0,0,0,0.15)"
     if o["radius"] != "":
@@ -44,7 +43,7 @@ def wanted(o):
         want["corner-squircle"] = o["squircle"] == "1"
     want.update({"border-mode": bm, "border-color": bf, "border-color-unfocused": bu})
     if bm == "custom-colors":
-        want["border-width"] = 1
+        want["border-width"] = max(1, min(4, int(o["outline_width"])))
     clamp = lambda v, lo, hi: max(lo, min(hi, int(v)))
     try:
         sh = json.loads(o["shadow"] or "{}")
@@ -94,7 +93,7 @@ def stale(d, o):
 
 
 def main(argv):
-    o = {"black": "0", "dark": "", "outline": "30", "accent": "", "accent_border": "0", "radius": "", "shadow": "", "squircle": "", "exclude": ""}
+    o = {"black": "0", "dark": "", "outline": "30", "outline_width": "1", "accent": "", "accent_border": "0", "radius": "", "shadow": "", "squircle": "", "exclude": ""}
     mode, i = None, 0
     while i < len(argv):
         a = argv[i]

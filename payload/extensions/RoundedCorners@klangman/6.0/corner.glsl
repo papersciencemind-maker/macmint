@@ -151,12 +151,18 @@ void main(void) {
             // Composite the border over the window ("over" with premultiplied alpha),
             // blending the colour in linear light
             result = mix_linear(c, vec4(border_rgb, 1.), strength);
-            // MacMint: on the straight edges the band is outside the window (nothing under it), in the corners it
-            // is over the window's own pixels, where a thin dark colour all but vanished. Replace them there, so
-            // the line looks the same all the way round.
-            vec2 corner = abs(pos - center) - (half_size - r);
-            if (border_mode == 2 && corner.x > 0. && corner.y > 0.)
-                result = mix(c, vec4(border_rgb * border_a, border_a), band);
+            if (border_mode == 2) {
+                // MacMint: a custom colour is blended as plain alpha, so a thick line is one even tone whether it
+                // lies outside the window or over its pixels. In the corners it replaces the window's pixels (as on
+                // the straight edges, where there is nothing under it), a little stronger: a thin line running at
+                // an angle is split between two pixels and looked much fainter than the straight parts.
+                result = mix(c, vec4(border_rgb, 1.), strength);
+                vec2 corner = abs(pos - center) - (half_size - r);
+                if (corner.x > 0. && corner.y > 0.) {
+                    float a = min(1., border_a * 1.6);
+                    result = mix(c, vec4(border_rgb * a, a), band);
+                }
+            }
         }
     }
 

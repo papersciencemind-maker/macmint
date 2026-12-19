@@ -362,10 +362,7 @@ MyExtension.prototype = {
 			let running = Main.settingsManager.uuids["RoundedCorners@klangman"];
 			["border-color", "border-color-unfocused"].forEach(k => {
 				let m = d[k] && /^rgba?\((0,0,0|255,255,255),([\d.]+)\)$/.exec(String(d[k].value).replace(/ /g, ""));
-				// the dark line of light windows is twice as strong as the light one of dark windows (see macmint-rc)
-				let was = m && m[1] === "0,0,0";
-				let a = m && Math.min(1, +(was === !dark ? m[2] : dark ? m[2] / 2 : m[2] * 2).toString());
-				let want = m && `rgba(${dark ? "255,255,255" : "0,0,0"},${Math.round(a * 1000) / 1000})`;
+				let want = m && `rgba(${dark ? "255,255,255" : "0,0,0"},${m[2]})`;
 				if(m && want !== d[k].value)
 					for(let id in running)
 						if(running[id]) running[id].setValue(k, want);

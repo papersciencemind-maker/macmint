@@ -765,11 +765,15 @@ class Win(Gtk.Window):
         self.radius = Gtk.SpinButton.new_with_range(0, 25, 1)
         self.radius.set_value(s.get("corner_radius") if s.get("corner_radius") is not None else cur_r)
         rbox = Gtk.Box(spacing=6); rbox.add(self.radius); rbox.add(Gtk.Label(label="px"))
-        self.outline = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 80, 1)
+        self.outline = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
         self.outline.set_value(s.get("outline") if s.get("outline") is not None else 30)
         self.outline.set_size_request(180, -1); self.outline.set_value_pos(Gtk.PositionType.RIGHT)
         self.outline.connect("format-value", lambda sc, v: f"{int(v)}%")
-        r_out = self.row("Window outline", self.outline, "A thin edge around every window: light around dark windows, dark around light ones")
+        r_out = self.row("Outline opacity", self.outline, "The edge around every window: light around dark windows, dark around light ones · 0% is off")
+        self.outline_w = Gtk.SpinButton.new_with_range(1, 4, 1)
+        self.outline_w.set_value(s.get("outline_width") or 1)
+        wbox = Gtk.Box(spacing=6); wbox.add(self.outline_w); wbox.add(Gtk.Label(label="px"))
+        r_outw = self.row("Outline thickness", wbox)
         r_rad = self.row("Corner radius", rbox)
         self.squircle = Gtk.Switch(active=bool(s["squircle"]) if "squircle" in s else True)   # on by default
         r_sq = self.row("Squircle corners", self.squircle, "The smooth corner shape macOS uses, instead of a plain arc")
@@ -840,7 +844,7 @@ class Win(Gtk.Window):
         self.pb_tshadow.connect("value-changed", lambda *_: self.preview_panelbg())
         self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
-                        self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_out,
+                        self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_outw, r_out,
                         r_sh, r_shsize, r_shoff, r_shop, r_shcol])
         # apps that draw their own frame must not get a second one from the Rounded Corners extension
         self.rc_extra = list(s["rc_exclude"]) if isinstance(s.get("rc_exclude"), list) else ["ugeeTablet"]
@@ -868,6 +872,7 @@ class Win(Gtk.Window):
             self.vis(r_rad, rounded)
             self.vis(r_sq, rounded)
             self.vis(r_out, rounded)
+            self.vis(r_outw, rounded)
             self.vis(r_sh, rounded)                                        # shadows come with the rounded-corners extension
             for r in self.shadow_rows:
                 self.vis(r, rounded and self.shadow_sw.get_active())
@@ -880,7 +885,7 @@ class Win(Gtk.Window):
         self.sync_out = sync_vis
         sync_vis()
         # live preview of corners, outline and shadow: these are drawn by the Rounded Corners extension, which is reloaded in place
-        for w in (self.radius, self.outline, self.shadow_size, self.shadow_off, self.shadow_op):
+        for w in (self.radius, self.outline, self.outline_w, self.shadow_size, self.shadow_off, self.shadow_op):
             w.connect("value-changed", lambda *_: self.rc_schedule())
         self.shadow_col.connect("color-set", lambda *_: self.rc_schedule())
         for w in (self.round_sw, self.shadow_sw, self.accent_border, self.squircle):
@@ -975,7 +980,7 @@ class Win(Gtk.Window):
 
     def rc_args(self):
         black = self.dark.get_active() and self.get_style() != "standard"
-        return ["--black", "1" if black else "0", "--dark", "1" if self.dark.get_active() else "0", "--outline", str(int(self.outline.get_value())),
+        return ["--black", "1" if black else "0", "--dark", "1" if self.dark.get_active() else "0", "--outline", str(int(self.outline.get_value())), "--outline-width", str(int(self.outline_w.get_value())),
                 "--accent", self.accent or "", "--accent-border", "1" if self.accent_border.get_active() else "0",
                 "--radius", str(int(self.radius.get_value())), "--squircle", "1" if self.squircle.get_active() else "0", "--shadow", json.dumps(self.collect()["shadow"]), "--exclude", " ".join(self.rc_extra)]
 
@@ -2497,6 +2502,7 @@ class Win(Gtk.Window):
                           "delay": int(self.delay.get_active_id() or 15), "random": self.shuffle.get_active()},
             "corner_radius": int(self.radius.get_value()),
             "outline": int(self.outline.get_value()),
+            "outline_width": int(self.outline_w.get_value()),
             "auto_update": self.auto_sw.get_active(),
             "accent": self.accent,
             "features": {**{k: sw.get_active() for k, (sw, missing) in self.switches.items() if not missing},

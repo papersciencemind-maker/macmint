@@ -28,7 +28,7 @@ SPICES="$HOME/.config/cinnamon/spices"
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; FONT_SET=""; FONT_DESKTOP=""; FONT_TITLE=""; FONT_DOC=""; FONT_MONO=""; TEXT_SCALE=""; FR_HINT=""; FR_AA=""; FR_RGBA=""; ICON_PICK=""; CURSOR_PICK=""; CURSOR_SIZE=""
-F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_spotlight=1; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; RC_EXCLUDE=""; SQUIRCLE=1; BTN_STYLE=color; PANEL_JSON='{"style":"auto"}'; MENUBAR_JSON=''; TILEGAP_JSON=''; POPUPS_JSON=''
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_spotlight=1; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; OUTLINE_W=1; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; RC_EXCLUDE=""; SQUIRCLE=1; BTN_STYLE=color; PANEL_JSON='{"style":"auto"}'; MENUBAR_JSON=''; TILEGAP_JSON=''; POPUPS_JSON=''
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
 import json,sys,shlex,re
@@ -57,7 +57,8 @@ if isinstance(c.get("rc_exclude"),list): o("RC_EXCLUDE"," ".join(str(x) for x in
 if re.fullmatch(r"#[0-9a-fA-F]{6}",str(c.get("accent") or "")): o("ACCENT",c["accent"].lower())
 if c.get("wallpaper"): o("WALL",c["wallpaper"])
 try:
-    if c.get("outline") is not None: o("OUTLINE",max(0,min(80,int(c["outline"]))))
+    if c.get("outline") is not None: o("OUTLINE",max(0,min(100,int(c["outline"]))))
+    if c.get("outline_width") is not None: o("OUTLINE_W",max(1,min(4,int(c["outline_width"]))))
 except (TypeError,ValueError): pass
 try:
     if c.get("corner_radius") is not None: o("CORNER_R",max(0,min(25,int(c["corner_radius"]))))
@@ -324,7 +325,7 @@ BLACKON=0; [ "$STYLE" != standard ] && BLACKON=1   # 1 = a custom dark style (ma
 if [ "$F_rounded" = 1 ] && [ "$DRY" = 0 ]; then
   # corners, window outline (accent colour if asked for, else a light edge for matte/black, else a soft dark edge) and shadow
   RC="$(dirname "$0")/macmint-rc"; [ -x "$RC" ] || RC=macmint-rc
-  rc_args=(--black "$BLACKON" --dark "$([ "$MODE" = light ] && echo 0 || echo 1)" --outline "$OUTLINE" --accent "$ACCENT" --accent-border "$ACCENT_BORDER" --radius "$CORNER_R" --shadow "$SHADOW_JSON" --squircle "$SQUIRCLE" --exclude "$RC_EXCLUDE")
+  rc_args=(--black "$BLACKON" --dark "$([ "$MODE" = light ] && echo 0 || echo 1)" --outline "$OUTLINE" --outline-width "$OUTLINE_W" --accent "$ACCENT" --accent-border "$ACCENT_BORDER" --radius "$CORNER_R" --shadow "$SHADOW_JSON" --squircle "$SQUIRCLE" --exclude "$RC_EXCLUDE")
   if "$RC" "${rc_args[@]}" check; then :
   elif [ -f "$HOME/.config/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json" ]; then
     say "window corners / outline / shadow"
