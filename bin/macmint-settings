@@ -756,7 +756,6 @@ class Win(Gtk.Window):
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
                         self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_out,
                         r_sh, r_shsize, r_shoff, r_shop, r_shcol])
-        self.popup_section(box)
         # apps that draw their own frame must not get a second one from the Rounded Corners extension
         self.rc_extra = list(s["rc_exclude"]) if isinstance(s.get("rc_exclude"), list) else ["ugeeTablet"]
         self.section(box, "Apps that draw their own frame")
@@ -1290,6 +1289,7 @@ class Win(Gtk.Window):
         for b in self.panelbg_btns.values():
             b.connect("toggled", sync)
         sync()
+        self.popup_section(box)
         return box
 
     # ------------------------------------------------------------------ Menus and notifications

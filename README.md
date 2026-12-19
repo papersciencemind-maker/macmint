@@ -80,4 +80,4 @@ MacMint's own scripts are original and released under the GPL-3.0 (see `LICENSE`
 
 ## Menus and notifications
 
-Settings → Appearance → *Menus and notifications*: style (Glass, Frosted, Matte, Clear), *Glass in Dark mode*, compact or normal size, tint, corner radius and border. Changes show at once and are undone if you close without Apply. The blur behind menus needs Blur Cinnamon; MacMint sets its popup and notification values.
+Settings → Menu bar → *Menus and notifications*: style (Glass, Frosted, Matte, Clear), *Glass in Dark mode*, compact or normal size, tint, corner radius and border. Changes show at once and are undone if you close without Apply. The blur behind menus needs Blur Cinnamon; MacMint sets its popup and notification values.
