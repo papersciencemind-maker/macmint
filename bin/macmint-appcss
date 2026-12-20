@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""macmint-appcss on|off: MacMint's looks for single apps, kept as a marked block in the user's GTK stylesheet.
+
+GTK cannot target an application by name, so every rule here uses class or element names only that app has."""
+import os, re, sys
+
+PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "gtk-3.0", "gtk.css")
+BEGIN, END = "/* >>> macmint apps >>> */", "/* <<< macmint apps <<< */"
+
+# Calculator (.math-buttons, mathdisplay, .history-*): soft borderless keys in light and dark, accent "="
+CSS = """
+.math-buttons button {
+  border: none; border-radius: 12px; background-image: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
+  color: @theme_fg_color; background-color: alpha(@theme_fg_color, 0.08); transition: background-color 120ms ease;
+}
+.math-buttons button:hover { background-color: alpha(@theme_fg_color, 0.14); }
+.math-buttons button:active, .math-buttons button:checked { background-color: alpha(@theme_fg_color, 0.22); }
+.math-buttons button:disabled { color: alpha(@theme_fg_color, 0.35); }
+.math-buttons button.number-button, .math-buttons button.numeric-point-button {
+  font-size: 1.35em; font-weight: 500; background-color: shade(@theme_base_color, 2.1); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+.math-buttons button.number-button:hover, .math-buttons button.numeric-point-button:hover { background-color: mix(shade(@theme_base_color, 2.1), @theme_fg_color, 0.07); }
+.math-buttons button.number-button:active, .math-buttons button.numeric-point-button:active { background-color: mix(shade(@theme_base_color, 2.1), @theme_fg_color, 0.16); }
+.math-buttons button.operator-button { font-size: 1.35em; color: mix(@theme_selected_bg_color, @theme_fg_color, 0.3); background-color: alpha(@theme_selected_bg_color, 0.14); }
+.math-buttons button.operator-button:hover { background-color: alpha(@theme_selected_bg_color, 0.24); }
+.math-buttons button.operator-button:active { background-color: alpha(@theme_selected_bg_color, 0.34); }
+.math-buttons button.suggested-action { font-size: 1.6em; color: #ffffff; background-color: @theme_selected_bg_color; }
+.math-buttons button.suggested-action:hover { background-color: shade(@theme_selected_bg_color, 1.08); }
+.math-buttons button.suggested-action:active { background-color: shade(@theme_selected_bg_color, 0.88); }
+.math-buttons button.destructive-action { color: #ff453a; background-color: alpha(#ff453a, 0.14); }
+.math-buttons button.destructive-action:hover { background-color: alpha(#ff453a, 0.24); }
+.math-buttons button.destructive-action:active { background-color: alpha(#ff453a, 0.34); }
+
+mathdisplay, clamp.small mathdisplay, clamp.small mathdisplay:first-child { margin: 10px 12px 0 12px; }
+mathdisplay { border: none; border-radius: 14px; background-color: @theme_base_color; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); padding: 4px 6px; }
+mathdisplay scrolledwindow, mathdisplay viewport, mathdisplay textview, mathdisplay textview text, mathdisplay .info-view { background-color: transparent; border: none; }
+mathdisplay .sourceview { font-size: 2.1em; }
+
+.history-view { border: none; }
+.history-view, .history-view viewport, .history-view list, .history-entry, .history-view:backdrop, .history-entry:backdrop { background-color: @theme_base_color; }
+.history-entry { border-top: 1px solid alpha(@theme_fg_color, 0.07); padding: 8px 6px; }
+.history-entry .answer-label { font-weight: 600; }
+
+mathconverter combobox button { border-radius: 9px; }
+"""
+
+
+def main():
+    if sys.argv[1:] not in (["on"], ["off"]):
+        sys.exit("usage: macmint-appcss on|off")
+    try:
+        old = open(PATH, encoding="utf-8").read()
+    except FileNotFoundError:
+        old = ""
+    rest = re.sub(r"\n?" + re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", "\n", old, flags=re.S).strip("\n")
+    new = rest + "\n" if rest else ""
+    if sys.argv[1] == "on":
+        new += ("\n" if new else "") + BEGIN + CSS + END + "\n"
+    if new == old:
+        return
+    if new:
+        os.makedirs(os.path.dirname(PATH), exist_ok=True)
+        open(PATH, "w", encoding="utf-8").write(new)
+    else:
+        os.remove(PATH)
+
+
+main()

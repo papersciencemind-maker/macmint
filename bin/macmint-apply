@@ -113,7 +113,7 @@ snap_save(){  # snap_save <name>  — everything MacMint touches, so it can be p
   dconf dump /org/x/apps/portal/ > "$d/portal.ini"
   dconf dump /org/nemo/desktop/ > "$d/nemo-desktop.ini"; dconf dump /org/gnome/desktop/wm/preferences/ > "$d/gnome-wm.ini"
   local list=()
-  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons .config/macmint/menubar.json .config/macmint/tilegap.json .config/macmint/popups.json; do [ -e "$HOME/$f" ] && list+=("$f"); done
+  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons .config/macmint/menubar.json .config/macmint/tilegap.json .config/macmint/popups.json .config/gtk-3.0/gtk.css; do [ -e "$HOME/$f" ] && list+=("$f"); done
   tar -C "$HOME" -czf "$d/files.tar.gz" "${list[@]}" 2>/dev/null || true
   date -Is > "$d/created"
 }
@@ -121,6 +121,8 @@ snap_restore(){
   local d="$SNAPS/$1"; [ -d "$d" ] || { echo "macmint: no snapshot '$1' (see --list)" >&2; exit 1; }
   say "returning to snapshot '$1' ($(cat "$d/created" 2>/dev/null))"
   command -v wavedock >/dev/null && { wavedock --quit 2>/dev/null || true; wait_dock_gone; }
+  local ac="$SELF_DIR/macmint-appcss"; [ -x "$ac" ] || ac="$(command -v macmint-appcss || true)"
+  [ -n "$ac" ] && "$ac" off || true   # a snapshot that had the block brings it back with its files
   rm -rf "$HOME/.config/cinnamon/spices"
   tar -C "$HOME" -xzf "$d/files.tar.gz" 2>/dev/null || true
   dconf reset -f /org/cinnamon/
@@ -371,6 +373,10 @@ CSS
     say "GTK4 apps: back to default"
   fi
 fi
+
+# single apps restyled to match (Calculator): a marked block in ~/.config/gtk-3.0/gtk.css
+AC="$SELF_DIR/macmint-appcss"; [ -x "$AC" ] || AC="$(command -v macmint-appcss || true)"
+[ -z "$AC" ] || run "$AC" on
 
 say "extensions: blur=$F_blur rounded-corners=$F_rounded transparent-panel=$F_transparent"
 cur=$(gsettings get org.cinnamon enabled-extensions)
