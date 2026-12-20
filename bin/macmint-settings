@@ -25,7 +25,7 @@ TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
 GLIMMER_CFG = os.path.expanduser("~/.config/glimmer/config.json")
 GLIMMER_DEFAULTS = {"files": True, "windows": True, "system": True, "web": True, "calc": True, "max_results": 8,
                     "engine": "https://duckduckgo.com/?q={q}", "width": 680, "background": "white", "bg_color": "#ffffff", "bg_opacity": 97, "border": "accent",
-                    "border_color": "#0a84ff", "border_opacity": 60, "exclude_ext": "log tmp pyc o bak swp", "tray": True, "fn_keys": "auto"}
+                    "border_color": "#0a84ff", "border_opacity": 60, "exclude_ext": "log tmp pyc o bak swp", "tray": True, "fn_keys": "plain"}
 ENGINES = [("DuckDuckGo", "https://duckduckgo.com/?q={q}"), ("Google", "https://www.google.com/search?q={q}"),
            ("Bing", "https://www.bing.com/search?q={q}"), ("Brave", "https://search.brave.com/search?q={q}"),
            ("Ecosia", "https://www.ecosia.org/search?q={q}")]
@@ -2374,10 +2374,10 @@ class Win(Gtk.Window):
         login.connect("notify::active", lambda w, _p: subprocess.Popen(["glimmer", "--autostart" if w.get_active() else "--no-autostart"],
                                                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         rows.append(self.row("Start at login", login, "Off: Glimmer starts only when you turn it on."))
-        kseg, _get_keys, kbtns = self.segmented([("auto", "Automatic"), ("plain", "F1"), ("fn", "Fn + F1")], c["fn_keys"])
+        kseg, _get_keys, kbtns = self.segmented([("plain", "F1"), ("fn", "Fn + F1")], "fn" if c["fn_keys"] == "fn" else "plain")
         for k_, b_ in kbtns.items():
             b_.connect("toggled", lambda b, k=k_: b.get_active() and self.gl_save("fn_keys", k))
-        rows.append(self.row("Result keys", kseg, "F1, F2… open a result. Choose Fn + F1 if your top row needs Fn."))
+        rows.append(self.row("Result keys", kseg, "F1, F2… open a result. This only changes the label shown on each result."))
         # background and border
         def colorbtn(hexv, key):
             cb = Gtk.ColorButton(); cb.set_use_alpha(False)
