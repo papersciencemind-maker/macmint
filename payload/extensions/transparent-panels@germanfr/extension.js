@@ -283,13 +283,16 @@ MyExtension.prototype = {
 		return Math.max(11, Math.round(r + gap));
 	},
 
-	// is a window maximized here, or lying right in this bottom corner of the screen (side 0 left, 1 right)?
+	// is a window full screen, or (with nothing maximized) lying right in this bottom corner (side 0 left, 1 right)?
 	_mm_corner_taken: function (panel, side) {
 		let m = Main.layoutManager.monitors[panel.monitorIndex], ws = global.workspace_manager.get_active_workspace();
-		return ws.list_windows().some(w => {
+		let here = ws.list_windows().filter(w => {
 			let type = w.get_window_type();
-			if(w.minimized || !w.showing_on_its_workspace() || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;
-			if(w.get_maximized() === 3) return true;
+			return !w.minimized && w.showing_on_its_workspace() && (type === 0 || type === 3 || type === 4) && w.get_monitor() === panel.monitorIndex;
+		});
+		if(here.some(w => w.is_fullscreen())) return true;
+		if(here.some(w => w.get_maximized() === 3)) return false;   // the screen stays rounded around a maximized window
+		return here.some(w => {
 			let r = w.get_frame_rect();
 			return r.y + r.height >= m.y + m.height - 1 && (side ? r.x + r.width >= m.x + m.width - 1 : r.x <= m.x + 1);
 		});
@@ -431,8 +434,10 @@ MyExtension.prototype = {
 	_mm_islands_foot: function (bar) {
 		let line = this._mm_isl && this._mm_isl.line;
 		let cr = bar.foot.get_context(), W = bar.foot.width, H = bar.foot.height;
+		// around a maximized window the corner is the window's own (no tiling gap)
+		let inset = this._mm_isl ? this._mm_isl.gap * bar.full.v : 0;
 		bar.low.forEach((u, side) => {
-			let E = H * u.v;
+			let E = (H - inset) * u.v;
 			if(E < 1) return;
 			let h2 = line ? line.w / 2 : 0;   // the stroke stays wholly on the screen
 			// the screen corner minus the same squircle quarter as at the top
@@ -454,7 +459,7 @@ MyExtension.prototype = {
 				cr.newPath();
 				curve(true);
 				cr.setLineWidth(line.w);
-				cr.setSourceRGBA(line.rgb[0], line.rgb[1], line.rgb[2], line.a);
+				cr.setSourceRGBA(line.rgb[0], line.rgb[1], line.rgb[2], line.a * (1 - bar.full.v));
 				cr.stroke();
 			}
 		});
@@ -471,8 +476,8 @@ MyExtension.prototype = {
 
 	_mm_islands_paint: function (bar) {
 		let cr = bar.area.get_context(), h = bar.panel.actor.height, W = bar.panel.actor.width;
-		// a maximized window has square corners: the flow draws back completely
-		let E = (this._mm_isl ? this._mm_isl.flare : 11) * (1 - bar.full.v);
+		// over a maximized window the flow stays, by the window's own radius: the screen keeps its rounded corners
+		let E = this._mm_isl ? this._mm_isl.flare - this._mm_isl.gap * bar.full.v : 11;
 		const F = 11, R = h - F;   // squircle bottom corners running straight into the flare where a shape meets a screen edge where a shape meets a screen edge
 		// a quarter of a superellipse (n = 3, the squircle of the windows and the dock), from angle a0 to a1
 		let line = this._mm_isl && this._mm_isl.line, clamp = false;
