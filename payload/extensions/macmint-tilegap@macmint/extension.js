@@ -21,10 +21,13 @@ class CalcMode {
         // the class is not known yet when a window is created
         this.later(600, () => {
             if (this.wins.has(win) || !/^gnome-calculator$/i.test(win.get_wm_class() || "")) return
-            let st = { wide: null, pending: false }
+            let bus = win.get_gtk_unique_bus_name(), path = win.get_gtk_window_object_path()
+            if (!bus || !path) return
+            let st = { wide: null, actions: Gio.DBusActionGroup.get(Gio.DBus.session, bus, path) }
+            st.actions.list_actions()   // starts fetching; the state is there a moment later, and then stays current
             st.ids = [win.connect("size-changed", () => this.check(win)), win.connect("unmanaged", () => this.wins.delete(win))]
             this.wins.set(win, st)
-            this.check(win)
+            this.later(200, () => this.check(win))
         })
     }
 
@@ -33,27 +36,18 @@ class CalcMode {
         this.timers.add(id)
     }
 
+    // Follows the size at once, so the new keys are drawn with the new window size (no second jump afterwards).
     check(win) {
         let st = this.wins.get(win)
-        if (!st || st.pending) return
-        st.pending = true
-        this.later(150, () => {
-            st.pending = false
-            if (!this.wins.has(win)) return
-            let w = win.get_frame_rect().width / (global.ui_scale || 1)
-            let wide = w >= 900 ? true : w <= 820 ? false : st.wide
-            if (wide === null || wide === st.wide) return
-            st.wide = wide
-            let bus = win.get_gtk_unique_bus_name(), path = win.get_gtk_window_object_path()
-            if (!bus || !path) return
-            let actions = Gio.DBusActionGroup.get(Gio.DBus.session, bus, path)
-            actions.list_actions()   // starts fetching; the state is there a moment later
-            this.later(200, () => {
-                let state = actions.get_action_state("mode")
-                let mode = state ? state.unpack() : null   // financial, programming and keyboard are left alone
-                if (mode === (wide ? "basic" : "advanced")) actions.activate_action("mode", new GLib.Variant("s", wide ? "advanced" : "basic"))
-            })
-        })
+        if (!st || !st.actions) return
+        let w = win.get_frame_rect().width / (global.ui_scale || 1)
+        let wide = w >= 900 ? true : w <= 820 ? false : st.wide
+        if (wide === null || wide === st.wide) return
+        let state = st.actions.get_action_state("mode")
+        if (!state) return
+        st.wide = wide
+        let mode = state.unpack()   // financial, programming and keyboard are left alone
+        if (mode === (wide ? "basic" : "advanced")) st.actions.activate_action("mode", new GLib.Variant("s", wide ? "advanced" : "basic"))
     }
 
     destroy() {

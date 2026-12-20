@@ -43,17 +43,29 @@ mathdisplay .sourceview { font-size: 2.1em; }
 .history-entry .answer-label { font-weight: 600; }
 
 mathconverter combobox button { border-radius: 9px; }
+
+/* the layout follows the window at once when its mode changes */
+.math-buttons > grid, .math-buttons button, mathdisplay, mathconverter, .bit-panel, clamp > grid > :first-child { transition: none; }
 """
 
 
 # Calculator keeps its keys at most 668px wide. GLib lets a resource be replaced from a file, so a copy of its own
 # layout without that limit is made from the installed version, and its launcher points at the copy.
-UI = "/org/gnome/calculator/math-window.ui"
+BASE = "/org/gnome/calculator/"
 DATA = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
-COPY = os.path.join(DATA, "macmint", "calculator", "math-window.ui")
+COPIES = os.path.join(DATA, "macmint", "calculator")
 LAUNCHER = os.path.join(DATA, "applications", "org.gnome.Calculator.desktop")
 SYSTEM_LAUNCHER = "/usr/share/applications/org.gnome.Calculator.desktop"
 MARK = "X-MacMint=true"
+# no sliding panels: the keys change in the same frame as the window, instead of catching up with it
+STILL = (r'<property name="transition-type">slide</property>',
+         '<property name="transition-type">slide</property><property name="mode-transition-duration">0</property>'
+         '<property name="child-transition-duration">0</property>', 1)
+CHANGES = {
+    "math-window.ui": (r'(name="(?:maximum-size|tightening-threshold)">)668<', r"\g<1>100000<", 2),
+    "buttons-basic.ui": STILL,
+    "buttons-advanced.ui": STILL,
+}
 
 
 def ours():
@@ -63,30 +75,40 @@ def ours():
         return None
 
 
+def patched(binary):
+    """{file: its changed copy}, or None when this version of Calculator is laid out differently."""
+    out = {}
+    for name, (old, new, count) in CHANGES.items():
+        try:
+            ui = subprocess.run(["gresource", "extract", binary, BASE + name], capture_output=True, text=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        out[name], n = re.subn(old, new, ui)
+        if n != count:
+            return None
+    return out
+
+
 def widen(on):
     mine = ours()
     if mine is False:
         return   # the user has a launcher of their own
     binary = shutil.which("gnome-calculator")
-    if on and binary and os.path.isfile(SYSTEM_LAUNCHER):
-        try:
-            ui = subprocess.run(["gresource", "extract", binary, UI], capture_output=True, text=True, check=True).stdout
-        except (OSError, subprocess.CalledProcessError):
-            ui = ""
-        ui, n = re.subn(r'(name="(?:maximum-size|tightening-threshold)">)668<', r"\g<1>100000<", ui)
-        if n == 2:   # another version of Calculator is laid out differently: leave it alone
-            os.makedirs(os.path.dirname(COPY), exist_ok=True)
-            os.makedirs(os.path.dirname(LAUNCHER), exist_ok=True)
-            open(COPY, "w", encoding="utf-8").write(ui)
-            entry = open(SYSTEM_LAUNCHER, encoding="utf-8").read()
-            entry = re.sub(r"(?m)^Exec=(.*)$", lambda m: f'Exec=env "G_RESOURCE_OVERLAYS={UI}={COPY}" {m.group(1)}', entry)
-            entry = entry.replace("[Desktop Entry]\n", f"[Desktop Entry]\n{MARK}\n", 1)
-            open(LAUNCHER, "w", encoding="utf-8").write(entry)
-            return
+    files = patched(binary) if on and binary and os.path.isfile(SYSTEM_LAUNCHER) else None
+    if files:
+        os.makedirs(COPIES, exist_ok=True)
+        os.makedirs(os.path.dirname(LAUNCHER), exist_ok=True)
+        for name, ui in files.items():
+            open(os.path.join(COPIES, name), "w", encoding="utf-8").write(ui)
+        overlays = ":".join(f"{BASE}{n}={os.path.join(COPIES, n)}" for n in files)
+        entry = open(SYSTEM_LAUNCHER, encoding="utf-8").read()
+        entry = re.sub(r"(?m)^Exec=(.*)$", lambda m: f'Exec=env "G_RESOURCE_OVERLAYS={overlays}" {m.group(1)}', entry)
+        entry = entry.replace("[Desktop Entry]\n", f"[Desktop Entry]\n{MARK}\n", 1)
+        open(LAUNCHER, "w", encoding="utf-8").write(entry)
+        return
     if mine:
         os.remove(LAUNCHER)
-    if os.path.exists(COPY):
-        os.remove(COPY)
+    shutil.rmtree(COPIES, ignore_errors=True)
 
 
 def main():
