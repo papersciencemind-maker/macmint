@@ -2291,3 +2291,21 @@ Xong. Nếu panel đổi chưa hết, nhấn Alt+F2, gõ r, Enter.
  別のキーをお試しください。
  请换一个试试。
  다른 키를 시도하세요.
+
+Automatic
+Tự động
+自動
+自动
+자동
+
+Result keys
+Phím chọn kết quả
+結果キー
+结果快捷键
+결과 선택 키
+
+F1, F2… open a result. Choose Fn + F1 if your top row needs Fn.
+F1, F2… mở kết quả. Chọn Fn + F1 nếu hàng phím trên cần giữ Fn.
+F1、F2…で結果を開きます。最上段で Fn が必要な場合は Fn + F1 を選んでください。
+按 F1、F2…打开结果。如果顶排按键需要配合 Fn，请选择 Fn + F1。
+F1, F2…로 결과를 엽니다. 맨 윗줄에 Fn이 필요하면 Fn + F1을 선택하세요.
