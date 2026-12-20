@@ -364,6 +364,9 @@ MyExtension.prototype = {
 				// left: the round corner is drawn around the menu button itself (same centre, half the bar in radius)
 				if(t && i === 0) t = [0, e[2] !== null ? e[2] - x + h / 2 : e[1] - x + 8];
 				if(t && i === 2) t[1] = w;
+				if(!t && i === 1) {   // no title: keep its place see-through, so the next one waits for its island
+					box.remove_all_transitions(); box.opacity = 0; bar.hidden = true;
+				}
 				if(JSON.stringify(t) !== JSON.stringify(bar.want[i])) {
 					bar.want[i] = t; moved = true; bar.t0[i] = GLib.get_monotonic_time();
 					bar.from[i] = bar.now[i] ? bar.now[i].slice() : null;
@@ -383,7 +386,7 @@ MyExtension.prototype = {
 						for(let k = 0; k < 2; k++)
 							n[k] = bar.from[i][k] + (t[k] - bar.from[i][k]) * e;
 						if(f < 1) busy = true;
-						if(i === 1 && f >= 0.8) this._mm_title_show(bar);
+						if(i === 1 && f >= 1) this._mm_title_show(bar);
 					}
 					[bar.full, bar.low[0], bar.low[1], ...bar.edge].forEach(u => {
 						if(u.v === u.to) return;
@@ -426,7 +429,7 @@ MyExtension.prototype = {
 	},
 
 	_mm_title_show: function (bar) {
-		if(!bar.hidden || bar.soon) return;
+		if(!bar.hidden || bar.soon || !bar.want[1]) return;
 		bar.hidden = false;
 		bar.panel._centerBox.ease({ opacity: 255, duration: 150, mode: imports.gi.Clutter.AnimationMode.EASE_OUT_QUAD });
 	},
