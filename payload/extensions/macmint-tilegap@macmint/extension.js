@@ -7,6 +7,65 @@ const Mainloop = imports.mainloop;
 
 let ext = null;
 
+// Calculator has no responsive layout: show the Advanced keys when its window is made wide, Basic when narrow again.
+// Only the crossing of a width counts, so a mode picked by hand stays until the window crosses it.
+class CalcMode {
+    constructor() {
+        this.timers = new Set()
+        this.wins = new Map()
+        this.sig = global.display.connect("window-created", (d, w) => this.watch(w))
+        global.display.list_windows(0).forEach(w => this.watch(w))
+    }
+
+    watch(win) {
+        // the class is not known yet when a window is created
+        this.later(600, () => {
+            if (this.wins.has(win) || !/^gnome-calculator$/i.test(win.get_wm_class() || "")) return
+            let st = { wide: null, pending: false }
+            st.ids = [win.connect("size-changed", () => this.check(win)), win.connect("unmanaged", () => this.wins.delete(win))]
+            this.wins.set(win, st)
+            this.check(win)
+        })
+    }
+
+    later(ms, fn) {
+        let id = Mainloop.timeout_add(ms, () => { this.timers.delete(id); try { fn() } catch (e) { global.logError(e) } return false })
+        this.timers.add(id)
+    }
+
+    check(win) {
+        let st = this.wins.get(win)
+        if (!st || st.pending) return
+        st.pending = true
+        this.later(150, () => {
+            st.pending = false
+            if (!this.wins.has(win)) return
+            let w = win.get_frame_rect().width / (global.ui_scale || 1)
+            let wide = w >= 900 ? true : w <= 820 ? false : st.wide
+            if (wide === null || wide === st.wide) return
+            st.wide = wide
+            let bus = win.get_gtk_unique_bus_name(), path = win.get_gtk_window_object_path()
+            if (!bus || !path) return
+            let actions = Gio.DBusActionGroup.get(Gio.DBus.session, bus, path)
+            actions.list_actions()   // starts fetching; the state is there a moment later
+            this.later(200, () => {
+                let state = actions.get_action_state("mode")
+                let mode = state ? state.unpack() : null   // financial, programming and keyboard are left alone
+                if (mode === (wide ? "basic" : "advanced")) actions.activate_action("mode", new GLib.Variant("s", wide ? "advanced" : "basic"))
+            })
+        })
+    }
+
+    destroy() {
+        global.display.disconnect(this.sig)
+        this.wins.forEach((st, win) => st.ids.forEach(i => win.disconnect(i)))
+        this.wins.clear()
+        this.timers.forEach(i => Mainloop.source_remove(i))
+    }
+}
+
+let calc = null;
+
 class TileGap {
     constructor() {
         this.cfg = { enabled: false, gap: 12, edges: true }
@@ -120,5 +179,8 @@ class TileGap {
 }
 
 function init() {}
-function enable() { ext = new TileGap() }
-function disable() { if (ext) { ext.destroy(); ext = null } }
+function enable() { ext = new TileGap(); calc = new CalcMode() }
+function disable() {
+    if (ext) { ext.destroy(); ext = null }
+    if (calc) { calc.destroy(); calc = null }
+}

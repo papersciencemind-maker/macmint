@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""macmint-appcss on|off: MacMint's looks for single apps, kept as a marked block in the user's GTK stylesheet.
+"""macmint-appcss on|off: MacMint's looks for single apps: a marked block in the user's GTK stylesheet, and for
+Calculator a layout that fills a wide window.
 
 GTK cannot target an application by name, so every rule here uses class or element names only that app has."""
-import os, re, sys
+import os, re, shutil, subprocess, sys
 
 PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "gtk-3.0", "gtk.css")
 BEGIN, END = "/* >>> macmint apps >>> */", "/* <<< macmint apps <<< */"
@@ -45,9 +46,53 @@ mathconverter combobox button { border-radius: 9px; }
 """
 
 
+# Calculator keeps its keys at most 668px wide. GLib lets a resource be replaced from a file, so a copy of its own
+# layout without that limit is made from the installed version, and its launcher points at the copy.
+UI = "/org/gnome/calculator/math-window.ui"
+DATA = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
+COPY = os.path.join(DATA, "macmint", "calculator", "math-window.ui")
+LAUNCHER = os.path.join(DATA, "applications", "org.gnome.Calculator.desktop")
+SYSTEM_LAUNCHER = "/usr/share/applications/org.gnome.Calculator.desktop"
+MARK = "X-MacMint=true"
+
+
+def ours():
+    try:
+        return MARK in open(LAUNCHER, encoding="utf-8").read()
+    except FileNotFoundError:
+        return None
+
+
+def widen(on):
+    mine = ours()
+    if mine is False:
+        return   # the user has a launcher of their own
+    binary = shutil.which("gnome-calculator")
+    if on and binary and os.path.isfile(SYSTEM_LAUNCHER):
+        try:
+            ui = subprocess.run(["gresource", "extract", binary, UI], capture_output=True, text=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            ui = ""
+        ui, n = re.subn(r'(name="(?:maximum-size|tightening-threshold)">)668<', r"\g<1>100000<", ui)
+        if n == 2:   # another version of Calculator is laid out differently: leave it alone
+            os.makedirs(os.path.dirname(COPY), exist_ok=True)
+            os.makedirs(os.path.dirname(LAUNCHER), exist_ok=True)
+            open(COPY, "w", encoding="utf-8").write(ui)
+            entry = open(SYSTEM_LAUNCHER, encoding="utf-8").read()
+            entry = re.sub(r"(?m)^Exec=(.*)$", lambda m: f'Exec=env "G_RESOURCE_OVERLAYS={UI}={COPY}" {m.group(1)}', entry)
+            entry = entry.replace("[Desktop Entry]\n", f"[Desktop Entry]\n{MARK}\n", 1)
+            open(LAUNCHER, "w", encoding="utf-8").write(entry)
+            return
+    if mine:
+        os.remove(LAUNCHER)
+    if os.path.exists(COPY):
+        os.remove(COPY)
+
+
 def main():
     if sys.argv[1:] not in (["on"], ["off"]):
         sys.exit("usage: macmint-appcss on|off")
+    widen(sys.argv[1] == "on")
     try:
         old = open(PATH, encoding="utf-8").read()
     except FileNotFoundError:
