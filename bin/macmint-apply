@@ -113,7 +113,7 @@ snap_save(){  # snap_save <name>  — everything MacMint touches, so it can be p
   dconf dump /org/x/apps/portal/ > "$d/portal.ini"
   dconf dump /org/nemo/desktop/ > "$d/nemo-desktop.ini"; dconf dump /org/gnome/desktop/wm/preferences/ > "$d/gnome-wm.ini"
   local list=()
-  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons .config/macmint/menubar.json .config/macmint/tilegap.json .config/macmint/popups.json .config/gtk-3.0/gtk.css; do [ -e "$HOME/$f" ] && list+=("$f"); done
+  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons .config/macmint/menubar.json .config/macmint/tilegap.json .config/macmint/popups.json .config/gtk-3.0/gtk.css .config/gtk-3.0/settings.ini .config/gtk-4.0/settings.ini; do [ -e "$HOME/$f" ] && list+=("$f"); done
   tar -C "$HOME" -czf "$d/files.tar.gz" "${list[@]}" 2>/dev/null || true
   date -Is > "$d/created"
 }

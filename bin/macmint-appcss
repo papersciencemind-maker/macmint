@@ -111,9 +111,30 @@ def widen(on):
     shutil.rmtree(COPIES, ignore_errors=True)
 
 
+# A "prefer dark" line left by another theme makes every GTK app load the dark side of a theme, so choosing Light
+# only half works. MacMint's dark themes are themes of their own and never need it.
+def follow_theme():
+    config = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+    for version in ("gtk-3.0", "gtk-4.0"):
+        path = os.path.join(config, version, "settings.ini")
+        try:
+            old = open(path, encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        new = re.sub(r"(?m)^\s*gtk-application-prefer-dark-theme\s*=.*\n?", "", old)
+        if new != old:
+            if not os.path.exists(path + ".macmint-bak"):
+                shutil.copy2(path, path + ".macmint-bak")
+            open(path, "w", encoding="utf-8").write(new)
+
+
 def main():
+    if sys.argv[1:] == ["follow"]:
+        return follow_theme()
     if sys.argv[1:] not in (["on"], ["off"]):
-        sys.exit("usage: macmint-appcss on|off")
+        sys.exit("usage: macmint-appcss on|off|follow")
+    if sys.argv[1] == "on":
+        follow_theme()
     widen(sys.argv[1] == "on")
     try:
         old = open(PATH, encoding="utf-8").read()

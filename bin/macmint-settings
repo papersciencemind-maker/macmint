@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """MacMint Settings — a macOS "System Settings"-style app: look, wallpaper and features."""
-import gi, json, math, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, threading, zipfile
+import gi, json, math, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, threading, zipfile, hashlib
 from urllib.parse import unquote
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -17,6 +17,7 @@ UPDATE = os.path.join(HERE, "macmint-update")
 if not os.path.exists(APPLY):
     APPLY = shutil.which("macmint-apply") or "/usr/bin/macmint-apply"
 BLACKIFY = os.path.join(HERE, "macmint-blackify")
+APPCSS = os.path.join(HERE, "macmint-appcss")
 BUTTONS = os.path.join(HERE, "macmint-buttons")
 PANELBG = os.path.join(HERE, "macmint-panelbg")
 MENUBAR_OPTS = os.path.expanduser("~/.config/macmint/menubar.json")
@@ -59,6 +60,20 @@ def squircle(cr, x, y, w, h, r, n=3.0, k=1.5):
             t = math.pi / 2 * (1 - i / 16 if from_top else i / 16)
             cr.line_to(cx + sx * s * math.cos(t) ** (2 / n), cy + sy * s * math.sin(t) ** (2 / n))
     cr.close_path()
+
+
+def one_of(buttons):
+    """Make toggle buttons behave as one choice. Not RadioButtons drawn as buttons: GTK redraws those without end
+    (some 60 times a second, a whole processor core on a small laptop)."""
+    def toggled(b):
+        if b.get_active():
+            for o in buttons:
+                if o is not b and o.get_active():
+                    o.set_active(False)
+        elif not any(o.get_active() for o in buttons):
+            b.set_active(True)   # clicking the chosen one again keeps it chosen
+    for b in buttons:
+        b.connect("toggled", toggled)
 
 
 def paint_card(w, cr):
@@ -499,6 +514,8 @@ class Win(Gtk.Window):
             h.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
             row.add(h); self.side.add(row)
         self.side.connect("row-selected", lambda lb, r: r and self.stack.set_visible_child_name(r.key))
+        self.stack.connect("notify::visible-child-name", lambda st, _p: st.get_visible_child_name() == "wallpaper"
+                           and getattr(self, "album_pending", None) and self.load_album(self.album_pending))
 
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         sidebar.get_style_context().add_class("mm-sidebar"); sidebar.set_size_request(210, -1)
@@ -678,10 +695,10 @@ class Win(Gtk.Window):
     def segmented(self, options, active):
         """options: [(id,label)] -> (box, getter)"""
         box = Gtk.Box(); box.get_style_context().add_class("linked")
-        first = None; btns = {}
+        btns = {}
         for k, label in options:
-            b = Gtk.RadioButton.new_with_label_from_widget(first, label); b.set_mode(False)
-            first = first or b; btns[k] = b; box.add(b)
+            btns[k] = Gtk.ToggleButton(label=label); box.add(btns[k])
+        one_of(list(btns.values()))
         btns.get(active, next(iter(btns.values()))).set_active(True)
         return box, (lambda: next(k for k, b in btns.items() if b.get_active())), btns
 
@@ -691,10 +708,11 @@ class Win(Gtk.Window):
         box = self.page("Appearance")
 
         # Dark / Light choice cards
-        self.dark = Gtk.RadioButton(); self.light = Gtk.RadioButton.new_from_widget(self.dark)
+        self.dark = Gtk.ToggleButton(); self.light = Gtk.ToggleButton()
+        one_of([self.dark, self.light])
         cards = Gtk.Box(spacing=14, halign=Gtk.Align.START)
         for btn, label, is_light in ((self.dark, "Dark", False), (self.light, "Light", True)):
-            btn.set_mode(False); btn.get_style_context().add_class("mm-choice")
+            btn.get_style_context().add_class("mm-choice")
             btn.connect("draw", self.paint_choice)
             btn.connect("toggled", lambda b: b.queue_draw())
             v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1356,6 +1374,8 @@ class Win(Gtk.Window):
 
     def theme_ready(self, tok, name, scheme, wm=None):
         if tok == self._theme_token:
+            Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", False)
+            subprocess.run([APPCSS, "follow"], capture_output=True)
             self.live_set(IFACE, "gtk-theme", name); self.live_set(WMP, "theme", wm or name); self.live_set(GNOME_IF, "color-scheme", scheme); self.live_set(PORTAL, "color-scheme", scheme)
         return False
 
@@ -2012,6 +2032,10 @@ class Win(Gtk.Window):
         self._load_token += 1; token = self._load_token
         for c in self.flow.get_children():
             self.flow.remove(c)
+        # a big folder of photos keeps a processor core busy for minutes: not before the pictures are looked at
+        if self.stack.get_visible_child_name() != "wallpaper":
+            self.album_pending = path; return
+        self.album_pending = None
         try:
             files = sorted((f for f in os.listdir(path) if f.lower().endswith(self.IMG_EXT)), key=str.lower)[:300]
         except OSError:
@@ -2033,13 +2057,27 @@ class Win(Gtk.Window):
 
     @staticmethod
     def cover_thumb(path, w, h):
-        """A w×h thumbnail that fills the tile (centre-cropped), so tall and wide pictures line up."""
+        """A w×h thumbnail that fills the tile (centre-cropped), so tall and wide pictures line up. Kept on disk."""
+        st = os.stat(path)
+        key = hashlib.sha1(f"{path}|{st.st_mtime_ns}|{st.st_size}|{w}x{h}".encode("utf-8", "surrogateescape")).hexdigest()
+        cache = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "macmint", "thumbs", key + ".png")
+        if os.path.isfile(cache):
+            try:
+                return GdkPixbuf.Pixbuf.new_from_file(cache)
+            except GLib.Error:
+                pass
         info = GdkPixbuf.Pixbuf.get_file_info(path)
         iw, ih = (info[1], info[2]) if info and info[0] else (w, h)
         k = max(w / iw, h / ih)
         sw_, sh_ = max(w, math.ceil(iw * k)), max(h, math.ceil(ih * k))
         pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, sw_, sh_, False)
-        return pb.new_subpixbuf((pb.get_width() - w) // 2, (pb.get_height() - h) // 2, w, h)
+        pb = pb.new_subpixbuf((pb.get_width() - w) // 2, (pb.get_height() - h) // 2, w, h)
+        try:
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            pb.savev(cache, "png", [], [])
+        except (OSError, GLib.Error):
+            pass
+        return pb
 
     def add_thumb(self, token, full, pb):
         if token != self._load_token:
