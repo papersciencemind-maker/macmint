@@ -690,6 +690,11 @@ class Win(Gtk.Window):
         h.pack_start(v, True, True, 0)
         if widget is not None:
             widget.set_valign(Gtk.Align.CENTER); h.pack_end(widget, False, False, 0)
+            # several controls side by side: each keeps its own height (a switch beside a button was pulled tall)
+            if isinstance(widget, Gtk.Box) and widget.get_orientation() == Gtk.Orientation.HORIZONTAL:
+                for c in widget.get_children():
+                    if isinstance(c, (Gtk.Switch, Gtk.Button, Gtk.SpinButton)):
+                        c.set_valign(Gtk.Align.CENTER)
         return h
 
     def segmented(self, options, active):
@@ -2218,6 +2223,7 @@ class Win(Gtk.Window):
                 btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
                 btn.connect("clicked", lambda _b, k=ak: self.app_action(k))
                 right = Gtk.Box(spacing=10); right.pack_start(btn, False, False, 0); right.pack_start(sw, False, False, 0)
+                sw.set_valign(Gtk.Align.CENTER); btn.set_valign(Gtk.Align.CENTER)
                 self.feat_rows[key] = (sw, btn, desc)
             chev = None
             if key in ("dock", "controlcenter", "spotlight"):
