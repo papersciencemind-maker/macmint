@@ -10,6 +10,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 import mmshortcuts as S
+import mmshortcuts_desc as DESC
 
 MOD_KEYS = {Gdk.KEY_Control_L, Gdk.KEY_Control_R, Gdk.KEY_Alt_L, Gdk.KEY_Alt_R, Gdk.KEY_Super_L, Gdk.KEY_Super_R,
             Gdk.KEY_Shift_L, Gdk.KEY_Shift_R, Gdk.KEY_ISO_Level3_Shift, Gdk.KEY_Meta_L, Gdk.KEY_Meta_R,
@@ -21,7 +22,7 @@ CSS = b"""
 .sc-warn { background: alpha(#f5a623, 0.20); border-radius: 10px; padding: 10px 14px; }
 .sc-cap { border: 1px solid alpha(@theme_fg_color, 0.28); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px;
           background: alpha(@theme_fg_color, 0.06); font-size: 12px; }
-.sc-guide-title { font-size: 22px; font-weight: 700; }
+.sc-guide-title { font-weight: 700; }
 .sc-guide-group { font-size: 12px; font-weight: 700; opacity: .6; margin-top: 12px; }
 window.sc-guide { border-radius: 14px; }
 """
@@ -278,7 +279,16 @@ class ShortcutsPage:
             db = Gtk.Button.new_from_icon_name("user-trash-symbolic", Gtk.IconSize.BUTTON); db.set_relief(Gtk.ReliefStyle.NONE)
             db.set_tooltip_text("Delete"); db.connect("clicked", lambda _b, e=e: self.sc_delete(e))
             right.pack_start(eb, False, False, 0); right.pack_start(db, False, False, 0)
-        return self.row(e.name, right, ("Runs: " + e.command) if e.kind == "custom" and e.command else None)
+        row = self.row(e.name, right, ("Runs: " + e.command) if e.kind == "custom" and e.command else None)
+        tip = DESC.describe(e)
+        if tip:
+            def mark(w):        # the whole row says what it is; the key buttons keep their own hint
+                if not isinstance(w, Gtk.Button):
+                    w.set_tooltip_text(tip)
+                    if isinstance(w, Gtk.Container) and not isinstance(w, Gtk.Button):
+                        w.foreach(mark)
+            mark(row)
+        return row
 
     # ------------------------------------------------------------ changing things
     def sc_say(self, text):
@@ -445,6 +455,10 @@ class GuideWindow(Gtk.Window):
         super().__init__(application=app, title="Keyboard shortcuts", decorated=False, skip_taskbar_hint=True)
         install_css()
         self.get_style_context().add_class("sc-guide")
+        self.zoom = self.load_zoom()
+        self.zcss = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.zcss, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        self.apply_zoom(rebuild=False)
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG); self.set_keep_above(True); self.set_position(Gtk.WindowPosition.CENTER)
         scr = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         geo = scr.get_geometry()
@@ -456,9 +470,17 @@ class GuideWindow(Gtk.Window):
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_start=26, margin_end=18, margin_top=14, margin_bottom=6)
         # the title bar: drag it to move the window
         head = Gtk.Box(); t = Gtk.Label(label="Keyboard shortcuts", xalign=0); t.get_style_context().add_class("sc-guide-title")
-        h = Gtk.Label(label="Drag the title to move · drag an edge to resize · Esc or click elsewhere closes", xalign=1)
+        h = Gtk.Label(label="Drag the title to move · drag an edge to resize · Ctrl+scroll zooms · Esc closes", xalign=1)
         h.get_style_context().add_class("dim-label")
-        head.pack_start(t, True, True, 0); head.pack_end(h, False, False, 0)
+        zb = Gtk.Box(spacing=0); zb.get_style_context().add_class("linked")
+        self.zl = Gtk.Label(label="100%", width_chars=5)
+        for txt, fn in (("−", lambda *_: self.set_zoom(self.zoom - 0.1)), ("+", lambda *_: self.set_zoom(self.zoom + 0.1))):
+            b = Gtk.Button(label=txt, can_focus=False); b.connect("clicked", fn); zb.pack_start(b, False, False, 0)
+            if txt == "−":
+                rb = Gtk.Button(can_focus=False); rb.add(self.zl); rb.set_tooltip_text("Back to 100%"); rb.connect("clicked", lambda *_: self.set_zoom(1.0)); zb.pack_start(rb, False, False, 0)
+        zb.set_valign(Gtk.Align.CENTER)
+        self.zl.set_text(f"{round(self.zoom * 100)}%")
+        head.pack_start(t, True, True, 0); head.pack_end(zb, False, False, 0); head.pack_end(h, False, False, 14)
         drag = Gtk.EventBox(); drag.add(head); drag.set_margin_bottom(4)
         drag.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         drag.connect("button-press-event", lambda w, ev: ev.button == 1 and (self.begin_move_drag(1, int(ev.x_root), int(ev.y_root), ev.time) or True))
@@ -475,8 +497,16 @@ class GuideWindow(Gtk.Window):
             eb.connect("button-press-event", lambda w, ev: ev.button == 1 and (self.begin_resize_drag(which, 1, int(ev.x_root), int(ev.y_root), ev.time) or True))
             eb.connect("realize", lambda w: w.get_window().set_cursor(Gdk.Cursor.new_from_name(Gdk.Display.get_default(), cursor)))
             return eb
-        grip = edge(Gtk.Image.new_from_icon_name("view-fullscreen-symbolic", Gtk.IconSize.MENU), E.SOUTH_EAST, "se-resize")
-        grip.set_halign(Gtk.Align.END)
+        da = Gtk.DrawingArea(); da.set_size_request(16, 16)
+        def paint(w, cr):                      # three little diagonal lines, tucked into the corner
+            fg = w.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.45); cr.set_line_width(1.4)
+            for k in (4, 8, 12):
+                cr.move_to(15, 15 - k); cr.line_to(15 - k, 15); cr.stroke()
+            return False
+        da.connect("draw", paint)
+        grip = edge(da, E.SOUTH_EAST, "se-resize")
+        grip.set_halign(Gtk.Align.END); grip.set_valign(Gtk.Align.END)
         bottom = edge(Gtk.Box(), E.SOUTH, "s-resize"); bottom.set_size_request(-1, 8)
         right = edge(Gtk.Box(), E.EAST, "e-resize"); right.set_size_request(8, -1)
         left = edge(Gtk.Box(), E.WEST, "w-resize"); left.set_size_request(8, -1)
@@ -486,15 +516,78 @@ class GuideWindow(Gtk.Window):
         self.add(frame)
         self.set_resizable(True)
         self.connect("size-allocate", lambda w, a: GLib.idle_add(self.relayout, a.width))
+        self.connect("scroll-event", self.on_scroll)
         self.relayout(self.get_default_size()[0])
         self.focused = False
-        self.connect("key-press-event", lambda w, ev: ev.keyval == Gdk.KEY_Escape and (self.destroy() or True))
+        self.connect("key-press-event", self.on_key)
         self.connect("focus-in-event", self.on_in)
         self.connect("focus-out-event", self.on_out)
         self.show_all()
 
+    ZOOM_FILE = os.path.expanduser("~/.config/macmint/guide.json")
+
+    def load_zoom(self):
+        try:
+            import json
+            return max(0.6, min(2.4, float(json.load(open(self.ZOOM_FILE)).get("zoom", 1.0))))
+        except (OSError, ValueError, AttributeError):
+            return 1.0
+
+    def apply_zoom(self, rebuild=True):
+        z = self.zoom
+        self.zcss.load_from_data(f"""
+        window.sc-guide label {{ font-size: {13 * z:.1f}px; }}
+        window.sc-guide label.sc-cap {{ font-size: {12 * z:.1f}px; }}
+        window.sc-guide label.sc-guide-title {{ font-size: {22 * z:.1f}px; }}
+        window.sc-guide label.sc-guide-group {{ font-size: {12 * z:.1f}px; }}
+        window.sc-guide label.dim-label {{ font-size: {11 * z:.1f}px; }}
+        """.encode())
+        if hasattr(self, "zl"):
+            self.zl.set_text(f"{round(z * 100)}%")
+        if rebuild:
+            self.ncols = 0
+            self.relayout(self.get_allocated_width())
+
+    def set_zoom(self, z):
+        z = max(0.6, min(2.4, round(z, 2)))
+        if z == self.zoom:
+            return
+        self.zoom = z; self.apply_zoom()
+        try:
+            import json
+            os.makedirs(os.path.dirname(self.ZOOM_FILE), exist_ok=True); json.dump({"zoom": z}, open(self.ZOOM_FILE, "w"))
+        except OSError:
+            pass
+
+    def on_scroll(self, w, ev):
+        if not ev.state & Gdk.ModifierType.CONTROL_MASK:
+            return False
+        step = 0
+        if ev.direction == Gdk.ScrollDirection.UP:
+            step = 1
+        elif ev.direction == Gdk.ScrollDirection.DOWN:
+            step = -1
+        elif ev.direction == Gdk.ScrollDirection.SMOOTH:
+            step = -1 if ev.delta_y > 0 else 1 if ev.delta_y < 0 else 0
+        if step:
+            self.set_zoom(self.zoom + 0.1 * step)
+        return True
+
+    def on_key(self, w, ev):
+        if ev.keyval == Gdk.KEY_Escape:
+            self.destroy(); return True
+        if ev.state & Gdk.ModifierType.CONTROL_MASK:
+            if ev.keyval in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_KP_Add):
+                self.set_zoom(self.zoom + 0.1); return True
+            if ev.keyval in (Gdk.KEY_minus, Gdk.KEY_KP_Subtract):
+                self.set_zoom(self.zoom - 0.1); return True
+            if ev.keyval in (Gdk.KEY_0, Gdk.KEY_KP_0):
+                self.set_zoom(1.0); return True
+        return False
+
     def relayout(self, width):
-        """Columns follow the width of the window, so making it wider fits more on screen."""
+        """Columns follow the width of the window (and the zoom), so a wider window fits more on screen."""
+        width = width / self.zoom
         n = 3 if width >= 1000 else 2 if width >= 640 else 1
         if n == self.ncols:
             return False

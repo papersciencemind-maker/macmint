@@ -1518,6 +1518,24 @@ Sửa
 编辑
 편집
 
+Drag the title to move · drag an edge to resize · Ctrl+scroll zooms · Esc closes
+Kéo tiêu đề để di chuyển · kéo mép để đổi cỡ · Ctrl+lăn chuột để phóng to/thu nhỏ · Esc để đóng
+タイトルをドラッグで移動 · 端をドラッグでサイズ変更 · Ctrl+スクロールで拡大縮小 · Esc で閉じる
+拖动标题移动 · 拖动边缘调整大小 · Ctrl+滚轮缩放 · Esc 关闭
+제목을 끌어 이동 · 가장자리를 끌어 크기 조절 · Ctrl+스크롤로 확대/축소 · Esc로 닫기
+
+Back to 100%
+Về 100%
+100% に戻す
+恢复 100%
+100%로 되돌리기
+
+Keyboard shortcuts
+Phím tắt bàn phím
+キーボードショートカット
+键盘快捷键
+키보드 단축키
+
 The macOS icon and cursor set. Installed into your home folder, no admin rights.
 Bộ biểu tượng và con trỏ kiểu macOS. Cài vào thư mục cá nhân, không cần quyền quản trị.
 macOS 風のアイコンとカーソル。ホームフォルダにインストールされ、管理者権限は不要です。

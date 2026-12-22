@@ -68,10 +68,63 @@ class TileGap {
         this.file = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/tilegap.json")
         this.read()
         this.mon = this.file.monitor_file(Gio.FileMonitorFlags.NONE, null)
-        this.mon.connect("changed", () => { this.read(); this.relayout() })
+        this.mon.connect("changed", () => { this.read(); this.keys(); this.relayout() })
         this.log = []
         this.sig0 = global.window_manager.connect("size-change", (wm, actor, change) => this.onChange(actor.meta_window, change))
         this.sig = global.window_manager.connect("size-changed", (wm, actor) => this.onSize(actor.meta_window))
+        this.keys()
+    }
+
+    // Super+Arrow. A window with a gap is no longer "tiled" as far as the window manager knows, so its own
+    // Left/Right/Up/Down logic would start from scratch and jump about. While gaps are on we walk the same
+    // grid ourselves (Left/Right/Up/Down step a window between the halves, corners and its free position),
+    // placing each step with a gap in a single move. With gaps off the built-in handlers are put back.
+    keys() {
+        let on = this.cfg.enabled
+        if (on === this.keysOn) return
+        this.keysOn = on
+        const dirs = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }
+        for (let n in dirs) {
+            try {
+                Meta.keybindings_set_custom_handler("push-tile-" + n, on ? (d, win) => this.push(win, dirs[n]) : null)
+            } catch (e) { global.logError(e) }
+        }
+    }
+
+    // where a window is on the grid: [column, row], each -1, 0 or 1; [0, 0] is "not tiled"
+    cell(win) {
+        let T = Meta.TileMode
+        let m = {}
+        m[T.LEFT] = [-1, 0]; m[T.RIGHT] = [1, 0]; m[T.TOP] = [0, -1]; m[T.BOTTOM] = [0, 1]
+        m[T.ULC] = [-1, -1]; m[T.LLC] = [-1, 1]; m[T.URC] = [1, -1]; m[T.LRC] = [1, 1]
+        if (m[win.tile_mode] && win.tile_mode !== T.NONE) return m[win.tile_mode]
+        if (win._mm_cell && win._mm_rect) {
+            let r = win.get_frame_rect(), o = win._mm_rect
+            if (Math.abs(r.x - o[0]) < 4 && Math.abs(r.y - o[1]) < 4 && Math.abs(r.width - o[2]) < 4 && Math.abs(r.height - o[3]) < 4) return win._mm_cell
+        }
+        return [0, 0]
+    }
+
+    push(win, d) {
+        try {
+            if (!win || win.get_window_type() !== Meta.WindowType.NORMAL || !win.allows_move() || !win.allows_resize()) return
+            let [c, r] = this.cell(win)
+            let nc = Math.max(-1, Math.min(1, c + d[0])), nr = Math.max(-1, Math.min(1, r + d[1]))
+            if (nc === c && nr === r) return
+            if (c === 0 && r === 0) { let f = win.get_frame_rect(); win._mm_free = [f.x, f.y, f.width, f.height] }
+            if (nc === 0 && nr === 0) {
+                let f = win._mm_free
+                this.busy.add(win)
+                if (win.get_maximized()) win.unmaximize(3)
+                if (f) win.move_resize_frame(true, f[0], f[1], f[2], f[3])
+                win._mm_cell = null; win._mm_box = null; win._mm_rect = null
+                let id = Mainloop.timeout_add(250, () => { this.timers.delete(id); this.busy.delete(win); return false })
+                this.timers.add(id)
+                return
+            }
+            let x = [[0, .5], [0, 1], [.5, 1]], y = [[0, .5], [0, 1], [.5, 1]]
+            this.place(win, [x[nc + 1][0], y[nr + 1][0], x[nc + 1][1], y[nr + 1][1]], true)
+        } catch (e) { global.logError(e) }
     }
 
     read() {
@@ -156,8 +209,9 @@ class TileGap {
             l += box[0] == 0 ? e : g / 2; t += box[1] == 0 ? e : g / 2
             r -= box[2] == 1 ? e : g / 2; b -= box[3] == 1 ? e : g / 2
             this.busy.add(win); win._mm_placed = GLib.get_monotonic_time()
-            win.unmaximize(3)    // leaves the tile (a tiled window ignores move_resize_frame)
+            if (win.get_maximized() || (win.tile_mode !== undefined && this.box(win.tile_mode))) win.unmaximize(3)   // leaves the tile (a tiled window ignores move_resize_frame)
             win.move_resize_frame(true, Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t))
+            win._mm_cell = [box[0] == 0 && box[2] < 1 ? -1 : box[0] > 0 && box[2] == 1 ? 1 : 0, box[1] == 0 && box[3] < 1 ? -1 : box[1] > 0 && box[3] == 1 ? 1 : 0]
             win._mm_box = box; win._mm_rect = [Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t)]
             let id = Mainloop.timeout_add(250, () => { this.timers.delete(id); this.busy.delete(win); return false })
             this.timers.add(id)
@@ -166,6 +220,7 @@ class TileGap {
 
     destroy() {
         global.window_manager.disconnect(this.sig); global.window_manager.disconnect(this.sig0)
+        this.cfg.enabled = false; this.keys()      // give the built-in Super+Arrow handlers back
         if (this.mon) this.mon.cancel()
         if (this.relayTimer) Mainloop.source_remove(this.relayTimer)
         this.timers.forEach(i => Mainloop.source_remove(i))
