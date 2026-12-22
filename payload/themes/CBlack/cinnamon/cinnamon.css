@@ -1598,3 +1598,11 @@ StScrollView StScrollBar {
 * ===================================================================*/
 .systray {
   spacing: 5px; }
+
+/* Right-click menus (window menu, panel and desktop context menus) a little larger. */
+.popup-menu {
+  font-size: 10pt;
+}
+.popup-menu .popup-menu-item {
+  padding: .5em 1.9em;
+}
