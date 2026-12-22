@@ -1536,6 +1536,30 @@ Phím tắt bàn phím
 键盘快捷键
 키보드 단축키
 
+Use for both
+Dùng cho cả hai
+両方に使う
+两者都用
+둘 다 사용
+
+Move it here
+Chuyển về đây
+こちらに移す
+移到这里
+여기로 옮기기
+
+Search programs
+Tìm chương trình
+アプリを検索
+搜索程序
+프로그램 검색
+
+Press the keys…
+Bấm tổ hợp phím…
+キーを押してください…
+请按键…
+키를 누르세요…
+
 The macOS icon and cursor set. Installed into your home folder, no admin rights.
 Bộ biểu tượng và con trỏ kiểu macOS. Cài vào thư mục cá nhân, không cần quyền quản trị.
 macOS 風のアイコンとカーソル。ホームフォルダにインストールされ、管理者権限は不要です。

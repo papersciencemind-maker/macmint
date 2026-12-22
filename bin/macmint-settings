@@ -2355,6 +2355,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
             if key in ("dock", "controlcenter", "spotlight"):
                 chev = self.chevron(); right.pack_start(chev, False, False, 0) if isinstance(right, Gtk.Box) else None
                 right = right if isinstance(right, Gtk.Box) else None
+            if right is sw:   # no arrow on this row: leave the arrow's room, so every switch sits in the same column
+                spacer = self.chevron(); spacer.set_opacity(0); spacer.set_sensitive(False); spacer.set_can_focus(False)
+                spacer.set_tooltip_text(None)
+                right = Gtk.Box(spacing=10); right.pack_start(sw, False, False, 0); right.pack_start(spacer, False, False, 0)
             r = self.row(label, right, desc, left=badge(ic, color))
             self.feat_rows.setdefault(key, (sw, None, desc))
             item = r

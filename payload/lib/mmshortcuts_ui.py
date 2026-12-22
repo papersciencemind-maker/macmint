@@ -1,5 +1,6 @@
 """MacMint's Shortcuts page (a mixin for the Settings window) and the quick-guide window."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,7 @@ CSS = b"""
 .sc-key { border-radius: 6px; padding: 3px 10px; min-height: 0; }
 .sc-key.sc-dup { color: #d93025; border-color: #d93025; }
 .sc-key.sc-none { opacity: .55; }
+.sc-key.sc-listen, button.sc-listen { border-color: #0a84ff; color: #0a84ff; }
 .sc-warn { background: alpha(#f5a623, 0.20); border-radius: 10px; padding: 10px 14px; }
 .sc-cap { border: 1px solid alpha(@theme_fg_color, 0.28); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px;
           background: alpha(@theme_fg_color, 0.06); font-size: 12px; }
@@ -56,60 +58,6 @@ def accel_from_event(ev):
     return Gtk.accelerator_name(keyval, mods), ""
 
 
-class Capture(Gtk.Dialog):
-    """'Press the new shortcut'. Esc cancels, Backspace removes the shortcut."""
-    def __init__(self, parent, what, removable=True):
-        super().__init__(title="Set shortcut", transient_for=parent, modal=True, resizable=False)
-        self.result = None            # ("set", accel) | ("clear", None)
-        box = self.get_content_area(); box.set_spacing(8)
-        for m in ("margin_start", "margin_end"):
-            setattr(box, m, 30)
-        box.set_margin_top(20); box.set_margin_bottom(10)
-        t = Gtk.Label(label=what, xalign=0.5); t.get_style_context().add_class("mm-title"); t.set_markup(f"<b>{GLib.markup_escape_text(what)}</b>")
-        box.pack_start(t, False, False, 0)
-        box.pack_start(Gtk.Label(label="Press the keys you want to use…"), False, False, 0)
-        self.hint = Gtk.Label(label="Esc cancels" + ("  ·  Backspace removes it" if removable else ""))
-        self.hint.get_style_context().add_class("dim-label"); box.pack_start(self.hint, False, False, 0)
-        self.msg = Gtk.Label(label=""); box.pack_start(self.msg, False, False, 4)
-        self.removable = removable
-        self.add_button("Cancel", Gtk.ResponseType.CANCEL)
-        self.connect("key-press-event", self.on_key)
-        self.connect("map", lambda *_: GLib.idle_add(self.grab))
-        self.connect("response", lambda *_: self.release())
-        self.seat = None; self.show_all()
-
-    def grab(self):
-        win = self.get_window()
-        if win is None:
-            return False
-        seat = Gdk.Display.get_default().get_default_seat()
-        if seat.grab(win, Gdk.SeatCapabilities.KEYBOARD, False, None, None, None, None) == Gdk.GrabStatus.SUCCESS:
-            self.seat = seat
-        return False
-
-    def release(self):
-        if self.seat is not None:
-            self.seat.ungrab(); self.seat = None
-
-    def on_key(self, w, ev):
-        if ev.keyval in MOD_KEYS:
-            return True
-        if ev.keyval == Gdk.KEY_Escape:
-            self.response(Gtk.ResponseType.CANCEL); return True
-        if ev.keyval == Gdk.KEY_BackSpace and self.removable:
-            self.result = ("clear", None); self.response(Gtk.ResponseType.OK); return True
-        accel, problem = accel_from_event(ev)
-        if problem:
-            self.msg.set_text(problem); return True
-        self.result = ("set", accel); self.response(Gtk.ResponseType.OK); return True
-
-
-def ask_capture(parent, what, removable=True):
-    d = Capture(parent, what, removable)
-    d.run(); res = d.result; d.release(); d.destroy()
-    return res
-
-
 def caps(accel):
     """A row of little key caps: Ctrl + Alt + T."""
     box = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
@@ -142,7 +90,7 @@ class ShortcutsPage:
         gbox = Gtk.Box(spacing=8); gbox.pack_start(self.sc_guide_key, False, False, 0); gbox.pack_start(gb, False, False, 0)
         top.append(self.row("Quick guide", gbox, "A small window with every shortcut. Give it a key (Super+/ is a good one) and press it any time; click anywhere else to close it."))
         nb = Gtk.Button(label="New shortcut…"); nb.get_style_context().add_class("mm-soft")
-        nb.connect("clicked", lambda *_: self.edit_custom(None))
+        nb.connect("clicked", lambda b: self.edit_custom(None, b))
         top.append(self.row("Your own shortcuts", nb, "Make a key start any program or command."))
         self.section(box, "Quick guide"); self.card(box, top)
 
@@ -155,6 +103,9 @@ class ShortcutsPage:
         self.sc_warn.pack_start(self.sc_warn_label, True, True, 0); self.sc_warn.pack_end(self.sc_warn_btn, False, False, 0)
         self.sc_warn.set_no_show_all(True)
         box.pack_start(self.sc_warn, False, False, 0)
+
+        self.sc_conf = Gtk.Box(spacing=10); self.sc_conf.get_style_context().add_class("sc-warn"); self.sc_conf.set_no_show_all(True)
+        box.pack_start(self.sc_conf, False, False, 0)
 
         # --- search + filters
         bar = Gtk.Box(spacing=10)
@@ -257,16 +208,16 @@ class ShortcutsPage:
                 b.set_tooltip_text("Also used by: " + ", ".join(x.name for x in S.conflicts(a, self.sc_entries, ignore=e)))
             else:
                 b.set_tooltip_text("Click to change it")
-            b.connect("clicked", lambda _b, e=e, i=i: self.sc_capture(e, i))
+            b.connect("clicked", lambda _b, e=e, i=i: self.sc_capture(e, i, _b))
             right.pack_start(b, False, False, 0)
         if not e.accels:
             b = Gtk.Button(label="Not set"); b.get_style_context().add_class("sc-key"); b.get_style_context().add_class("sc-none")
-            b.connect("clicked", lambda _b, e=e: self.sc_capture(e, None))
+            b.connect("clicked", lambda _b, e=e: self.sc_capture(e, None, _b))
             right.pack_start(b, False, False, 0)
         else:
             ab = Gtk.Button.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON); ab.set_relief(Gtk.ReliefStyle.NONE)
             ab.set_tooltip_text("Add another shortcut for this")
-            ab.connect("clicked", lambda _b, e=e: self.sc_capture(e, None))
+            ab.connect("clicked", lambda _b, e=e: self.sc_capture(e, None, _b))
             right.pack_start(ab, False, False, 0)
         if e.changed:
             rb = Gtk.Button.new_from_icon_name("edit-undo-symbolic", Gtk.IconSize.BUTTON); rb.set_relief(Gtk.ReliefStyle.NONE)
@@ -275,9 +226,9 @@ class ShortcutsPage:
             right.pack_start(rb, False, False, 0)
         if e.kind == "custom":
             eb = Gtk.Button.new_from_icon_name("document-edit-symbolic", Gtk.IconSize.BUTTON); eb.set_relief(Gtk.ReliefStyle.NONE)
-            eb.set_tooltip_text("Edit"); eb.connect("clicked", lambda _b, e=e: self.edit_custom(e))
+            eb.set_tooltip_text("Edit"); eb.connect("clicked", lambda _b, e=e: self.edit_custom(e, _b))
             db = Gtk.Button.new_from_icon_name("user-trash-symbolic", Gtk.IconSize.BUTTON); db.set_relief(Gtk.ReliefStyle.NONE)
-            db.set_tooltip_text("Delete"); db.connect("clicked", lambda _b, e=e: self.sc_delete(e))
+            db.set_tooltip_text("Delete"); db.connect("clicked", lambda _b, e=e: self.sc_delete(e, _b))
             right.pack_start(eb, False, False, 0); right.pack_start(db, False, False, 0)
         row = self.row(e.name, right, ("Runs: " + e.command) if e.kind == "custom" and e.command else None)
         tip = DESC.describe(e)
@@ -290,158 +241,212 @@ class ShortcutsPage:
             mark(row)
         return row
 
-    # ------------------------------------------------------------ changing things
+    # ------------------------------------------------------------ changing things (all inline: no extra windows)
     def sc_say(self, text):
         self.sc_notice.set_text(text)
 
-    def sc_confirm_conflict(self, accel, others):
-        names = ", ".join(o.name for o in others)
-        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING, text=f"{S.label(accel)} is already used")
-        d.format_secondary_text(f"It belongs to: {names}.\n\n“Move it here” takes the key away from them. “Use for both” keeps both, and only one of them will work.")
-        d.add_button("Cancel", Gtk.ResponseType.CANCEL); d.add_button("Use for both", 2); d.add_button("Move it here", Gtk.ResponseType.OK)
-        d.set_default_response(Gtk.ResponseType.OK)
-        r = d.run(); d.destroy()
-        return {Gtk.ResponseType.OK: "move", 2: "both"}.get(r)
+    def sc_listen(self, btn, removable, done):
+        """The key button itself waits for the keys: Esc cancels, Backspace removes, a click elsewhere cancels."""
+        self.sc_stop_listen()
+        win = self.get_window()
+        seat = Gdk.Display.get_default().get_default_seat()
+        ok = win is not None and seat.grab(win, Gdk.SeatCapabilities.KEYBOARD, False, None, None, None, None) == Gdk.GrabStatus.SUCCESS
+        st = {"btn": btn, "label": btn.get_label(), "seat": seat if ok else None, "done": done, "removable": removable}
+        btn.set_label("Press the keys…"); btn.get_style_context().add_class("sc-listen")
+        self.sc_say("Press the new keys. Esc cancels" + (", Backspace removes it." if removable else "."))
+        st["ids"] = [self.connect("key-press-event", self.sc_on_key), self.connect("button-press-event", lambda *_: self.sc_stop_listen() or False),
+                     self.connect("focus-out-event", lambda *_: self.sc_stop_listen() or False)]
+        self.sc_state = st
+
+    def sc_stop_listen(self):
+        st = getattr(self, "sc_state", None)
+        if not st:
+            return None
+        self.sc_state = None
+        for i in st["ids"]:
+            self.disconnect(i)
+        if st["seat"] is not None:
+            st["seat"].ungrab()
+        try:
+            st["btn"].set_label(st["label"]); st["btn"].get_style_context().remove_class("sc-listen")
+        except Exception:
+            pass
+        return st
+
+    def sc_on_key(self, w, ev):
+        st = self.sc_state
+        if not st or ev.keyval in MOD_KEYS:
+            return bool(st)
+        if ev.keyval == Gdk.KEY_Escape:
+            self.sc_stop_listen(); self.sc_say(""); return True
+        if ev.keyval == Gdk.KEY_BackSpace and st["removable"]:
+            self.sc_stop_listen(); st["done"]("clear", None); return True
+        accel, problem = accel_from_event(ev)
+        if problem:
+            self.sc_say(problem); return True
+        self.sc_stop_listen(); st["done"]("set", accel); return True
+
+    def sc_ask_conflict(self, accel, others, cb):
+        """A bar in the page, not a window: who has this key, and what to do about it."""
+        for c in self.sc_conf.get_children():
+            self.sc_conf.remove(c)
+        lab = Gtk.Label(label=f"{S.label(accel)} is already used by {', '.join(o.name for o in others)}.", xalign=0, wrap=True, max_width_chars=60)
+        def pick(choice):
+            self.sc_conf.hide(); cb(choice)
+        self.sc_conf.pack_start(Gtk.Image.new_from_icon_name("dialog-warning-symbolic", Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+        self.sc_conf.pack_start(lab, True, True, 0)
+        for text, choice, cls in (("Cancel", None, "mm-soft"), ("Use for both", "both", "mm-soft"), ("Move it here", "move", "mm-primary")):
+            b = Gtk.Button(label=text, valign=Gtk.Align.CENTER); b.get_style_context().add_class(cls)
+            b.connect("clicked", lambda _b, c=choice: pick(c)); self.sc_conf.pack_end(b, False, False, 0)
+        self.sc_conf.set_no_show_all(False); self.sc_conf.show_all()
 
     def sc_assign(self, e, idx, accel):
-        """Give `accel` to entry e (replacing its idx-th shortcut, or adding one). Warns when it is taken."""
-        others = S.conflicts(accel, self.sc_entries, ignore=e)
+        """Give `accel` to entry e (replacing its idx-th shortcut, or adding one). Asks first when it is taken."""
         if accel in e.accels and (idx is None or e.accels[idx] != accel):
-            self.sc_say(f"{e.name} already uses {S.label(accel)}."); return False
-        if others:
-            choice = self.sc_confirm_conflict(accel, others)
-            if not choice:
-                return False
+            self.sc_say(f"{e.name} already uses {S.label(accel)}."); return
+        others = S.conflicts(accel, self.sc_entries, ignore=e)
+
+        def apply(choice):
+            if choice is None and others:
+                self.sc_say(""); return
             if choice == "move":
                 for o in others:
                     S.set_accels(o, [a for a in o.accels if a != accel])
-        accels = list(e.accels)
-        if idx is None:
-            accels.append(accel)
+            accels = list(e.accels)
+            if idx is None:
+                accels.append(accel)
+            else:
+                accels[idx] = accel
+            S.set_accels(e, accels)
+            self.sc_say(f"{e.name}: {S.label(accel)}")
+            self.sc_load()
+        if others:
+            self.sc_ask_conflict(accel, others, apply)
         else:
-            accels[idx] = accel
-        S.set_accels(e, accels)
-        self.sc_say(f"{e.name}: {S.label(accel)}")
-        return True
+            apply("free")
 
-    def sc_capture(self, e, idx):
-        res = ask_capture(self, e.name, removable=idx is not None)
-        if not res:
-            return
-        kind, accel = res
-        if kind == "clear":
-            S.set_accels(e, [a for i, a in enumerate(e.accels) if i != idx]); self.sc_say(f"{e.name}: shortcut removed.")
-        else:
-            self.sc_assign(e, idx, accel)
-        self.sc_load()
+    def sc_capture(self, e, idx, btn):
+        def done(kind, accel):
+            if kind == "clear":
+                S.set_accels(e, [a for i, a in enumerate(e.accels) if i != idx]); self.sc_say(f"{e.name}: shortcut removed."); self.sc_load()
+            else:
+                self.sc_assign(e, idx, accel)
+        self.sc_listen(btn, idx is not None, done)
 
     def sc_reset(self, e):
         S.reset(e); self.sc_say(f"{e.name}: back to the default."); self.sc_load()
 
-    def sc_delete(self, e):
-        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION, text=f"Delete “{e.name}”?")
-        d.format_secondary_text("The shortcut stops working. The program it ran is not touched.")
-        d.add_button("Cancel", Gtk.ResponseType.CANCEL); d.add_button("Delete", Gtk.ResponseType.OK)
-        r = d.run(); d.destroy()
-        if r == Gtk.ResponseType.OK:
-            S.delete_custom(e); self.sc_load()
+    def sc_delete(self, e, anchor):
+        pop = Gtk.Popover(relative_to=anchor)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        box.pack_start(Gtk.Label(label=f"Delete “{e.name}”?"), False, False, 0)
+        sub = Gtk.Label(label="The shortcut stops working. The program it ran is not touched."); sub.get_style_context().add_class("dim-label")
+        box.pack_start(sub, False, False, 0)
+        row = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+        c = Gtk.Button(label="Cancel"); c.connect("clicked", lambda *_: pop.popdown())
+        d = Gtk.Button(label="Delete"); d.get_style_context().add_class("mm-primary")
+        d.connect("clicked", lambda *_: (pop.popdown(), S.delete_custom(e), self.sc_load()))
+        row.pack_start(c, False, False, 0); row.pack_start(d, False, False, 0); box.pack_start(row, False, False, 0)
+        pop.add(box); box.show_all(); pop.popup()
 
-    def edit_custom(self, e):
-        d = Gtk.Dialog(title="Edit shortcut" if e else "New shortcut", transient_for=self, modal=True)
-        area = d.get_content_area(); area.set_spacing(10)
-        area.set_margin_start(22); area.set_margin_end(22); area.set_margin_top(18); area.set_margin_bottom(10)
-        name = Gtk.Entry(text=e.name if e else "", placeholder_text="Name, e.g. Open terminal here", width_chars=38)
-        cmd = Gtk.Entry(text=e.command if e else "", placeholder_text="Command, e.g. gnome-terminal")
+    def edit_custom(self, e, anchor):
+        """Name, command and key in a bubble under the button (not a window)."""
+        pop = Gtk.Popover(relative_to=anchor, modal=False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=14)
+        name = Gtk.Entry(text=e.name if e else "", placeholder_text="Name, e.g. Open terminal here", width_chars=36)
+        cmd = Gtk.Entry(text=e.command if e else "", placeholder_text="Command, e.g. gnome-terminal", hexpand=True)
         pick = Gtk.Button(label="Choose a program…"); pick.get_style_context().add_class("mm-soft")
         cb = Gtk.Box(spacing=8); cb.pack_start(cmd, True, True, 0); cb.pack_start(pick, False, False, 0)
         state = {"accels": list(e.accels) if e else []}
         key = Gtk.Button(); key.get_style_context().add_class("mm-soft")
-        msg = Gtk.Label(xalign=0, wrap=True)
+        msg = Gtk.Label(xalign=0, wrap=True); msg.get_style_context().add_class("dim-label")
 
         def show():
             key.set_label(", ".join(S.label(a) for a in state["accels"]) or "Set shortcut…")
         show()
 
-        def grab(_b):
-            res = ask_capture(d, name.get_text() or "New shortcut", removable=True)
-            if not res:
-                return
-            if res[0] == "clear":
-                state["accels"] = []
-            else:
-                others = [o for o in S.conflicts(res[1], self.sc_entries, ignore=e)]
-                if others and not self.sc_confirm_conflict_simple(res[1], others, d):
-                    return
-                state["accels"] = [res[1]]
+        def got(kind, accel):
+            state["accels"] = [] if kind == "clear" else [accel]
             show()
-        key.connect("clicked", grab)
+            others = S.conflicts(accel, self.sc_entries, ignore=e) if kind == "set" else []
+            msg.set_text(("Also used by: " + ", ".join(o.name for o in others) + ". Saving will move it here.") if others else "")
+        key.connect("clicked", lambda b: self.sc_listen(b, True, got))
 
         def choose(_b):
-            ch = Gtk.AppChooserDialog(transient_for=d, modal=True, content_type="application/octet-stream")
-            ch.get_widget().set_show_all(True)
-            if ch.run() == Gtk.ResponseType.OK:
-                app = ch.get_app_info()
-                if app:
-                    cmd.set_text(app.get_commandline().replace("%U", "").replace("%u", "").replace("%F", "").replace("%f", "").strip())
-                    if not name.get_text():
-                        name.set_text("Open " + app.get_display_name())
-            ch.destroy()
+            ap = Gtk.Popover(relative_to=pick)
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+            sf = Gtk.SearchEntry(placeholder_text="Search programs")
+            lb = Gtk.ListBox(); sc = Gtk.ScrolledWindow(min_content_height=280, min_content_width=320); sc.add(lb)
+            apps = sorted([a for a in Gio.AppInfo.get_all() if a.should_show()], key=lambda a: a.get_display_name().lower())
+            for a in apps:
+                r = Gtk.ListBoxRow(); r.app = a
+                h = Gtk.Box(spacing=8, margin=3)
+                if a.get_icon():
+                    h.pack_start(Gtk.Image.new_from_gicon(a.get_icon(), Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+                h.pack_start(Gtk.Label(label=a.get_display_name(), xalign=0), True, True, 0); r.add(h); lb.add(r)
+            lb.set_filter_func(lambda r: sf.get_text().lower() in r.app.get_display_name().lower())
+            sf.connect("search-changed", lambda *_: lb.invalidate_filter())
+
+            def chosen(_lb, r):
+                a = r.app
+                cmd.set_text(re.sub(r"\s%[a-zA-Z]", "", a.get_commandline() or "").strip())
+                if not name.get_text().strip():
+                    name.set_text("Open " + a.get_display_name())
+                ap.popdown()
+            lb.connect("row-activated", chosen)
+            v.pack_start(sf, False, False, 0); v.pack_start(sc, True, True, 0); ap.add(v); v.show_all(); ap.popup()
         pick.connect("clicked", choose)
         for label, w in (("Name", name), ("Command", cb), ("Shortcut", key)):
             l = Gtk.Label(label=label, xalign=0); l.get_style_context().add_class("dim-label")
-            area.pack_start(l, False, False, 0); area.pack_start(w, False, False, 0)
-        area.pack_start(msg, False, False, 0)
-        d.add_button("Cancel", Gtk.ResponseType.CANCEL); ok = d.add_button("Save", Gtk.ResponseType.OK)
-        ok.get_style_context().add_class("mm-primary")
-        area.show_all()
-        while True:
-            if d.run() != Gtk.ResponseType.OK:
-                break
-            if not name.get_text().strip() or not cmd.get_text().strip():
-                msg.set_text("Give it a name and a command."); continue
-            if e:
-                S.update_custom(e, name.get_text().strip(), cmd.get_text().strip(), state["accels"])
-                for o in S.conflicts(state["accels"][0], self.sc_entries, ignore=e) if state["accels"] and getattr(d, "_take", False) else []:
-                    S.set_accels(o, [a for a in o.accels if a not in state["accels"]])
-            else:
-                S.add_custom(name.get_text().strip(), cmd.get_text().strip(), state["accels"])
-                for o in S.conflicts(state["accels"][0], self.sc_entries) if state["accels"] and getattr(d, "_take", False) else []:
-                    S.set_accels(o, [a for a in o.accels if a not in state["accels"]])
-            self.sc_open.add("Custom shortcuts")
-            break
-        d.destroy(); self.sc_load()
+            box.pack_start(l, False, False, 0); box.pack_start(w, False, False, 0)
+        box.pack_start(msg, False, False, 0)
+        bar = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+        cancel = Gtk.Button(label="Cancel"); cancel.connect("clicked", lambda *_: (self.sc_stop_listen(), pop.popdown()))
+        save = Gtk.Button(label="Save"); save.get_style_context().add_class("mm-primary")
 
-    def sc_confirm_conflict_simple(self, accel, others, parent):
-        d = Gtk.MessageDialog(transient_for=parent, modal=True, message_type=Gtk.MessageType.WARNING, text=f"{S.label(accel)} is already used")
-        d.format_secondary_text("It belongs to: " + ", ".join(o.name for o in others) + ".\n\nTake it from them, or use it for both (only one will work)?")
-        d.add_button("Cancel", Gtk.ResponseType.CANCEL); d.add_button("Use for both", 2); d.add_button("Take it", Gtk.ResponseType.OK)
-        r = d.run(); d.destroy()
-        parent._take = r == Gtk.ResponseType.OK
-        return r in (Gtk.ResponseType.OK, 2)
+        def do_save(*_):
+            self.sc_stop_listen()
+            n, c = name.get_text().strip(), cmd.get_text().strip()
+            if not n or not c:
+                msg.set_text("Give it a name and a command."); return
+            for a in state["accels"]:      # saving takes the key from whoever had it (the note above says so)
+                for o in S.conflicts(a, self.sc_entries, ignore=e):
+                    S.set_accels(o, [x for x in o.accels if x != a])
+            if e:
+                S.update_custom(e, n, c, state["accels"])
+            else:
+                S.add_custom(n, c, state["accels"])
+            self.sc_open.add("Custom shortcuts")
+            pop.popdown(); self.sc_load()
+        save.connect("clicked", do_save)
+        bar.pack_start(cancel, False, False, 0); bar.pack_start(save, False, False, 0); box.pack_start(bar, False, False, 0)
+        pop.add(box); box.show_all(); pop.popup()
+        name.grab_focus()
 
     # ------------------------------------------------------------ quick guide key
     def set_guide_key(self):
         cur = S.guide_entry()
-        res = ask_capture(self, "Quick guide", removable=cur is not None)
-        if not res:
-            return
-        if res[0] == "clear":
-            if cur:
-                S.delete_custom(cur)
-        else:
-            others = S.conflicts(res[1], self.sc_entries, ignore=cur)
-            if others:
-                choice = self.sc_confirm_conflict(res[1], others)
-                if not choice:
+
+        def done(kind, accel):
+            if kind == "clear":
+                if cur:
+                    S.delete_custom(cur)
+                self.sc_load(); return
+
+            def apply(choice):
+                if choice is None:
                     return
                 if choice == "move":
-                    for o in others:
-                        S.set_accels(o, [a for a in o.accels if a != res[1]])
-            if cur:
-                S.update_custom(cur, cur.name, cur.command, [res[1]])
-            else:
-                S.add_custom("Shortcut quick guide", S.GUIDE_COMMAND, [res[1]], cid=S.GUIDE_ID)
-        self.sc_load()
+                    for o in S.conflicts(accel, self.sc_entries, ignore=cur):
+                        S.set_accels(o, [a for a in o.accels if a != accel])
+                if cur:
+                    S.update_custom(cur, cur.name, cur.command, [accel])
+                else:
+                    S.add_custom("Shortcut quick guide", S.GUIDE_COMMAND, [accel], cid=S.GUIDE_ID)
+                self.sc_load()
+            others = S.conflicts(accel, self.sc_entries, ignore=cur)
+            self.sc_ask_conflict(accel, others, apply) if others else apply("free")
+        self.sc_listen(self.sc_guide_key, cur is not None, done)
 
     def show_guide(self):
         exe = shutil.which("macmint-settings") or os.path.abspath(sys.argv[0])
