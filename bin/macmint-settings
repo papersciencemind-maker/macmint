@@ -2392,7 +2392,7 @@ class Win(Gtk.Window):
         more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         rows = []
         for key, title, sub, kind, extra in self.APPS:
-            if key in self.FEATURE_APP.values() or key == "syspulse":
+            if key in self.FEATURE_APP.values() or key in ("syspulse", "lumi"):   # these have their own rows above
                 continue
             st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
             btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
