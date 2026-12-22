@@ -2899,7 +2899,18 @@ class Win(Gtk.Window):
 
 
 if __name__ == "__main__":
+    # Only one Settings window at a time: a second launch just brings the open one to the front.
+    app = Gtk.Application(application_id=os.environ.get("MACMINT_SETTINGS_ID", "io.github.macmint.Settings"))
+    try:
+        app.register(None)
+    except GLib.Error:
+        pass   # no session bus: carry on without the one-window rule
+    if app.get_is_remote():
+        app.activate()
+        sys.exit(0)
     w = Win()
+    app.connect("activate", lambda *_: w.present())
+    app.hold()
     if "--page" in sys.argv:
         w.side.select_row(w.side.get_row_at_index(int(sys.argv[sys.argv.index("--page") + 1])))
     w.connect("destroy", Gtk.main_quit)
