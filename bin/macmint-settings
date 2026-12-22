@@ -1812,6 +1812,7 @@ class Win(Gtk.Window):
         ("wavedock", "WaveDock", "The macOS-style dock with magnification, bounce and stacks.", "ghdeb", "wavedock"),
         ("glassdeck", "GlassDeck", "The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.", "ghdeb", "glassdeck"),
         ("glimmer", "Glimmer", "Spotlight-style search for apps, windows, files, maths and the web.", "ghdeb", "glimmer"),
+        ("lumi", "Lumi", "A smooth picture viewer and editor with a Mark up mode. The switch makes it the program that opens your pictures.", "ghdeb", "lumi"),
         ("syspulse", "SysPulse (experimental)", "A light task manager: apps, performance, startup, services. Vibe-coded and still experimental, so expect rough edges. The switch makes Ctrl+Shift+Esc open it.", "ghdeb", "syspulse"),
         ("whitesur", "WhiteSur icons and cursors", "The macOS icon and cursor set. Installed into your home folder, no admin rights.", "whitesur", ""),
         ("inter", "Inter font", "The closest free match to San Francisco.", "apt", "fonts-inter"),
@@ -1832,6 +1833,57 @@ class Win(Gtk.Window):
                      for n in ("WhiteSur", "WhiteSur-dark", "WhiteSur-cursors"))
             return "installed" if ok else ""
         return ""
+
+    LUMI_DESKTOP = "io.github.papersciencemind.Lumi.desktop"
+    LUMI_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/tiff",
+                  "image/svg+xml", "image/avif", "image/heif", "image/heic"]
+    LUMI_PREV = os.path.join(HOME, ".config/macmint/lumi-previous-defaults.json")
+
+    @staticmethod
+    def mime_default(mime):
+        r = subprocess.run(["xdg-mime", "query", "default", mime], capture_output=True, text=True)
+        return r.stdout.strip()
+
+    def lumi_default_on(self):
+        return shutil.which("xdg-mime") is not None and self.mime_default("image/jpeg") == self.LUMI_DESKTOP
+
+    def lumi_default(self, on):
+        """Make Lumi the program that opens pictures, or give each picture type back to what had it before."""
+        if getattr(self, "lumi_loading", False) or not shutil.which("lumi") or not shutil.which("xdg-mime"):
+            return
+        if on:
+            prev = {}
+            try:
+                prev = json.load(open(self.LUMI_PREV))
+            except (OSError, ValueError):
+                pass
+            for m in self.LUMI_MIMES:
+                cur = self.mime_default(m)
+                if cur != self.LUMI_DESKTOP and m not in prev:
+                    prev[m] = cur
+            os.makedirs(os.path.dirname(self.LUMI_PREV), exist_ok=True); json.dump(prev, open(self.LUMI_PREV, "w"))
+            subprocess.run(["xdg-mime", "default", self.LUMI_DESKTOP] + self.LUMI_MIMES, capture_output=True)
+        else:
+            try:
+                prev = json.load(open(self.LUMI_PREV))
+            except (OSError, ValueError):
+                prev = {}
+            gone = [m for m in self.LUMI_MIMES if not prev.get(m)]
+            for m in self.LUMI_MIMES:
+                if prev.get(m):
+                    subprocess.run(["xdg-mime", "default", prev[m], m], capture_output=True)
+            if gone:   # nothing had them before: drop our line from the user's list
+                f = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config")), "mimeapps.list")
+                try:
+                    lines = open(f).read().split("\n")
+                    keep = [ln for ln in lines if not (ln.split("=", 1)[0] in gone and ln.split("=", 1)[-1].strip(";") == self.LUMI_DESKTOP)]
+                    open(f, "w").write("\n".join(keep))
+                except OSError:
+                    pass
+            try:
+                os.remove(self.LUMI_PREV)
+            except OSError:
+                pass
 
     @staticmethod
     def syspulse_key_on():
@@ -1872,9 +1924,14 @@ class Win(Gtk.Window):
                 self.switches[fkey] = (sw, False); sw.set_active(True)
             btn.set_label("Open page" if a[3] == "web" else "Install")
             btn.set_no_show_all(True); btn.set_visible(not have)
-        if "syspulse" in self.app_rows:
-            sbtn = self.app_rows["syspulse"][1]; sbtn.set_label("Install")
-            sbtn.set_no_show_all(True); sbtn.set_visible(not self.app_version("syspulse")); sbtn.set_sensitive(True)
+        for ak_ in ("syspulse", "lumi"):
+            if ak_ in self.app_rows:
+                sbtn = self.app_rows[ak_][1]; sbtn.set_label("Install")
+                sbtn.set_no_show_all(True); sbtn.set_visible(not self.app_version(ak_)); sbtn.set_sensitive(True)
+        if hasattr(self, "lu_sw"):
+            self.lumi_loading = True
+            self.lu_sw.set_sensitive(shutil.which("lumi") is not None); self.lu_sw.set_active(self.lumi_default_on())
+            self.lumi_loading = False
         self.show_updates()
 
     def app_action(self, key):
@@ -2300,7 +2357,21 @@ class Win(Gtk.Window):
             (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(item)
             if key in self.FEATURE_APP:
                 self.feat_rows[key] = (sw, btn, desc, r)
-        # SysPulse is one of ours too: same card, same layout (install button when missing, update badge, switch, arrow)
+        # Lumi: the fourth highlighted app; its switch makes it the default picture viewer
+        lu = next(x for x in self.APPS if x[0] == "lumi")
+        lu_btn = Gtk.Button(valign=Gtk.Align.CENTER); lu_btn.get_style_context().add_class("mm-soft")
+        lu_btn.connect("clicked", lambda _b: self.app_action("lumi"))
+        self.lu_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.lumi_default_on(), sensitive=shutil.which("lumi") is not None)
+        self.lu_sw.connect("notify::active", lambda w, _p: self.lumi_default(w.get_active()))
+        lu_chev = self.chevron()
+        right = Gtk.Box(spacing=10)
+        for w_ in (lu_btn, self.update_badge("lumi"), self.lu_sw, lu_chev):
+            right.pack_start(w_, False, False, 0)
+        lu_row = self.row(lu[1], right, lu[2], left=app_badge("lumi", "image-x-generic-symbolic", 5))
+        rows_app.append(self.expandable(lu_row, lu_chev, self.app_settings("lumi")))
+        self.app_rows["lumi"] = (Gtk.Label(), lu_btn)
+        rows_more = []
+        # SysPulse is one of ours too: same layout (install button when missing, update badge, switch, arrow)
         sp = next(x for x in self.APPS if x[0] == "syspulse")
         sp_btn = Gtk.Button(valign=Gtk.Align.CENTER); sp_btn.get_style_context().add_class("mm-soft")
         sp_btn.connect("clicked", lambda _b: self.app_action("syspulse"))
@@ -2311,10 +2382,12 @@ class Win(Gtk.Window):
         for w_ in (sp_btn, self.update_badge("syspulse"), self.sp_sw, sp_chev):
             right.pack_start(w_, False, False, 0)
         sp_row = self.row(sp[1], right, sp[2], left=app_badge("syspulse", "utilities-system-monitor-symbolic", 1))
-        rows_app.append(self.expandable(sp_row, sp_chev, self.app_settings("syspulse")))
+        rows_more.append(self.expandable(sp_row, sp_chev, self.app_settings("syspulse")))
         self.app_rows["syspulse"] = (Gtk.Label(), sp_btn)
         self.section(box, "Desktop effects"); self.card(box, rows_ext)
         self.section(box, "Apps"); self.card(box, rows_app)
+        more_apps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); self.card(more_apps, rows_more)
+        self.collapsible(box, "More apps", more_apps)
         # the rest of the family and its companions
         more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         rows = []
@@ -2451,6 +2524,10 @@ class Win(Gtk.Window):
             b = Gtk.Button(label="Open GlassDeck settings"); b.get_style_context().add_class("mm-soft")
             b.connect("clicked", lambda *_: self.open_app_settings(["glassdeck", "--settings"]))
             return self.sub_card([self.row("All GlassDeck settings", b, "Trigger corner, dwell time, modules, sliders and more."), self.update_row("glassdeck")])
+        if key == "lumi":
+            b = Gtk.Button(label="Open Lumi"); b.get_style_context().add_class("mm-soft")
+            b.connect("clicked", lambda *_: subprocess.Popen(["lumi"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) if shutil.which("lumi") else None)
+            return self.sub_card([self.row("Open Lumi", b, "Right-click a picture for Open with, Mark up and Edit."), self.update_row("lumi")])
         if key == "syspulse":
             b = Gtk.Button(label="Open SysPulse"); b.get_style_context().add_class("mm-soft")
             b.connect("clicked", lambda *_: subprocess.Popen(["syspulse"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) if shutil.which("syspulse") else None)
