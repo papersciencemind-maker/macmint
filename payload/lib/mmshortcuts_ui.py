@@ -170,9 +170,17 @@ class ShortcutsPage:
             if not items:
                 continue
             total += len(items)
-            rows = [self.sc_row(e, e.id in dup_ids) for e in items]
-            holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            self.card(holder, rows)
+            holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            if group == S.APPS.GROUP:      # one fold per app of the family
+                holder.set_margin_start(14)
+                for app in S.APPS.ORDER:
+                    part = [e for e in items if e.app == app]
+                    if part:
+                        sub = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                        self.card(sub, [self.sc_row(e, e.id in dup_ids) for e in part])
+                        self.sc_fold(holder, f"{app} ({len(part)})", sub, "app:" + app, searching or ("app:" + app) in self.sc_open)
+            else:
+                self.card(holder, [self.sc_row(e, e.id in dup_ids) for e in items])
             self.sc_fold(self.sc_list, f"{group} ({len(items)})", holder, group, searching or group in self.sc_open)
         if not total:
             self.sc_list.pack_start(Gtk.Label(label="Nothing matches.", xalign=0), False, False, 0)
