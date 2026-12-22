@@ -1560,6 +1560,18 @@ Bấm tổ hợp phím…
 请按键…
 키를 누르세요…
 
+MacMint apps
+Ứng dụng MacMint
+MacMint アプリ
+MacMint 应用
+MacMint 앱
+
+Works inside the app
+Dùng bên trong ứng dụng
+アプリ内で使えます
+在应用内使用
+앱 안에서 사용
+
 The macOS icon and cursor set. Installed into your home folder, no admin rights.
 Bộ biểu tượng và con trỏ kiểu macOS. Cài vào thư mục cá nhân, không cần quyền quản trị.
 macOS 風のアイコンとカーソル。ホームフォルダにインストールされ、管理者権限は不要です。

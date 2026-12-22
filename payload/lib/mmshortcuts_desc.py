@@ -153,6 +153,10 @@ _PAT = [
 def describe(entry):
     """The tooltip text for an Entry, in the interface language (English where there is no translation)."""
     vi = language() == "vi"
+    if entry.kind in ("app", "template") and entry.tip[0]:
+        return entry.tip[1] if vi else entry.tip[0]
+    if entry.kind == "custom" and entry.command.strip() == "macmint-settings --guide":
+        return "Mở bảng hướng dẫn nhanh liệt kê mọi phím tắt." if vi else "Opens the quick guide window listing every shortcut."
     if entry.kind == "custom":
         base = ("Runs: " + entry.command) if entry.command else ""
         return ("Chạy lệnh: " + entry.command) if vi and entry.command else base

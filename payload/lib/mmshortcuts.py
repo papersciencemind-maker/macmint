@@ -5,6 +5,8 @@ import re
 import gi
 from gi.repository import Gio, GLib
 
+import mmshortcuts_apps as APPS
+
 BASE = "org.cinnamon.desktop.keybindings"
 CUSTOM = BASE + ".custom-keybinding"
 CUSTOM_PATH = "/org/cinnamon/desktop/keybindings/custom-keybindings/"
@@ -15,7 +17,7 @@ SUGGESTED_GUIDE_KEY = "<Super>slash"
 # (schema, source tag) in the order they are listed
 SOURCES = [(BASE + ".wm", "wm"), ("org.cinnamon.muffin.keybindings", "muffin"),
            (BASE + ".media-keys", "media"), (BASE, "cinnamon")]
-GROUPS = ["Windows", "Switching windows", "Tiling and placing", "Workspaces", "Sound and media", "Screenshots and recording",
+GROUPS = [APPS.GROUP, "Windows", "Switching windows", "Tiling and placing", "Workspaces", "Sound and media", "Screenshots and recording",
           "Launchers", "System", "Cinnamon", "Custom shortcuts"]
 
 
@@ -38,6 +40,9 @@ class Entry:
     @property
     def changed(self):
         return self.kind == "system" and sorted(self.accels) != sorted(self.default)
+
+    app = ""        # which MacMint app this belongs to, if any
+    tip = ("", "")  # (English, Vietnamese) explanation for apps' own entries
 
 
 def classify(tag, key):
@@ -96,12 +101,35 @@ def load():
                              schema=CUSTOM, path=f"{CUSTOM_PATH}{cid}/", key=cid, command=c.get_string("command")))
         except Exception:
             pass
+    # the family's own shortcuts go together, at the top
+    have = set()
+    for e in out:
+        if e.kind == "custom":
+            app = APPS.app_of(e.command)
+            if app:
+                e.group = APPS.GROUP; e.app = app; have.add(e.command.strip())
+                if e.name == app:
+                    e.name = f"{app}: " + ("Open search" if app == "Glimmer" else "Open")
+                elif not e.name.lower().startswith(app.lower()) and not e.name.startswith("MacMint"):
+                    e.name = f"{app}: {e.name}"
+            if e.command.strip() == APPS.GUIDE_CMD:
+                e.name, e.app = "MacMint: Quick guide", "MacMint"
+    for app, title, cmd, en, vi in APPS.ACTIONS:     # actions that can be given a key (made a custom shortcut when you do)
+        if cmd not in have and APPS.installed(app):
+            t = Entry("template", APPS.GROUP, f"{app}: {title}", [], command=cmd)
+            t.app, t.tip = app, (en, vi)
+            out.append(t)
+    for app, title, accels, en, vi in APPS.IN_APP:   # fixed keys inside the apps
+        if APPS.installed(app):
+            a = Entry("app", APPS.GROUP, f"{app}: {title}", accels)
+            a.app, a.tip = app, (en, vi)
+            out.append(a)
     return out
 
 
 _MODN = {"primary": "Ctrl", "control": "Ctrl", "ctrl": "Ctrl", "mod1": "Alt", "alt": "Alt", "mod4": "Super", "super": "Super",
          "mod3": "Hyper", "hyper": "Hyper", "meta": "Meta", "shift": "Shift"}
-_KEYN = {"escape": "Esc", "return": "Enter", "prior": "Page Up", "next": "Page Down", "above_tab": "` (above Tab)", "slash": "/",
+_KEYN = {"escape": "Esc", "page_up": "Page Up", "page_down": "Page Down", "delete": "Delete", "return": "Enter", "prior": "Page Up", "next": "Page Down", "above_tab": "` (above Tab)", "slash": "/",
          "minus": "-", "plus": "+", "equal": "=", "comma": ",", "period": ".", "grave": "`", "backslash": "\\", "space": "Space",
          "print": "Print Screen", "super_l": "Super", "super_r": "Super", "alt_l": "Alt", "alt_r": "Alt",
          "control_l": "Ctrl", "control_r": "Ctrl", "shift_l": "Shift", "shift_r": "Shift", "bracketleft": "[", "bracketright": "]",
@@ -127,13 +155,15 @@ def duplicates(entries):
     """{accel: [entries]} for combinations bound to more than one action."""
     seen = {}
     for e in entries:
+        if e.kind == "app":
+            continue
         for a in set(e.accels):
             seen.setdefault(a, []).append(e)
     return {a: es for a, es in seen.items() if len(es) > 1}
 
 
 def conflicts(accel, entries, ignore=None):
-    return [e for e in entries if e is not ignore and accel in e.accels]
+    return [e for e in entries if e is not ignore and e.kind != "app" and accel in e.accels]
 
 
 def _refresh_custom_list():
@@ -148,6 +178,11 @@ def _refresh_custom_list():
 
 def set_accels(e, accels):
     accels = list(dict.fromkeys(accels))
+    if e.kind == "template":
+        if accels:
+            n = add_custom(e.name, e.command, accels)
+            e.kind, e.schema, e.path, e.key, e.accels = "custom", n.schema, n.path, n.key, accels
+        return
     if e.kind == "custom":
         e.settings().set_strv("binding", accels)
         Gio.Settings.sync()
@@ -214,6 +249,8 @@ def by_group(entries, only_bound=True):
     out = []
     for g in GROUPS:
         items = [e for e in entries if e.group == g and (e.accels or not only_bound)]
+        if g == APPS.GROUP:
+            items.sort(key=lambda e: APPS.ORDER.index(e.app) if e.app in APPS.ORDER else 99)
         if items:
             out.append((g, items))
     return out

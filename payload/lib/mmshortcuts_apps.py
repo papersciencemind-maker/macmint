@@ -1,0 +1,70 @@
+"""Shortcuts of the MacMint family of apps: the ones inside the apps (fixed), and GlassDeck/Glimmer/SysPulse actions that
+can be given a global key (they become ordinary Cinnamon custom shortcuts)."""
+import shutil
+
+GROUP = "MacMint apps"
+GUIDE_CMD = "macmint-settings --guide"
+ORDER = ["MacMint", "GlassDeck", "Glimmer", "Lumi", "SysPulse", "WaveDock"]
+# command (first word) -> app
+CMD_APP = {"glassdeck": "GlassDeck", "glimmer": "Glimmer", "lumi": "Lumi", "syspulse": "SysPulse", "wavedock": "WaveDock",
+           "macmint-settings": "MacMint"}
+
+# global actions a key can start: (app, title, command, English tip, Vietnamese tip)
+ACTIONS = [
+    ("GlassDeck", "Open / close the panel", "glassdeck --toggle", "Shows or hides the Control Center panel.", "Hiện hoặc ẩn bảng Control Center."),
+    ("GlassDeck", "Displays (projector…)", "glassdeck --page display", "Opens the panel on the displays page: mirror, extend, projector.", "Mở bảng ở trang màn hình: nhân bản, mở rộng, máy chiếu."),
+    ("GlassDeck", "Color filter on / off", "glassdeck --grayscale", "Turns the screen colour filter on or off.", "Bật hoặc tắt bộ lọc màu màn hình."),
+    ("GlassDeck", "Grayscale", "glassdeck --filter grayscale", "Shows the screen in black and white.", "Hiển thị màn hình đen trắng."),
+    ("GlassDeck", "Red–Green (deuteranomaly) filter", "glassdeck --filter deutan", "Colour filter that helps with red–green colour blindness (deuteranomaly).", "Bộ lọc màu hỗ trợ mù màu đỏ–lục (deuteranomaly)."),
+    ("GlassDeck", "Red–Green (protanomaly) filter", "glassdeck --filter protan", "Colour filter that helps with red–green colour blindness (protanomaly).", "Bộ lọc màu hỗ trợ mù màu đỏ–lục (protanomaly)."),
+    ("GlassDeck", "Blue–Yellow (tritanomaly) filter", "glassdeck --filter tritan", "Colour filter that helps with blue–yellow colour blindness.", "Bộ lọc màu hỗ trợ mù màu xanh dương–vàng."),
+    ("GlassDeck", "Night Light", "glassdeck --do night", "Warms the screen colours for the evening. Press again to turn it off.", "Làm màu màn hình ấm hơn vào buổi tối. Bấm lần nữa để tắt."),
+    ("GlassDeck", "Dark Mode", "glassdeck --do dark", "Switches the desktop between light and dark.", "Chuyển desktop giữa chế độ sáng và tối."),
+    ("GlassDeck", "Screenshot with editor", "glassdeck --snip", "Drag an area, draw on it, then copy, save or pin it on the screen.", "Kéo chọn một vùng, vẽ lên đó, rồi sao chép, lưu hoặc ghim lên màn hình."),
+    ("GlassDeck", "Focus (do not disturb)", "glassdeck --do focus", "Silences notifications until you turn it off.", "Tắt thông báo cho đến khi bạn tắt chế độ này."),
+    ("GlassDeck", "Keep Awake", "glassdeck --do awake", "Stops the screen from sleeping or locking while it is on.", "Giữ màn hình không ngủ hay khóa khi đang bật."),
+    ("Glimmer", "Open search", "glimmer --toggle", "Opens the Spotlight-style search bar; press again to close it.", "Mở thanh tìm kiếm kiểu Spotlight; bấm lần nữa để đóng."),
+    ("SysPulse", "Open task manager", "syspulse", "Opens SysPulse: processes, performance, startup and services.", "Mở SysPulse: tiến trình, hiệu năng, khởi động và dịch vụ."),
+]
+
+# fixed shortcuts inside the apps: (app, title, [accelerators], English tip, Vietnamese tip)
+IN_APP = [
+    ("Lumi", "Open a picture", ["<Primary>o"], "Choose a picture to open. You can also drop a file on the window.", "Chọn ảnh để mở. Cũng có thể kéo thả file vào cửa sổ."),
+    ("Lumi", "Next picture", ["Right", "Page_Down"], "Shows the next picture in the folder.", "Xem ảnh kế tiếp trong thư mục."),
+    ("Lumi", "Previous picture", ["Left", "Page_Up"], "Shows the previous picture in the folder. Backspace does the same.", "Xem ảnh trước đó trong thư mục. Backspace cũng làm vậy."),
+    ("Lumi", "First / last picture", ["Home", "End"], "Home jumps to the first picture, End to the last.", "Home nhảy tới ảnh đầu, End nhảy tới ảnh cuối."),
+    ("Lumi", "Zoom in", ["plus", "equal"], "Makes the picture bigger. The mouse wheel and pinching work too.", "Phóng to ảnh. Lăn chuột hoặc chụm hai ngón cũng được."),
+    ("Lumi", "Zoom out", ["minus"], "Makes the picture smaller.", "Thu nhỏ ảnh."),
+    ("Lumi", "Fit to window", ["0"], "Scales the picture to fill the window.", "Co ảnh vừa khung cửa sổ."),
+    ("Lumi", "Actual size", ["1"], "Shows the picture at 100%, one picture pixel per screen pixel.", "Xem ảnh ở 100%, một điểm ảnh ứng với một điểm màn hình."),
+    ("Lumi", "Full screen", ["f", "F11"], "Fills the screen with the picture; press again, or Esc, to leave.", "Ảnh phủ kín màn hình; bấm lại hoặc Esc để thoát."),
+    ("Lumi", "Rotate the view", ["r"], "Turns the picture on screen only. The file is not changed.", "Xoay ảnh trên màn hình thôi. File không bị đổi."),
+    ("Lumi", "Show / hide thumbnails", ["t"], "Shows or hides the strip of small pictures at the bottom.", "Hiện hoặc ẩn dải ảnh thu nhỏ ở dưới."),
+    ("Lumi", "File details", ["i"], "Shows size, date, camera and other details of the picture.", "Hiện kích thước, ngày, máy ảnh và thông tin khác của ảnh."),
+    ("Lumi", "Edit picture", ["e"], "Opens light, colour, effects, crop and straighten. The file is never changed.", "Mở chỉnh sáng, màu, hiệu ứng, cắt và chỉnh thẳng. File gốc không bị đổi."),
+    ("Lumi", "Mark up", ["m"], "Draw, add text, arrows, blur and stickers on top of the picture.", "Vẽ, thêm chữ, mũi tên, làm mờ và sticker lên ảnh."),
+    ("Lumi", "Compare with the original (hold)", ["b"], "While editing, hold it to see the picture as it was. Y shows both side by side.", "Khi chỉnh sửa, giữ phím để xem ảnh gốc. Phím Y xem hai bản cạnh nhau."),
+    ("Lumi", "Move to Trash", ["Delete"], "Moves the picture to the Trash after asking.", "Chuyển ảnh vào thùng rác sau khi hỏi."),
+    ("Lumi", "Save a copy", ["<Primary>s"], "Writes the edited picture beside the original as name-edited.jpg.", "Lưu ảnh đã chỉnh bên cạnh ảnh gốc, dạng name-edited.jpg."),
+    ("Lumi", "Copy picture", ["<Primary>c"], "Copies the picture to the clipboard.", "Chép ảnh vào clipboard."),
+    ("Lumi", "Undo / redo (Mark up)", ["<Primary>z", "<Primary><Shift>z"], "Steps back or forward through what you drew.", "Lùi hoặc tiến qua các nét bạn đã vẽ."),
+    ("Lumi", "Move the canvas (Mark up, hold)", ["space"], "Hold Space and drag to move the canvas, as in Photoshop.", "Giữ Space rồi kéo để dời khung vẽ, như trong Photoshop."),
+    ("Lumi", "Close Lumi", ["<Primary>w", "<Primary>q"], "Closes the window.", "Đóng cửa sổ."),
+    ("Glimmer", "Move through the results", ["Up", "Down"], "Moves the highlight. Tab works too.", "Di chuyển dòng đang chọn. Tab cũng được."),
+    ("Glimmer", "Open the highlighted result", ["Return"], "Opens the app, file, window or web search that is highlighted.", "Mở ứng dụng, file, cửa sổ hoặc tìm web đang được chọn."),
+    ("Glimmer", "Open result 1, 2, 3… directly", ["F1", "<Primary>1"], "F1…F12 (or Ctrl+1…9) open the result with that number without moving the highlight.", "F1…F12 (hoặc Ctrl+1…9) mở ngay kết quả có số đó mà không cần di chuyển."),
+    ("Glimmer", "Clear the search, then close it", ["Escape"], "First press clears what you typed; the next one closes the bar.", "Bấm lần đầu xóa chữ đã gõ; lần sau đóng thanh tìm kiếm."),
+    ("GlassDeck", "Screenshot editor: whole screen", ["<Primary>a"], "While choosing the area, selects the whole screen.", "Khi đang chọn vùng chụp, chọn cả màn hình."),
+    ("GlassDeck", "Screenshot editor: undo", ["<Primary>z"], "Undoes the last thing you drew on the screenshot.", "Hoàn tác nét vẽ cuối cùng trên ảnh chụp."),
+    ("GlassDeck", "Screenshot editor: cancel", ["Escape"], "Leaves the screenshot tool without saving.", "Thoát công cụ chụp mà không lưu."),
+    ("SysPulse", "Search processes", ["<Primary>f"], "Jumps to the search box of the Processes tab.", "Nhảy tới ô tìm kiếm ở tab Processes."),
+]
+
+
+def installed(app):
+    return shutil.which(app.lower()) is not None
+
+
+def app_of(command):
+    first = (command or "").strip().split(" ")[0].rsplit("/", 1)[-1]
+    return CMD_APP.get(first)

@@ -25,7 +25,7 @@ CSS = b"""
 .sc-cap { border: 1px solid alpha(@theme_fg_color, 0.28); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px;
           background: alpha(@theme_fg_color, 0.06); font-size: 12px; }
 .sc-guide-title { font-weight: 700; }
-.sc-guide-group { font-size: 12px; font-weight: 700; opacity: .6; margin-top: 12px; }
+.sc-guide-group { font-weight: 800; margin-top: 14px; padding-bottom: 3px; border-bottom: 2px solid alpha(@theme_fg_color, 0.55); }
 window.sc-guide { border-radius: 14px; }
 """
 
@@ -78,7 +78,7 @@ class ShortcutsPage:
         box = self.page("Shortcuts")
         self.sc_box = box
         self.sc_search = ""; self.sc_unassigned = False; self.sc_dups_only = False
-        self.sc_open = {"Custom shortcuts"}
+        self.sc_open = {"Custom shortcuts", "MacMint apps"}
         self.sc_notice = Gtk.Label(xalign=0, wrap=True); self.sc_notice.get_style_context().add_class("mm-status")
 
         # --- quick guide + new shortcut
@@ -200,6 +200,19 @@ class ShortcutsPage:
     # ------------------------------------------------------------ rows
     def sc_row(self, e, is_dup):
         right = Gtk.Box(spacing=6)
+        if e.kind == "app":            # keys inside an app: shown, set in the app itself
+            for i, a in enumerate(e.accels):
+                if i:
+                    right.pack_start(Gtk.Label(label="/"), False, False, 0)
+                right.pack_start(caps(a), False, False, 0)
+            row = self.row(e.name, right, "Works inside the app")
+            tip = DESC.describe(e)
+            def mark_app(w):
+                w.set_tooltip_text(tip)
+                if isinstance(w, Gtk.Container):
+                    w.foreach(mark_app)
+            mark_app(row)
+            return row
         dup_keys = {a for a, l in S.duplicates(self.sc_entries).items() if e in l} if is_dup else set()
         for i, a in enumerate(e.accels):
             b = Gtk.Button(label=S.label(a)); ctx = b.get_style_context(); ctx.add_class("sc-key")
@@ -577,7 +590,7 @@ class GuideWindow(Gtk.Window):
         window.sc-guide label {{ font-size: {13 * z:.1f}px; }}
         window.sc-guide label.sc-cap {{ font-size: {12 * z:.1f}px; }}
         window.sc-guide label.sc-guide-title {{ font-size: {22 * z:.1f}px; }}
-        window.sc-guide label.sc-guide-group {{ font-size: {12 * z:.1f}px; }}
+        window.sc-guide label.sc-guide-group {{ font-size: {13 * z:.1f}px; font-weight: 800; }}
         window.sc-guide label.dim-label {{ font-size: {11 * z:.1f}px; }}
         """.encode())
         if hasattr(self, "zl"):
