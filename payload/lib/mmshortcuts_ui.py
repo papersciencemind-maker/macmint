@@ -449,32 +449,69 @@ class GuideWindow(Gtk.Window):
         scr = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         geo = scr.get_geometry()
         self.set_default_size(min(1180, int(geo.width * 0.82)), int(geo.height * 0.80))
-        entries = [e for e in S.load() if e.accels]
-        dups = S.duplicates(entries)
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_start=26, margin_end=26, margin_top=20, margin_bottom=16)
+        self.entries = [e for e in S.load() if e.accels]
+        self.dups = S.duplicates(self.entries)
+        self.groups = S.by_group(self.entries)
+        self.ncols = 0
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_start=26, margin_end=18, margin_top=14, margin_bottom=6)
+        # the title bar: drag it to move the window
         head = Gtk.Box(); t = Gtk.Label(label="Keyboard shortcuts", xalign=0); t.get_style_context().add_class("sc-guide-title")
-        h = Gtk.Label(label="Esc, or click anywhere else, to close", xalign=1); h.get_style_context().add_class("dim-label")
+        h = Gtk.Label(label="Drag the title to move · drag an edge to resize · Esc or click elsewhere closes", xalign=1)
+        h.get_style_context().add_class("dim-label")
         head.pack_start(t, True, True, 0); head.pack_end(h, False, False, 0)
-        outer.pack_start(head, False, False, 0)
-        groups = S.by_group(entries)
-        ncols = 3 if geo.width >= 1500 else 2 if geo.width >= 900 else 1
-        cols = [Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.START) for _ in range(ncols)]
-        total = sum(len(i) + 2 for _g, i in groups); done = 0
-        for g, items in groups:          # in order, filling the columns evenly
-            i = min(ncols - 1, int(done * ncols / max(total, 1)))
-            cols[i].pack_start(self.group(g, items, dups), False, False, 0)
-            done += len(items) + 2
-        row = Gtk.Box(spacing=36, homogeneous=True)
-        for c in cols:
-            row.pack_start(c, True, True, 0)
-        sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True); sc.add(row)
-        outer.pack_start(sc, True, True, 0)
-        self.add(outer)
+        drag = Gtk.EventBox(); drag.add(head); drag.set_margin_bottom(4)
+        drag.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        drag.connect("button-press-event", lambda w, ev: ev.button == 1 and (self.begin_move_drag(1, int(ev.x_root), int(ev.y_root), ev.time) or True))
+        drag.connect("realize", lambda w: w.get_window().set_cursor(Gdk.Cursor.new_from_name(Gdk.Display.get_default(), "move")))
+        outer.pack_start(drag, False, False, 0)
+        self.sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True, overlay_scrolling=False)
+        self.holder = Gtk.Box(); self.holder.set_margin_end(14)      # room for the scroll bar, so it never sits on the text
+        self.sc.add(self.holder)
+        outer.pack_start(self.sc, True, True, 0)
+        # edges and a corner grip to resize (the window has no frame of its own)
+        E = Gdk.WindowEdge
+        def edge(widget, which, cursor):
+            eb = Gtk.EventBox(); eb.add(widget); eb.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+            eb.connect("button-press-event", lambda w, ev: ev.button == 1 and (self.begin_resize_drag(which, 1, int(ev.x_root), int(ev.y_root), ev.time) or True))
+            eb.connect("realize", lambda w: w.get_window().set_cursor(Gdk.Cursor.new_from_name(Gdk.Display.get_default(), cursor)))
+            return eb
+        grip = edge(Gtk.Image.new_from_icon_name("view-fullscreen-symbolic", Gtk.IconSize.MENU), E.SOUTH_EAST, "se-resize")
+        grip.set_halign(Gtk.Align.END)
+        bottom = edge(Gtk.Box(), E.SOUTH, "s-resize"); bottom.set_size_request(-1, 8)
+        right = edge(Gtk.Box(), E.EAST, "e-resize"); right.set_size_request(8, -1)
+        left = edge(Gtk.Box(), E.WEST, "w-resize"); left.set_size_request(8, -1)
+        foot = Gtk.Box(); foot.pack_start(bottom, True, True, 0); foot.pack_end(grip, False, False, 0)
+        outer.pack_start(foot, False, False, 0)
+        frame = Gtk.Box(); frame.pack_start(left, False, False, 0); frame.pack_start(outer, True, True, 0); frame.pack_end(right, False, False, 0)
+        self.add(frame)
+        self.set_resizable(True)
+        self.connect("size-allocate", lambda w, a: GLib.idle_add(self.relayout, a.width))
+        self.relayout(self.get_default_size()[0])
         self.focused = False
         self.connect("key-press-event", lambda w, ev: ev.keyval == Gdk.KEY_Escape and (self.destroy() or True))
         self.connect("focus-in-event", self.on_in)
         self.connect("focus-out-event", self.on_out)
         self.show_all()
+
+    def relayout(self, width):
+        """Columns follow the width of the window, so making it wider fits more on screen."""
+        n = 3 if width >= 1000 else 2 if width >= 640 else 1
+        if n == self.ncols:
+            return False
+        self.ncols = n
+        for c in self.holder.get_children():
+            self.holder.remove(c); c.destroy()
+        cols = [Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.START) for _ in range(n)]
+        total = sum(len(i) + 2 for _g, i in self.groups); done = 0
+        for g, items in self.groups:
+            k = min(n - 1, int(done * n / max(total, 1)))
+            cols[k].pack_start(self.group(g, items, self.dups), False, False, 0)
+            done += len(items) + 2
+        row = Gtk.Box(spacing=36, homogeneous=True)
+        for c in cols:
+            row.pack_start(c, True, True, 0)
+        self.holder.pack_start(row, True, True, 0); self.holder.show_all()
+        return False
 
     def group(self, name, items, dups):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
