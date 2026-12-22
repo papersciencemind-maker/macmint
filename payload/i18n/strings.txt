@@ -1368,6 +1368,18 @@ Tính bằng pixel. Chữ lớn hơn có thể làm thanh rộng hơn nữa.
 单位为像素。文字较大时，搜索栏可能会更宽。
 픽셀 단위입니다. 글자가 크면 창이 더 넓어질 수 있습니다.
 
+Position from the top
+Vị trí từ mép trên
+上からの位置
+距顶部的位置
+위쪽에서의 위치
+
+Where the search bar opens, as a share of the screen height (28% is a little above the middle).
+Nơi thanh tìm kiếm mở ra, tính theo phần trăm chiều cao màn hình (28% là hơi cao hơn giữa màn hình).
+検索バーが開く位置（画面の高さに対する割合）。28% は中央のやや上です。
+搜索栏出现的位置，按屏幕高度的百分比计算（28% 略高于屏幕中央）。
+검색창이 열리는 위치입니다(화면 높이의 비율). 28%는 중앙보다 약간 위입니다.
+
 The macOS icon and cursor set. Installed into your home folder, no admin rights.
 Bộ biểu tượng và con trỏ kiểu macOS. Cài vào thư mục cá nhân, không cần quyền quản trị.
 macOS 風のアイコンとカーソル。ホームフォルダにインストールされ、管理者権限は不要です。
