@@ -467,7 +467,16 @@ class GuideWindow(Gtk.Window):
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG); self.set_keep_above(True); self.set_position(Gtk.WindowPosition.CENTER)
         scr = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         geo = scr.get_geometry()
-        self.set_default_size(min(1180, int(geo.width * 0.82)), int(geo.height * 0.80))
+        saved = self.load_saved()
+        w0, h0 = min(1180, int(geo.width * 0.82)), int(geo.height * 0.80)
+        if saved.get("w") and saved.get("h"):      # the size (and place) it had when it was last closed
+            w0, h0 = max(360, min(int(saved["w"]), geo.width)), max(260, min(int(saved["h"]), geo.height))
+        self.set_default_size(w0, h0)
+        if saved.get("x") is not None and saved.get("y") is not None:
+            self.set_position(Gtk.WindowPosition.NONE)
+            self.move(max(geo.x, min(int(saved["x"]), geo.x + geo.width - 120)), max(geo.y, min(int(saved["y"]), geo.y + geo.height - 80)))
+        self.save_id = 0
+        self.connect("configure-event", self.on_configure)
         self.entries = [e for e in S.load() if e.accels]
         self.dups = S.duplicates(self.entries)
         self.groups = S.by_group(self.entries)
@@ -531,12 +540,36 @@ class GuideWindow(Gtk.Window):
 
     ZOOM_FILE = os.path.expanduser("~/.config/macmint/guide.json")
 
-    def load_zoom(self):
+    def load_saved(self):
         try:
             import json
-            return max(0.6, min(2.4, float(json.load(open(self.ZOOM_FILE)).get("zoom", 1.0))))
-        except (OSError, ValueError, AttributeError):
+            d = json.load(open(self.ZOOM_FILE))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def load_zoom(self):
+        try:
+            return max(0.6, min(2.4, float(self.load_saved().get("zoom", 1.0))))
+        except (TypeError, ValueError):
             return 1.0
+
+    def save_state(self):
+        self.save_id = 0
+        try:
+            import json
+            w, h = self.get_size(); x, y = self.get_position()
+            os.makedirs(os.path.dirname(self.ZOOM_FILE), exist_ok=True)
+            json.dump({"zoom": self.zoom, "w": w, "h": h, "x": x, "y": y}, open(self.ZOOM_FILE, "w"))
+        except (OSError, TypeError):
+            pass
+        return False
+
+    def on_configure(self, *_):
+        if self.save_id:
+            GLib.source_remove(self.save_id)
+        self.save_id = GLib.timeout_add(400, self.save_state)    # after a move or resize has settled
+        return False
 
     def apply_zoom(self, rebuild=True):
         z = self.zoom
@@ -557,12 +590,7 @@ class GuideWindow(Gtk.Window):
         z = max(0.6, min(2.4, round(z, 2)))
         if z == self.zoom:
             return
-        self.zoom = z; self.apply_zoom()
-        try:
-            import json
-            os.makedirs(os.path.dirname(self.ZOOM_FILE), exist_ok=True); json.dump({"zoom": z}, open(self.ZOOM_FILE, "w"))
-        except OSError:
-            pass
+        self.zoom = z; self.apply_zoom(); self.save_state()
 
     def on_scroll(self, w, ev):
         if not ev.state & Gdk.ModifierType.CONTROL_MASK:
