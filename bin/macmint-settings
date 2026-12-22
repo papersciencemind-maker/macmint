@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """MacMint Settings — a macOS "System Settings"-style app: look, wallpaper and features."""
-import gi, json, math, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, threading, zipfile, hashlib
+import gi, json, math, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, threading, time, zipfile, hashlib
 from urllib.parse import unquote
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -422,8 +422,8 @@ def app_badge(name, fallback_glyph, color):
     th = Gtk.IconTheme.get_default()
     if not th.has_icon(name):
         return badge(fallback_glyph, color)
-    im = Gtk.Image.new_from_icon_name(name, Gtk.IconSize.DND); im.set_pixel_size(30)
-    b = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER); b.set_size_request(30, 30); b.pack_start(im, True, True, 0)
+    im = Gtk.Image.new_from_icon_name(name, Gtk.IconSize.DND); im.set_pixel_size(28)
+    b = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER); b.set_size_request(28, 28); b.pack_start(im, True, True, 0)
     return b
 
 
@@ -1872,6 +1872,10 @@ class Win(Gtk.Window):
                 self.switches[fkey] = (sw, False); sw.set_active(True)
             btn.set_label("Open page" if a[3] == "web" else "Install")
             btn.set_no_show_all(True); btn.set_visible(not have)
+        if "syspulse" in self.app_rows:
+            sbtn = self.app_rows["syspulse"][1]; sbtn.set_label("Install")
+            sbtn.set_no_show_all(True); sbtn.set_visible(not self.app_version("syspulse")); sbtn.set_sensitive(True)
+        self.show_updates()
 
     def app_action(self, key):
         if self.apps_busy:
@@ -1942,7 +1946,7 @@ class Win(Gtk.Window):
             try:
                 path, tag = self.fetch_ghdeb(title, extra, d)
                 cur = self.app_version(extra)
-                if cur and tag.lstrip("v") == cur:
+                if cur and not self.newer(tag.lstrip("v"), cur):   # never go back to an older package
                     return f"{title} is up to date ({cur})"
                 r = subprocess.run(["pkexec", "apt-get", "install", "-y", path], capture_output=True, text=True)
                 return f"{title} {tag} installed" if r.returncode == 0 else f"{title}: not installed (cancelled or failed)"
@@ -2264,6 +2268,7 @@ class Win(Gtk.Window):
     def page_features(self):
         box = self.page("Features")
         self.switches = {}; self.app_rows = {}; self.feat_rows = {}
+        self.upd_rows = {}; self.upd_badges = {}; self.latest = {}
         sf = self.saved.get("features", {})
         rows_ext, rows_app, rows_misc, rows_exp = [], [], [], []
         for key, label, desc, detect, cmd, ic, color in FEATURES:
@@ -2279,7 +2284,8 @@ class Win(Gtk.Window):
                 ak = self.FEATURE_APP[key]
                 btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
                 btn.connect("clicked", lambda _b, k=ak: self.app_action(k))
-                right = Gtk.Box(spacing=10); right.pack_start(btn, False, False, 0); right.pack_start(sw, False, False, 0)
+                right = Gtk.Box(spacing=10); right.pack_start(btn, False, False, 0)
+                right.pack_start(self.update_badge(ak), False, False, 0); right.pack_start(sw, False, False, 0)
                 sw.set_valign(Gtk.Align.CENTER); btn.set_valign(Gtk.Align.CENTER)
                 self.feat_rows[key] = (sw, btn, desc)
             chev = None
@@ -2294,16 +2300,19 @@ class Win(Gtk.Window):
             (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(item)
             if key in self.FEATURE_APP:
                 self.feat_rows[key] = (sw, btn, desc, r)
-        # SysPulse is one of ours too: same card, with its status and install button (it has no on/off switch)
-        sp = next(a for a in self.APPS if a[0] == "syspulse")
-        st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
-        btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft"); btn.set_valign(Gtk.Align.CENTER)
-        btn.connect("clicked", lambda _b: self.app_action("syspulse"))
+        # SysPulse is one of ours too: same card, same layout (install button when missing, update badge, switch, arrow)
+        sp = next(x for x in self.APPS if x[0] == "syspulse")
+        sp_btn = Gtk.Button(valign=Gtk.Align.CENTER); sp_btn.get_style_context().add_class("mm-soft")
+        sp_btn.connect("clicked", lambda _b: self.app_action("syspulse"))
         self.sp_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.syspulse_key_on(), sensitive=shutil.which("syspulse") is not None)
         self.sp_sw.connect("notify::active", lambda w, _p: self.syspulse_key(w.get_active()))
-        right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0); right.pack_start(self.sp_sw, False, False, 0)
-        rows_app.append(self.row(sp[1], right, sp[2], left=app_badge("syspulse", "utilities-system-monitor-symbolic", 1)))
-        self.app_rows["syspulse"] = (st, btn)
+        sp_chev = self.chevron()
+        right = Gtk.Box(spacing=10)
+        for w_ in (sp_btn, self.update_badge("syspulse"), self.sp_sw, sp_chev):
+            right.pack_start(w_, False, False, 0)
+        sp_row = self.row(sp[1], right, sp[2], left=app_badge("syspulse", "utilities-system-monitor-symbolic", 1))
+        rows_app.append(self.expandable(sp_row, sp_chev, self.app_settings("syspulse")))
+        self.app_rows["syspulse"] = (Gtk.Label(), sp_btn)
         self.section(box, "Desktop effects"); self.card(box, rows_ext)
         self.section(box, "Apps"); self.card(box, rows_app)
         # the rest of the family and its companions
@@ -2330,6 +2339,7 @@ class Win(Gtk.Window):
         self.section(box, "Experimental"); self.card(box, rows_exp)
         self.apps_busy = False
         self.refresh_apps(); self.refresh_glimmer_key()
+        self.check_app_updates()
         return box
 
     # ---- turning a feature on or off shows at once; closing without Apply puts it back
@@ -2436,12 +2446,93 @@ class Win(Gtk.Window):
         if key == "dock":
             b = Gtk.Button(label="Open WaveDock settings"); b.get_style_context().add_class("mm-soft")
             b.connect("clicked", lambda *_: self.open_app_settings(["wavedock", "--settings"]))
-            return self.sub_card([self.row("All WaveDock settings", b, "Size, magnification, position, hiding, previews and more. WaveDock keeps its own settings and applies them as you change them.")])
+            return self.sub_card([self.row("All WaveDock settings", b, "Size, magnification, position, hiding, previews and more. WaveDock keeps its own settings and applies them as you change them."), self.update_row("wavedock")])
         if key == "controlcenter":
             b = Gtk.Button(label="Open GlassDeck settings"); b.get_style_context().add_class("mm-soft")
             b.connect("clicked", lambda *_: self.open_app_settings(["glassdeck", "--settings"]))
-            return self.sub_card([self.row("All GlassDeck settings", b, "Trigger corner, dwell time, modules, sliders and more.")])
+            return self.sub_card([self.row("All GlassDeck settings", b, "Trigger corner, dwell time, modules, sliders and more."), self.update_row("glassdeck")])
+        if key == "syspulse":
+            b = Gtk.Button(label="Open SysPulse"); b.get_style_context().add_class("mm-soft")
+            b.connect("clicked", lambda *_: subprocess.Popen(["syspulse"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) if shutil.which("syspulse") else None)
+            return self.sub_card([self.row("Open SysPulse", b, "Experimental. Light, Dark or Auto appearance is chosen inside SysPulse."), self.update_row("syspulse")])
         return self.glimmer_settings()
+
+    # ---- updates: a badge beside the switch when a newer release exists, and an Updates row inside each app
+    def update_badge(self, key):
+        b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, valign=Gtk.Align.CENTER); b.get_style_context().add_class("mm-chevron")
+        th = Gtk.IconTheme.get_default()
+        name = next((n for n in ("software-update-available-symbolic", "emblem-synchronizing-symbolic", "go-up-symbolic") if th.has_icon(n)), "go-up-symbolic")
+        b.set_image(Gtk.Image.new_from_icon_name(name, Gtk.IconSize.BUTTON))
+        b.connect("clicked", lambda _b, k=key: self.app_action(k))
+        b.set_no_show_all(True); b.set_visible(False)
+        self.upd_badges[key] = b
+        return b
+
+    def update_row(self, key):
+        st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
+        btn = Gtk.Button(label="Check for update", valign=Gtk.Align.CENTER); btn.get_style_context().add_class("mm-soft")
+        btn.connect("clicked", lambda _b, k=key: self.app_action(k))
+        box = Gtk.Box(spacing=10); box.pack_start(st, False, False, 0); box.pack_start(btn, False, False, 0)
+        self.upd_rows[key] = (st, btn)
+        return self.row("Updates", box, "Looks for a newer version and installs it. Installing asks for your password.")
+
+    CACHE = os.path.join(HOME, ".cache/macmint/app-updates.json")
+
+    def check_app_updates(self):
+        """Ask GitHub (at most once every 6 hours per app) which version is the newest, then show the badges."""
+        def work():
+            import urllib.request
+            try:
+                cache = json.load(open(self.CACHE))
+            except (OSError, ValueError):
+                cache = {}
+            now = time.time(); latest = {}
+            for key, title, sub, kind, extra in self.APPS:
+                if kind != "ghdeb" or not self.app_version(extra):
+                    continue
+                ent = cache.get(extra) or {}
+                if ent and now - ent.get("t", 0) < 6 * 3600:
+                    latest[key] = ent["tag"]; continue
+                try:
+                    api = f"https://api.github.com/repos/{self.GH}/{extra}/releases/latest"
+                    with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "macmint-settings"}), timeout=10) as f:
+                        tag = json.load(f)["tag_name"].lstrip("v")
+                    cache[extra] = {"t": now, "tag": tag}; latest[key] = tag
+                except Exception:
+                    if ent:
+                        latest[key] = ent["tag"]
+            try:
+                os.makedirs(os.path.dirname(self.CACHE), exist_ok=True); json.dump(cache, open(self.CACHE, "w"))
+            except OSError:
+                pass
+            GLib.idle_add(self.got_latest, latest)
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_latest(self, latest):
+        self.latest = latest; self.show_updates()
+        return False
+
+    @staticmethod
+    def newer(a, b):
+        return bool(a and b) and subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
+
+    def show_updates(self):
+        for key, title, sub, kind, extra in self.APPS:
+            if kind != "ghdeb":
+                continue
+            have = self.app_version(extra); tag = self.latest.get(key, "")
+            up = self.newer(tag, have)
+            if key in self.upd_badges:
+                bd = self.upd_badges[key]; bd.set_visible(bool(have) and up)
+                bd.set_tooltip_text(f"{title} {tag} is available. Click to update.")
+            if key in self.upd_rows:
+                st, btn = self.upd_rows[key]
+                if not have:
+                    st.set_text("Not installed"); btn.set_label("Install")
+                elif up:
+                    st.set_text(f"Version {have} · {tag} is available"); btn.set_label("Update")
+                else:
+                    st.set_text(f"Version {have}"); btn.set_label("Check for update")
 
     # ---- Glimmer's settings (its config file; it reads them every time it opens, so changes are live)
     @staticmethod
@@ -2544,6 +2635,7 @@ class Win(Gtk.Window):
         sc_size.connect("format-value", lambda _w, v: f"{int(v)}%")
         sc_size.connect("value-changed", lambda w: self.gl_save("scale", int(w.get_value())))
         rows.append(self.row("Search bar size", sc_size, "Makes the typing box, the results and their icons smaller or larger (100% is the default)."))
+        rows.append(self.update_row("glimmer"))
         card = self.sub_card(rows)
         card.show_all(); show_border(); show_bg()
         return card
