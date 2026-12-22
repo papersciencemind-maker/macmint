@@ -417,6 +417,16 @@ def badge(name, color):
     return b
 
 
+def app_badge(name, fallback_glyph, color):
+    """An app's own icon at badge size (so the row matches the app menu); a glyph badge when the icon is missing."""
+    th = Gtk.IconTheme.get_default()
+    if not th.has_icon(name):
+        return badge(fallback_glyph, color)
+    im = Gtk.Image.new_from_icon_name(name, Gtk.IconSize.DND); im.set_pixel_size(30)
+    b = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER); b.set_size_request(30, 30); b.pack_start(im, True, True, 0)
+    return b
+
+
 # key, title, subtitle, detector, needs-command, icon, color
 FEATURES = [
     ("blur", "Blur effects", "Frosted-glass blur behind the menu bar and menus.",
@@ -1802,7 +1812,7 @@ class Win(Gtk.Window):
         ("wavedock", "WaveDock", "The macOS-style dock with magnification, bounce and stacks.", "ghdeb", "wavedock"),
         ("glassdeck", "GlassDeck", "The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.", "ghdeb", "glassdeck"),
         ("glimmer", "Glimmer", "Spotlight-style search for apps, windows, files, maths and the web.", "ghdeb", "glimmer"),
-        ("syspulse", "SysPulse (experimental)", "A light task manager: apps, performance, startup, services. Vibe-coded and still experimental, so expect rough edges. Ctrl+Shift+Esc can open it (run syspulse --install-shortcut).", "ghdeb", "syspulse"),
+        ("syspulse", "SysPulse (experimental)", "A light task manager: apps, performance, startup, services. Vibe-coded and still experimental, so expect rough edges. The switch makes Ctrl+Shift+Esc open it.", "ghdeb", "syspulse"),
         ("whitesur", "WhiteSur icons and cursors", "The macOS icon and cursor set. Installed into your home folder, no admin rights.", "whitesur", ""),
         ("inter", "Inter font", "The closest free match to San Francisco.", "apt", "fonts-inter"),
         ("papirus", "Papirus icons", "Fallback icon set used when WhiteSur is not installed.", "apt", "papirus-icon-theme"),
@@ -1823,7 +1833,24 @@ class Win(Gtk.Window):
             return "installed" if ok else ""
         return ""
 
+    @staticmethod
+    def syspulse_key_on():
+        return "'syspulse'" in gget("org.cinnamon.desktop.keybindings", "custom-list")
+
+    def syspulse_key(self, on):
+        """Ctrl+Shift+Esc opens SysPulse (a user-level Cinnamon key binding, set by SysPulse itself)."""
+        if getattr(self, "sp_loading", False) or not shutil.which("syspulse"):
+            return
+        r = subprocess.run(["syspulse", "--install-shortcut" if on else "--remove-shortcut"], capture_output=True, text=True)
+        if r.returncode != 0:
+            self.sp_loading = True; self.sp_sw.set_active(not on); self.sp_loading = False
+            self.apps_status.set_text("SysPulse: could not change the shortcut. " + (r.stderr.strip() or ""))
+
     def refresh_apps(self):
+        if hasattr(self, "sp_sw"):
+            self.sp_loading = True
+            self.sp_sw.set_sensitive(shutil.which("syspulse") is not None); self.sp_sw.set_active(self.syspulse_key_on())
+            self.sp_loading = False
         for key, title, sub, kind, extra in self.APPS:
             v = self.app_installed(key, kind, extra)
             if key in self.app_rows:
@@ -2272,8 +2299,10 @@ class Win(Gtk.Window):
         st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
         btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft"); btn.set_valign(Gtk.Align.CENTER)
         btn.connect("clicked", lambda _b: self.app_action("syspulse"))
-        right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0)
-        rows_app.append(self.row(sp[1], right, sp[2], left=badge("utilities-system-monitor-symbolic", 1)))
+        self.sp_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.syspulse_key_on(), sensitive=shutil.which("syspulse") is not None)
+        self.sp_sw.connect("notify::active", lambda w, _p: self.syspulse_key(w.get_active()))
+        right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0); right.pack_start(self.sp_sw, False, False, 0)
+        rows_app.append(self.row(sp[1], right, sp[2], left=app_badge("syspulse", "utilities-system-monitor-symbolic", 1)))
         self.app_rows["syspulse"] = (st, btn)
         self.section(box, "Desktop effects"); self.card(box, rows_ext)
         self.section(box, "Apps"); self.card(box, rows_app)
