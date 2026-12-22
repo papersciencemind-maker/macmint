@@ -1350,6 +1350,24 @@ SysPulse（実験版）
 SysPulse（实验版）
 SysPulse (실험)
 
+Search bar size
+Kích cỡ ô tìm kiếm
+検索バーのサイズ
+搜索栏大小
+검색창 크기
+
+Makes the typing box, the results and their icons smaller or larger (100% is the default).
+Làm ô gõ, danh sách kết quả và biểu tượng nhỏ hoặc lớn hơn (100% là mặc định).
+入力欄、結果、アイコンを小さく、または大きくします（100% が標準）。
+缩小或放大输入框、结果列表及其图标（默认 100%）。
+입력창, 결과 목록, 아이콘을 작게 또는 크게 만듭니다(기본값 100%).
+
+In pixels. Wider text can make the bar wider still.
+Tính bằng pixel. Chữ lớn hơn có thể làm thanh rộng hơn nữa.
+ピクセル単位。文字が大きいと、バーはさらに広がることがあります。
+单位为像素。文字较大时，搜索栏可能会更宽。
+픽셀 단위입니다. 글자가 크면 창이 더 넓어질 수 있습니다.
+
 The macOS icon and cursor set. Installed into your home folder, no admin rights.
 Bộ biểu tượng và con trỏ kiểu macOS. Cài vào thư mục cá nhân, không cần quyền quản trị.
 macOS 風のアイコンとカーソル。ホームフォルダにインストールされ、管理者権限は不要です。

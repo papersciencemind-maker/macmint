@@ -25,7 +25,7 @@ POPUP_OPTS = os.path.join(os.path.dirname(MENUBAR_OPTS), "popups.json")
 TILEGAP_FILE = os.path.expanduser("~/.config/macmint/tilegap.json")
 GLIMMER_CFG = os.path.expanduser("~/.config/glimmer/config.json")
 GLIMMER_DEFAULTS = {"files": True, "windows": True, "system": True, "web": True, "calc": True, "max_results": 8,
-                    "engine": "https://duckduckgo.com/?q={q}", "width": 680, "background": "white", "bg_color": "#ffffff", "bg_opacity": 97, "border": "accent",
+                    "engine": "https://duckduckgo.com/?q={q}", "width": 680, "scale": 100, "background": "white", "bg_color": "#ffffff", "bg_opacity": 97, "border": "accent",
                     "border_color": "#0a84ff", "border_opacity": 60, "exclude_ext": "log tmp pyc o bak swp", "tray": True, "fn_keys": "plain"}
 ENGINES = [("DuckDuckGo", "https://duckduckgo.com/?q={q}"), ("Google", "https://www.google.com/search?q={q}"),
            ("Bing", "https://www.bing.com/search?q={q}"), ("Brave", "https://search.brave.com/search?q={q}"),
@@ -2267,13 +2267,21 @@ class Win(Gtk.Window):
             (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(item)
             if key in self.FEATURE_APP:
                 self.feat_rows[key] = (sw, btn, desc, r)
+        # SysPulse is one of ours too: same card, with its status and install button (it has no on/off switch)
+        sp = next(a for a in self.APPS if a[0] == "syspulse")
+        st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
+        btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft"); btn.set_valign(Gtk.Align.CENTER)
+        btn.connect("clicked", lambda _b: self.app_action("syspulse"))
+        right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0)
+        rows_app.append(self.row(sp[1], right, sp[2], left=badge("utilities-system-monitor-symbolic", 1)))
+        self.app_rows["syspulse"] = (st, btn)
         self.section(box, "Desktop effects"); self.card(box, rows_ext)
         self.section(box, "Apps"); self.card(box, rows_app)
         # the rest of the family and its companions
         more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         rows = []
         for key, title, sub, kind, extra in self.APPS:
-            if key in self.FEATURE_APP.values():
+            if key in self.FEATURE_APP.values() or key == "syspulse":
                 continue
             st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
             btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
@@ -2501,7 +2509,12 @@ class Win(Gtk.Window):
         rows.append(self.row("Web search engine", eng))
         sp_n = spin(3, 12, 1, int(c["max_results"])); sp_n.connect("value-changed", lambda sp: self.gl_save("max_results", int(sp.get_value())))
         sp_w = spin(480, 900, 20, int(c["width"])); sp_w.connect("value-changed", lambda sp: self.gl_save("width", int(sp.get_value())))
-        rows.append(self.row("Results shown", sp_n)); rows.append(self.row("Window width", sp_w, "In pixels."))
+        rows.append(self.row("Results shown", sp_n)); rows.append(self.row("Window width", sp_w, "In pixels. Wider text can make the bar wider still."))
+        sc_size = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 80, 160, 10); sc_size.set_value(int(c.get("scale", 100)))
+        sc_size.set_size_request(180, -1); sc_size.set_draw_value(True); sc_size.set_value_pos(Gtk.PositionType.RIGHT)
+        sc_size.connect("format-value", lambda _w, v: f"{int(v)}%")
+        sc_size.connect("value-changed", lambda w: self.gl_save("scale", int(w.get_value())))
+        rows.append(self.row("Search bar size", sc_size, "Makes the typing box, the results and their icons smaller or larger (100% is the default)."))
         card = self.sub_card(rows)
         card.show_all(); show_border(); show_bg()
         return card
