@@ -78,7 +78,7 @@ class ShortcutsPage:
         box = self.page("Shortcuts")
         self.sc_box = box
         self.sc_search = ""; self.sc_unassigned = False; self.sc_dups_only = False
-        self.sc_open = {"Custom shortcuts", "MacMint apps"}
+        self.sc_open = set()      # every group starts folded
         self.sc_notice = Gtk.Label(xalign=0, wrap=True); self.sc_notice.get_style_context().add_class("mm-status")
 
         # --- quick guide + new shortcut
@@ -429,7 +429,7 @@ class ShortcutsPage:
                 S.update_custom(e, n, c, state["accels"])
             else:
                 S.add_custom(n, c, state["accels"])
-            self.sc_open.add("Custom shortcuts")
+            self.sc_open.add("Custom shortcuts")      # open it so the new shortcut is seen
             pop.popdown(); self.sc_load()
         save.connect("clicked", do_save)
         bar.pack_start(cancel, False, False, 0); bar.pack_start(save, False, False, 0); box.pack_start(bar, False, False, 0)

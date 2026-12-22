@@ -17,8 +17,8 @@ SUGGESTED_GUIDE_KEY = "<Super>slash"
 # (schema, source tag) in the order they are listed
 SOURCES = [(BASE + ".wm", "wm"), ("org.cinnamon.muffin.keybindings", "muffin"),
            (BASE + ".media-keys", "media"), (BASE, "cinnamon")]
-GROUPS = [APPS.GROUP, "Windows", "Switching windows", "Tiling and placing", "Workspaces", "Sound and media", "Screenshots and recording",
-          "Launchers", "System", "Cinnamon", "Custom shortcuts"]
+GROUPS = ["Windows", "Switching windows", "Tiling and placing", "Workspaces", "Sound and media", "Screenshots and recording",
+          "Launchers", "System", "Cinnamon", "Custom shortcuts", APPS.GROUP]
 
 
 class Entry:
