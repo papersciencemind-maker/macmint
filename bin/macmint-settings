@@ -1802,6 +1802,7 @@ class Win(Gtk.Window):
         ("wavedock", "WaveDock", "The macOS-style dock with magnification, bounce and stacks.", "ghdeb", "wavedock"),
         ("glassdeck", "GlassDeck", "The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.", "ghdeb", "glassdeck"),
         ("glimmer", "Glimmer", "Spotlight-style search for apps, windows, files, maths and the web.", "ghdeb", "glimmer"),
+        ("syspulse", "SysPulse (experimental)", "A light task manager: apps, performance, startup, services. Vibe-coded and still experimental, so expect rough edges. Ctrl+Shift+Esc can open it (run syspulse --install-shortcut).", "ghdeb", "syspulse"),
         ("whitesur", "WhiteSur icons and cursors", "The macOS icon and cursor set. Installed into your home folder, no admin rights.", "whitesur", ""),
         ("inter", "Inter font", "The closest free match to San Francisco.", "apt", "fonts-inter"),
         ("papirus", "Papirus icons", "Fallback icon set used when WhiteSur is not installed.", "apt", "papirus-icon-theme"),
@@ -1867,30 +1868,59 @@ class Win(Gtk.Window):
         self.apps_busy = False; self.spinner.stop(); self.refresh_apps(); self.refresh_glimmer_key(); self.apps_status.set_text(msg)
         return False
 
+    def bundled_deb(self, pkg):
+        """A package shipped inside MacMint (used when the project has no GitHub release yet): (path, version) or None."""
+        import glob
+        for base in (os.path.join(HERE, "..", "payload", "extras"), "/usr/share/macmint/payload/extras"):
+            found = sorted(glob.glob(os.path.join(base, pkg + "_*.deb")))
+            if found:
+                m = re.fullmatch(re.escape(pkg) + r"_([\w.+~-]+)_(?:all|amd64)\.deb", os.path.basename(found[-1]))
+                if m:
+                    return found[-1], m.group(1)
+        return None
+
+    def fetch_ghdeb(self, title, pkg, tmp):
+        """Download the latest release .deb of a family app into tmp. Falls back to the copy bundled with MacMint
+        when the project has no release. Returns (path, tag)."""
+        import urllib.request
+        api = f"https://api.github.com/repos/{self.GH}/{pkg}/releases/latest"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "macmint-settings"}), timeout=20) as f:
+                rel = json.load(f)
+        except Exception:
+            b = self.bundled_deb(pkg)
+            if b:
+                return b[0], b[1]
+            raise
+        asset = next((a for a in rel.get("assets", []) if re.fullmatch(re.escape(pkg) + r"_[\w.+~-]+_(?:all|amd64)\.deb", a["name"])), None)
+        if not asset or not asset["browser_download_url"].startswith(f"https://github.com/{self.GH}/{pkg}/"):
+            b = self.bundled_deb(pkg)
+            if b:
+                return b[0], b[1]
+            raise RuntimeError("no package found in the latest release")
+        path = os.path.join(tmp, asset["name"])
+        with urllib.request.urlopen(asset["browser_download_url"], timeout=60) as r, open(path, "wb") as out:
+            shutil.copyfileobj(r, out)
+        if os.path.getsize(path) != asset["size"]:
+            raise RuntimeError("download incomplete")
+        return path, rel["tag_name"]
+
     def app_install(self, key, title, kind, extra):
         import urllib.request
         if kind == "apt":
             r = subprocess.run(["pkexec", "apt-get", "install", "-y", extra], capture_output=True, text=True)
             return f"{title} installed" if r.returncode == 0 else f"{title}: not installed (cancelled or failed)"
         if kind == "ghdeb":
-            api = f"https://api.github.com/repos/{self.GH}/{extra}/releases/latest"
-            with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "macmint-settings"}), timeout=20) as f:
-                rel = json.load(f)
-            asset = next((a for a in rel.get("assets", []) if re.fullmatch(re.escape(extra) + r"_[\w.+~-]+_all\.deb", a["name"])), None)
-            if not asset or not asset["browser_download_url"].startswith(f"https://github.com/{self.GH}/{extra}/"):
-                return f"{title}: no package found in the latest release"
-            cur = self.app_version(extra)
-            if cur and rel["tag_name"].lstrip("v") == cur:
-                return f"{title} is up to date ({cur})"
             d = tempfile.mkdtemp(prefix="macmint-app-")
-            path = os.path.join(d, asset["name"])
-            with urllib.request.urlopen(asset["browser_download_url"], timeout=60) as r, open(path, "wb") as out:
-                shutil.copyfileobj(r, out)
-            if os.path.getsize(path) != asset["size"]:
-                return f"{title}: download incomplete"
-            r = subprocess.run(["pkexec", "apt-get", "install", "-y", path], capture_output=True, text=True)
-            shutil.rmtree(d, ignore_errors=True)
-            return f"{title} {rel['tag_name']} installed" if r.returncode == 0 else f"{title}: not installed (cancelled or failed)"
+            try:
+                path, tag = self.fetch_ghdeb(title, extra, d)
+                cur = self.app_version(extra)
+                if cur and tag.lstrip("v") == cur:
+                    return f"{title} is up to date ({cur})"
+                r = subprocess.run(["pkexec", "apt-get", "install", "-y", path], capture_output=True, text=True)
+                return f"{title} {tag} installed" if r.returncode == 0 else f"{title}: not installed (cancelled or failed)"
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
         if kind == "whitesur":
             if not shutil.which("git"):
                 return "WhiteSur: needs git (sudo apt install git)"

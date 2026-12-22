@@ -1338,6 +1338,18 @@ Tìm kiếm kiểu Spotlight cho ứng dụng, cửa sổ, tệp, phép tính v�
 类似聚焦的搜索：应用、窗口、文件、计算和网页。
 앱, 창, 파일, 계산, 웹을 위한 Spotlight 방식 검색.
 
+A light task manager: apps, performance, startup, services. Vibe-coded and still experimental, so expect rough edges. Ctrl+Shift+Esc can open it (run syspulse --install-shortcut).
+Trình quản lý tác vụ nhẹ: ứng dụng, hiệu năng, khởi động, dịch vụ. Viết bằng vibe-code và vẫn đang thử nghiệm, nên có thể còn lỗi. Có thể mở bằng Ctrl+Shift+Esc (chạy syspulse --install-shortcut).
+軽量タスクマネージャー：アプリ、パフォーマンス、スタートアップ、サービス。バイブコーディングで作られた実験版のため、粗い部分があります。Ctrl+Shift+Esc で開けます（syspulse --install-shortcut を実行）。
+轻量任务管理器：应用、性能、启动项、服务。由 vibe 编码完成，仍处于实验阶段，可能有不完善之处。可用 Ctrl+Shift+Esc 打开（运行 syspulse --install-shortcut）。
+가벼운 작업 관리자: 앱, 성능, 시작 프로그램, 서비스. 바이브 코딩으로 만든 실험 버전이라 거친 부분이 있을 수 있습니다. Ctrl+Shift+Esc로 열 수 있습니다(syspulse --install-shortcut 실행).
+
+SysPulse (experimental)
+SysPulse (thử nghiệm)
+SysPulse（実験版）
+SysPulse（实验版）
+SysPulse (실험)
+
 The macOS icon and cursor set. Installed into your home folder, no admin rights.
 Bộ biểu tượng và con trỏ kiểu macOS. Cài vào thư mục cá nhân, không cần quyền quản trị.
 macOS 風のアイコンとカーソル。ホームフォルダにインストールされ、管理者権限は不要です。
