@@ -39,6 +39,11 @@ if not os.path.exists(UPDATE):
 
 DEFAULT_ACCENT = "#0a84ff"
 
+for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/payload/lib"):
+    if os.path.isdir(_d):
+        sys.path.insert(0, _d); break
+import mmshortcuts_ui   # the Shortcuts page and the quick guide
+
 # the interface language: translated as text reaches the widgets, so this has to be in place before any is made
 for _d in (os.path.join(HERE, "..", "payload", "i18n"), "/usr/share/macmint/payload/i18n"):
     if os.path.isdir(_d):
@@ -467,7 +472,7 @@ def draw_mode(light):
     return draw
 
 
-class Win(Gtk.Window):
+class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
     def __init__(self):
         super().__init__(title="MacMint Settings")
         self.get_style_context().add_class("mm-win")
@@ -508,6 +513,7 @@ class Win(Gtk.Window):
                  ("fonts", "Fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
                  ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
+                 ("shortcuts", "Shortcuts", "input-keyboard-symbolic", 2, self.page_shortcuts),
                  ("restore", "Restore", "document-revert-symbolic", 4, self.page_restore),
                  ("updates", "Updates", "software-update-available-symbolic", 1, self.page_updates)]
         self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
@@ -3073,6 +3079,8 @@ class Win(Gtk.Window):
 
 
 if __name__ == "__main__":
+    if "--guide" in sys.argv:    # the quick guide to every shortcut (no Settings window)
+        sys.exit(mmshortcuts_ui.run_guide())
     # Only one Settings window at a time: a second launch just brings the open one to the front.
     app = Gtk.Application(application_id=os.environ.get("MACMINT_SETTINGS_ID", "io.github.macmint.Settings"))
     try:

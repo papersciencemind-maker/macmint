@@ -1398,6 +1398,126 @@ More apps
 更多应用
 더 많은 앱
 
+Shortcuts
+Phím tắt
+ショートカット
+快捷键
+단축키
+
+Quick guide
+Hướng dẫn nhanh
+クイックガイド
+快速指南
+빠른 안내
+
+Show quick guide
+Hiện hướng dẫn nhanh
+クイックガイドを表示
+显示快速指南
+빠른 안내 보기
+
+Set shortcut…
+Đặt phím tắt…
+ショートカットを設定…
+设置快捷键…
+단축키 설정…
+
+New shortcut…
+Phím tắt mới…
+新しいショートカット…
+新建快捷键…
+새 단축키…
+
+Your own shortcuts
+Phím tắt của bạn
+自分のショートカット
+自定义快捷键
+내 단축키
+
+Make a key start any program or command.
+Dùng một phím để chạy bất kỳ chương trình hay lệnh nào.
+キー1つで好きなアプリやコマンドを起動できます。
+用一个按键启动任意程序或命令。
+키 하나로 원하는 프로그램이나 명령을 실행합니다.
+
+A small window with every shortcut. Give it a key (Super+/ is a good one) and press it any time; click anywhere else to close it.
+Một cửa sổ nhỏ liệt kê mọi phím tắt. Đặt cho nó một phím (Super+/ là hợp lý) rồi bấm bất cứ lúc nào; bấm ra chỗ khác để đóng.
+すべてのショートカットを一覧できる小さなウィンドウです。キー（Super+/ がおすすめ）を割り当てればいつでも開け、ほかの場所をクリックすると閉じます。
+列出所有快捷键的小窗口。给它设一个键（推荐 Super+/），随时按下即可；点击其他位置即可关闭。
+모든 단축키를 보여 주는 작은 창입니다. 키(Super+/ 추천)를 지정하면 언제든 열 수 있고, 다른 곳을 클릭하면 닫힙니다.
+
+Search shortcuts
+Tìm phím tắt
+ショートカットを検索
+搜索快捷键
+단축키 검색
+
+Show unassigned
+Hiện phím chưa gán
+未設定も表示
+显示未设置的
+미지정 항목 표시
+
+Show them
+Xem chúng
+表示する
+查看
+보기
+
+Show all
+Xem tất cả
+すべて表示
+显示全部
+모두 보기
+
+Not set
+Chưa đặt
+未設定
+未设置
+설정 안 됨
+
+Nothing matches.
+Không có kết quả.
+一致するものはありません。
+没有匹配项。
+일치하는 항목이 없습니다.
+
+Press the keys you want to use…
+Bấm tổ hợp phím bạn muốn dùng…
+使いたいキーを押してください…
+请按下要使用的按键…
+사용할 키를 누르세요…
+
+Choose a program…
+Chọn chương trình…
+アプリを選択…
+选择程序…
+프로그램 선택…
+
+Save
+Lưu
+保存
+保存
+저장
+
+Name
+Tên
+名前
+名称
+이름
+
+Command
+Lệnh
+コマンド
+命令
+명령
+
+Edit
+Sửa
+編集
+编辑
+편집
+
 The macOS icon and cursor set. Installed into your home folder, no admin rights.
 Bộ biểu tượng và con trỏ kiểu macOS. Cài vào thư mục cá nhân, không cần quyền quản trị.
 macOS 風のアイコンとカーソル。ホームフォルダにインストールされ、管理者権限は不要です。
