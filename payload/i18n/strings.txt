@@ -2687,3 +2687,27 @@ Thả vào đây\nđể chuyển
 ここに置くと\n移動
 拖到这里\n移动
 여기에 놓으면\n이동
+
+Text
+Văn bản
+テキスト
+文本
+텍스트
+
+Link
+Liên kết
+リンク
+链接
+링크
+
+{} characters
+{} ký tự
+{} 文字
+{} 个字符
+{}자
+
+Moved or deleted
+Đã bị chuyển hoặc xóa
+移動または削除されました
+已移动或删除
+이동되었거나 삭제됨

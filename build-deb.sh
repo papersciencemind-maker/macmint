@@ -48,7 +48,7 @@ Version: $VER
 Architecture: all
 Maintainer: MacMint <noreply@example.invalid>
 Depends: python3, python3-gi, gir1.2-gtk-3.0, dconf-cli, cinnamon, libglib2.0-bin, fontconfig
-Recommends: fonts-inter, papirus-icon-theme, python3-pil, libnotify-bin, policykit-1
+Recommends: fonts-inter, papirus-icon-theme, python3-pil, libnotify-bin, policykit-1, poppler-utils
 Suggests: wavedock, glassdeck, glimmer
 Section: x11
 Priority: optional

@@ -18,8 +18,12 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 for _d in (os.path.join(HERE, "..", "payload", "i18n"), "/usr/share/macmint/payload/i18n"):
     if os.path.isdir(_d):
         sys.path.insert(0, _d); break
+for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/payload/lib"):
+    if os.path.isdir(_d):
+        sys.path.insert(0, _d); break
+sys.dont_write_bytecode = True
+import mmpreview   # the quick look
 try:
-    sys.dont_write_bytecode = True
     import i18n
     i18n.install()
 except Exception as e:   # no translations is no reason not to work
@@ -42,6 +46,7 @@ window.mm-shelf { background: transparent; }
 .mm-shelf-item:hover { background: alpha(@theme_fg_color, 0.08); }
 .mm-shelf-name { font-size: 11px; }
 .mm-shelf-all { border-radius: 999px; padding: 3px 14px; background: alpha(@theme_fg_color, 0.09); font-size: 12px; }
+.mm-shelf-title { font-size: 13px; font-weight: 600; }
 button.mm-shelf-close { min-width: 20px; min-height: 20px; padding: 0; border-radius: 999px; }
 """
 
@@ -136,10 +141,59 @@ def targets():
     return t
 
 
+class Preview(Gtk.Window):
+    """The quick look beside the shelf. A click in it, Esc, or clicking anywhere else closes it."""
+
+    def __init__(self, shelf, item):
+        super().__init__(application=shelf.get_application(), title="MacMint Preview")
+        self.item = item
+        self.set_decorated(False); self.set_resizable(False); self.set_keep_above(True); self.stick()
+        self.set_skip_taskbar_hint(True); self.set_skip_pager_hint(True)
+        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        vis = self.get_screen().get_rgba_visual()
+        if vis:
+            self.set_visual(vis)
+        self.get_style_context().add_class("mm-shelf")
+
+        display = Gdk.Display.get_default()
+        sx, sy = shelf.get_position()
+        sw, sh = shelf.get_size()
+        area = display.get_monitor_at_point(sx, sy).get_workarea()
+        left, right = sx - area.x, area.x + area.width - (sx + sw)
+        title, details, body = mmpreview.build(max(240, min(720, max(left, right) - 48)), max(200, min(600, area.height - 140)),
+                                               path=item.path, uri=item.uri, text=item.text)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.get_style_context().add_class("mm-shelf-box")
+        head = Gtk.Label(max_width_chars=40, ellipsize=Pango.EllipsizeMode.MIDDLE)
+        Gtk.Label.set_text(head, title)
+        head.get_style_context().add_class("mm-shelf-title")
+        box.pack_start(head, False, False, 0)
+        box.pack_start(body, True, True, 0)
+        if details:
+            foot = Gtk.Label(label=details, max_width_chars=44, ellipsize=Pango.EllipsizeMode.END)
+            foot.get_style_context().add_class("mm-shelf-hint"); foot.get_style_context().add_class("mm-shelf-name")
+            box.pack_start(foot, False, False, 0)
+        self.add(box)
+        box.show_all()
+        nat = box.get_preferred_size()[1]
+        x = sx + sw + 10 if right >= left else sx - 10 - nat.width
+        y = min(max(sy, area.y + 8), area.y + area.height - nat.height - 8)
+        self.move(max(area.x + 8, x), max(area.y + 8, y))
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
+        self.connect("key-press-event", lambda _w, e: e.keyval in (Gdk.KEY_Escape, Gdk.KEY_space) and self.destroy())
+        if not isinstance(body, Gtk.ScrolledWindow):      # lists and text are for scrolling: a click there stays
+            self.connect("button-release-event", lambda *a: self.destroy())
+        self.connect("focus-out-event", lambda *a: self.destroy())
+        self.show()
+        self.present_with_time(Gtk.get_current_event_time())
+
+
 class Shelf(Gtk.Window):
     def __init__(self, app):
         super().__init__(application=app, title="MacMint Shelf")
         self.items = []
+        self.preview = None
+        self.click = None     # (item, x, y) of a press that may turn out to be a plain click
         self.move_to = None   # an own item let go on the other side: where it goes once the drag is over
         self.dragging_out = False
         self.failed = False
@@ -249,6 +303,7 @@ class Shelf(Gtk.Window):
         def begin(w, ctx):
             chosen[:] = what()
             self.dragging_out = True; self.failed = False; self.move_to = None
+            self.click = None; self.close_preview()
             if chosen:
                 pix = chosen[0].picture()
                 if pix.get_storage_type() == Gtk.ImageType.PIXBUF:
@@ -295,6 +350,8 @@ class Shelf(Gtk.Window):
         return False
 
     def remove_items(self, gone):
+        if self.preview is not None and self.preview.item in gone:
+            self.close_preview()
         self.items = [i for i in self.items if i not in gone]
         if self.items:
             self.refresh()
@@ -340,6 +397,7 @@ class Shelf(Gtk.Window):
                 eb.set_tooltip_text(item.path or item.uri or item.text[:300])
                 self.make_source(eb, lambda i=item: [i], copy)
                 eb.connect("button-press-event", lambda _w, e, i=item: self.pressed(i, e))
+                eb.connect("button-release-event", lambda _w, e, i=item: self.released(i, e))
                 flow.add(eb)
             flow.show_all()
             n = len(side)
@@ -351,10 +409,32 @@ class Shelf(Gtk.Window):
         if ev.button == 3:
             self.menu(item, ev)
             return True
-        if ev.type == Gdk.EventType._2BUTTON_PRESS and ev.button == 1:
-            self.open_item(item)
-            return True
+        if ev.button == 1:
+            self.click = (item, ev.x_root, ev.y_root)
         return False
+
+    def released(self, item, ev):
+        """A press and release without a drag in between: have a look (nothing is opened)."""
+        click, self.click = self.click, None
+        if ev.button == 1 and click and click[0] is item and abs(ev.x_root - click[1]) + abs(ev.y_root - click[2]) < 10:
+            self.look(item)
+        return False
+
+    def look(self, item):
+        same = self.preview is not None and self.preview.item is item
+        self.close_preview()
+        if same:                 # a second click on it puts the preview away
+            return
+        self.preview = Preview(self, item)
+        self.preview.connect("destroy", self.preview_gone)
+
+    def preview_gone(self, win):
+        if self.preview is win:
+            self.preview = None
+
+    def close_preview(self):
+        if self.preview is not None:
+            self.preview.destroy()
 
     def appear(self):
         """Beside the pointer, inside the screen it is on."""
@@ -373,6 +453,7 @@ class Shelf(Gtk.Window):
         self.stick()
 
     def dismiss(self):
+        self.close_preview()
         self.items = []
         self.refresh()
         self.hide()
@@ -402,6 +483,7 @@ class App(Gtk.Application):
                 self.xdnd = Gtk.Clipboard.get(Gdk.atom_intern("XdndSelection", False))
                 self.xdnd.connect("owner-change", self.drag_started)
         elif self.shelf.get_visible():
+            self.shelf.close_preview()
             self.shelf.hide()           # the key hides it and keeps what is on it
             self.maybe_quit()
         else:
