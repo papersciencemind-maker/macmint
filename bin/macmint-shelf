@@ -38,6 +38,7 @@ THUMB = 56
 CSS = b"""
 window.mm-shelf { background: transparent; }
 .mm-shelf-box { background: alpha(@theme_bg_color, 0.97); border: 1px solid alpha(@theme_fg_color, 0.16); border-radius: 16px; padding: 8px; }
+.mm-shelf-box.mm-flat { border: none; border-radius: 0; background: @theme_bg_color; }
 .mm-shelf-zone { border: 1px dashed alpha(@theme_fg_color, 0.25); border-radius: 12px; padding: 6px 4px; }
 .mm-shelf-zone.mm-over { border: 1px solid @theme_selected_bg_color; background: alpha(@theme_selected_bg_color, 0.14); }
 .mm-shelf-zone-title { font-size: 12px; font-weight: 600; }
@@ -134,6 +135,18 @@ class Item:
         return img
 
 
+def frame(box):
+    """The outline of the shelf and of the quick look. With MacMint's Rounded Corners on, Cinnamon rounds, borders and
+    shadows these windows like every other one, so they draw nothing of their own (or there would be two outlines)."""
+    box.get_style_context().add_class("mm-shelf-box")
+    source = Gio.SettingsSchemaSource.get_default()
+    if source.lookup("org.cinnamon", True) and \
+            "RoundedCorners@klangman" in Gio.Settings.new("org.cinnamon").get_strv("enabled-extensions"):
+        box.get_style_context().add_class("mm-flat")
+    else:
+        box.get_style_context().remove_class("mm-flat")
+
+
 def targets():
     t = Gtk.TargetList.new([])
     t.add_uri_targets(0)
@@ -163,7 +176,7 @@ class Preview(Gtk.Window):
         title, details, body = mmpreview.build(max(240, min(720, max(left, right) - 48)), max(200, min(600, area.height - 140)),
                                                path=item.path, uri=item.uri, text=item.text)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.get_style_context().add_class("mm-shelf-box")
+        frame(box)
         head = Gtk.Label(max_width_chars=40, ellipsize=Pango.EllipsizeMode.MIDDLE)
         Gtk.Label.set_text(head, title)
         head.get_style_context().add_class("mm-shelf-title")
@@ -209,7 +222,7 @@ class Shelf(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        self.box.get_style_context().add_class("mm-shelf-box")
+        frame(self.box)
         head = Gtk.EventBox(visible_window=False)
         hb = Gtk.Box()
         close = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU)
@@ -440,6 +453,7 @@ class Shelf(Gtk.Window):
         """Beside the pointer, inside the screen it is on."""
         if self.get_visible():
             return
+        frame(self.box)      # Rounded Corners may have been switched on or off since
         display = Gdk.Display.get_default()
         _s, x, y = display.get_default_seat().get_pointer().get_position()
         area = display.get_monitor_at_point(x, y).get_workarea()
