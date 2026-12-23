@@ -2537,3 +2537,21 @@ F1, F2… mở kết quả. Mục này chỉ đổi nhãn hiện trên mỗi k�
 F1、F2…で結果を開きます。各結果に表示されるラベルだけが変わります。
 按 F1、F2…打开结果。此项只改变每个结果上显示的标签。
 F1, F2…로 결과를 엽니다. 각 결과에 표시되는 라벨만 바뀝니다.
+
+✓ You are up to date
+✓ Đã là bản mới nhất
+✓ 最新の状態です
+✓ 已是最新版本
+✓ 최신 버전입니다
+
+Check again
+Kiểm tra lại
+もう一度確認
+再次检查
+다시 확인
+
+Could not check (no connection?)
+Không kiểm tra được (mất kết nối?)
+確認できませんでした(接続なし?)
+无法检查(没有网络?)
+확인할 수 없음(연결 없음?)

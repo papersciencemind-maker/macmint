@@ -2558,10 +2558,44 @@ class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
     def update_row(self, key):
         st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
         btn = Gtk.Button(label="Check for update", valign=Gtk.Align.CENTER); btn.get_style_context().add_class("mm-soft")
-        btn.connect("clicked", lambda _b, k=key: self.app_action(k))
+        btn.connect("clicked", lambda _b, k=key: self.row_click(k))
         box = Gtk.Box(spacing=10); box.pack_start(st, False, False, 0); box.pack_start(btn, False, False, 0)
         self.upd_rows[key] = (st, btn)
         return self.row("Updates", box, "Looks for a newer version and installs it. Installing asks for your password.")
+
+    def row_click(self, key):
+        """Check for update: ask GitHub and say the result in the row itself; Install / Update go on as before."""
+        st, btn = self.upd_rows[key]
+        if btn.get_label() not in ("Check for update", "Check again"):
+            return self.app_action(key)
+        if self.apps_busy or not btn.get_sensitive():
+            return
+        app = next(a for a in self.APPS if a[0] == key); extra = app[4]
+        btn.set_sensitive(False); btn.set_label("Checking…")
+        def work():
+            import urllib.request
+            tag = None
+            try:
+                api = f"https://api.github.com/repos/{self.GH}/{extra}/releases/latest"
+                with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "macmint-settings"}), timeout=10) as f:
+                    tag = json.load(f)["tag_name"].lstrip("v")
+            except Exception:
+                pass
+            GLib.idle_add(self.row_checked, key, tag)
+        threading.Thread(target=work, daemon=True).start()
+
+    def row_checked(self, key, tag):
+        st, btn = self.upd_rows[key]; btn.set_sensitive(True)
+        if tag is None:
+            st.set_text("Could not check (no connection?)"); btn.set_label("Check for update")
+            return False
+        self.latest[key] = tag
+        app = next(a for a in self.APPS if a[0] == key); have = self.app_version(app[4])
+        if self.newer(tag, have):
+            self.show_updates()                         # shows "x is available" and the Update button
+        else:
+            st.set_text("\u2713 You are up to date"); btn.set_label("Check again")
+        return False
 
     CACHE = os.path.join(HOME, ".cache/macmint/app-updates.json")
 
