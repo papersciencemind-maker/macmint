@@ -155,12 +155,17 @@ def targets():
 
 
 class Preview(Gtk.Window):
-    """The quick look beside the shelf. A click in it, Esc, or clicking anywhere else closes it."""
+    """The quick look beside the shelf: large, resizable by its edges, movable by its title. Its size is remembered.
+    It closes with the cross, Esc, a second click on the item, or a click on another window."""
+
+    EDGE = 9
 
     def __init__(self, shelf, item):
         super().__init__(application=shelf.get_application(), title="MacMint Preview")
         self.item = item
-        self.set_decorated(False); self.set_resizable(False); self.set_keep_above(True); self.stick()
+        self.resized = False
+        self.closed = False
+        self.set_decorated(False); self.set_keep_above(True); self.stick()
         self.set_skip_taskbar_hint(True); self.set_skip_pager_hint(True)
         self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
         vis = self.get_screen().get_rgba_visual()
@@ -168,37 +173,118 @@ class Preview(Gtk.Window):
             self.set_visual(vis)
         self.get_style_context().add_class("mm-shelf")
 
-        display = Gdk.Display.get_default()
-        sx, sy = shelf.get_position()
-        sw, sh = shelf.get_size()
-        area = display.get_monitor_at_point(sx, sy).get_workarea()
-        left, right = sx - area.x, area.x + area.width - (sx + sw)
-        title, details, body = mmpreview.build(max(240, min(720, max(left, right) - 48)), max(200, min(600, area.height - 140)),
-                                               path=item.path, uri=item.uri, text=item.text)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         frame(box)
-        head = Gtk.Label(max_width_chars=40, ellipsize=Pango.EllipsizeMode.MIDDLE)
-        Gtk.Label.set_text(head, title)
-        head.get_style_context().add_class("mm-shelf-title")
+        foot = Gtk.Label(ellipsize=Pango.EllipsizeMode.END)
+        foot.get_style_context().add_class("mm-shelf-hint"); foot.get_style_context().add_class("mm-shelf-name")
+        title, body, big = mmpreview.build(foot.set_text, path=item.path, uri=item.uri, text=item.text)
+
+        head = Gtk.Box(spacing=8)
+        close = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU)
+        close.get_style_context().add_class("mm-shelf-close")
+        close.connect("clicked", lambda _b: self.destroy())
+        head.pack_start(close, False, False, 0)
+        grab = Gtk.EventBox(); grab.set_visible_window(False)
+        name = Gtk.Label(ellipsize=Pango.EllipsizeMode.MIDDLE, width_chars=12)
+        Gtk.Label.set_text(name, title)
+        name.get_style_context().add_class("mm-shelf-title")
+        grab.add(name)
+        grab.connect("button-press-event", lambda _w, e: e.button == 1 and (
+            self.begin_move_drag(1, int(e.x_root), int(e.y_root), e.time) or True))
+        head.pack_start(grab, True, True, 0)
+        spacer = Gtk.Box(); spacer.set_size_request(22, -1); head.pack_start(spacer, False, False, 0)
         box.pack_start(head, False, False, 0)
         box.pack_start(body, True, True, 0)
-        if details:
-            foot = Gtk.Label(label=details, max_width_chars=44, ellipsize=Pango.EllipsizeMode.END)
-            foot.get_style_context().add_class("mm-shelf-hint"); foot.get_style_context().add_class("mm-shelf-name")
-            box.pack_start(foot, False, False, 0)
+        box.pack_start(foot, False, False, 0)
         self.add(box)
         box.show_all()
-        nat = box.get_preferred_size()[1]
-        x = sx + sw + 10 if right >= left else sx - 10 - nat.width
-        y = min(max(sy, area.y + 8), area.y + area.height - nat.height - 8)
-        self.move(max(area.x + 8, x), max(area.y + 8, y))
-        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
-        self.connect("key-press-event", lambda _w, e: e.keyval in (Gdk.KEY_Escape, Gdk.KEY_space) and self.destroy())
-        if not isinstance(body, Gtk.ScrolledWindow):      # lists and text are for scrolling: a click there stays
-            self.connect("button-release-event", lambda *a: self.destroy())
-        self.connect("focus-out-event", lambda *a: self.destroy())
+
+        display = Gdk.Display.get_default()
+        sx, sy = shelf.get_position()
+        sw, _sh = shelf.get_size()
+        area = display.get_monitor_at_point(sx, sy).get_workarea()
+        left, right = sx - area.x - 18, area.x + area.width - (sx + sw) - 18
+        if big:
+            cfg = settings()
+            if cfg.get("preview_w") and cfg.get("preview_h"):
+                w, h = cfg["preview_w"], cfg["preview_h"]
+            else:                                  # large, but beside the shelf when there is room for it
+                w = min(960, max(int(area.width * 0.52), 480), max(left, right, 480))
+                h = int(area.height * 0.82)
+        else:
+            w, h = 420, 320
+        w, h = min(w, area.width - 16), min(h, area.height - 16)
+        self.set_default_size(w, h)
+        x = sx + sw + 10 if right >= left else sx - 10 - w
+        x = min(max(x, area.x + 8), area.x + area.width - w - 8)
+        y = min(max(sy - 60, area.y + 8), area.y + area.height - h - 8)
+        self.move(x, y)
+
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.connect("button-press-event", self.on_press)
+        self.connect("motion-notify-event", self.on_motion)
+        self.connect("key-press-event", self.on_key)
+        self.connect("focus-out-event", lambda *a: GLib.timeout_add(250, self.maybe_close) and False)
+        self.size = None
+        self.connect("configure-event", self.sized)
+        self.connect("destroy", self.remember)
         self.show()
         self.present_with_time(Gtk.get_current_event_time())
+
+    def edge_at(self, ev):
+        _ok, ox, oy = self.get_window().get_origin()
+        x, y = ev.x_root - ox, ev.y_root - oy
+        w, h = self.get_size()
+        col = 0 if x < self.EDGE else 2 if x > w - self.EDGE else 1
+        row = 0 if y < self.EDGE else 2 if y > h - self.EDGE else 1
+        E = Gdk.WindowEdge
+        return {(0, 0): (E.NORTH_WEST, "nw-resize"), (1, 0): (E.NORTH, "n-resize"), (2, 0): (E.NORTH_EAST, "ne-resize"),
+                (0, 1): (E.WEST, "w-resize"), (2, 1): (E.EAST, "e-resize"), (0, 2): (E.SOUTH_WEST, "sw-resize"),
+                (1, 2): (E.SOUTH, "s-resize"), (2, 2): (E.SOUTH_EAST, "se-resize")}.get((col, row))
+
+    def on_motion(self, _w, ev):
+        edge = self.edge_at(ev)
+        self.get_window().set_cursor(Gdk.Cursor.new_from_name(self.get_display(), edge[1]) if edge else None)
+        return False
+
+    def on_press(self, _w, ev):
+        edge = self.edge_at(ev)
+        if edge and ev.button == 1:
+            self.resized = True
+            self.begin_resize_drag(edge[0], 1, int(ev.x_root), int(ev.y_root), ev.time)
+            return True
+        return False
+
+    def on_key(self, _w, ev):
+        if ev.keyval in (Gdk.KEY_Escape, Gdk.KEY_space):
+            self.destroy()
+            return True
+        return False
+
+    def maybe_close(self):
+        """Focus went away. Resizing and moving borrow it for a moment, so only close once it stays away."""
+        if self.closed or self.is_active():
+            return False
+        pointer = Gdk.Display.get_default().get_default_seat().get_pointer()
+        _w, _x, _y, mask = Gdk.get_default_root_window().get_device_position(pointer)
+        if mask & Gdk.ModifierType.BUTTON1_MASK:
+            return True          # still being dragged: look again
+        self.destroy()
+        return False
+
+    def sized(self, _w, ev):
+        self.size = (ev.width, ev.height)
+        return False
+
+    def remember(self, *_):
+        self.closed = True
+        if self.resized and self.size:
+            d = settings(); d["preview_w"], d["preview_h"] = self.size
+            try:
+                os.makedirs(os.path.dirname(CFG), exist_ok=True)
+                json.dump(d, open(CFG, "w"))
+            except OSError as e:
+                print(e, file=sys.stderr)
 
 
 class Shelf(Gtk.Window):
