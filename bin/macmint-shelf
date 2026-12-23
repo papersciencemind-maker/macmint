@@ -34,7 +34,9 @@ THUMB = 56
 CSS = b"""
 window.mm-shelf { background: transparent; }
 .mm-shelf-box { background: alpha(@theme_bg_color, 0.97); border: 1px solid alpha(@theme_fg_color, 0.16); border-radius: 16px; padding: 8px; }
-.mm-shelf-box.mm-over { border-color: @theme_selected_bg_color; background: mix(@theme_bg_color, @theme_selected_bg_color, 0.14); }
+.mm-shelf-zone { border: 1px dashed alpha(@theme_fg_color, 0.25); border-radius: 12px; padding: 6px 4px; }
+.mm-shelf-zone.mm-over { border: 1px solid @theme_selected_bg_color; background: alpha(@theme_selected_bg_color, 0.14); }
+.mm-shelf-zone-title { font-size: 12px; font-weight: 600; }
 .mm-shelf-hint { opacity: .55; }
 .mm-shelf-item { border-radius: 10px; padding: 4px; }
 .mm-shelf-item:hover { background: alpha(@theme_fg_color, 0.08); }
@@ -81,8 +83,9 @@ class ShakeDetector:
 class Item:
     """One thing on the shelf: a file or link (uri) or a piece of text."""
 
-    def __init__(self, uri=None, text=None):
+    def __init__(self, uri=None, text=None, copy=True):
         self.uri, self.text = uri, text
+        self.copy = copy      # which side of the shelf it lies on: hand out a copy, or move it away
 
     @property
     def path(self):
@@ -137,6 +140,7 @@ class Shelf(Gtk.Window):
     def __init__(self, app):
         super().__init__(application=app, title="MacMint Shelf")
         self.items = []
+        self.move_to = None   # an own item let go on the other side: where it goes once the drag is over
         self.dragging_out = False
         self.failed = False
         self.set_decorated(False); self.set_resizable(False); self.set_keep_above(True); self.stick()
@@ -165,66 +169,86 @@ class Shelf(Gtk.Window):
         head.connect("button-press-event", lambda _w, e: e.button == 1 and self.begin_move_drag(1, int(e.x_root), int(e.y_root), e.time))
         self.box.pack_start(head, False, False, 0)
 
-        self.hint = Gtk.Label(label="Drop files here"); self.hint.get_style_context().add_class("mm-shelf-hint")
-        self.hint.set_size_request(184, 96); self.hint.set_line_wrap(True); self.hint.set_justify(Gtk.Justification.CENTER)
-        self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=2, max_children_per_line=2, homogeneous=True)
-        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
-                                         propagate_natural_width=True, max_content_height=330)
-        self.scroll.add(self.flow)
-        self.box.pack_start(self.hint, True, True, 0)
-        self.box.pack_start(self.scroll, True, True, 0)
-
-        self.all = Gtk.EventBox(halign=Gtk.Align.CENTER)
-        self.all.set_visible_window(False)
-        self.all_label = Gtk.Label(); self.all_label.get_style_context().add_class("mm-shelf-all")
-        self.all.add(self.all_label)
-        self.all.set_tooltip_text("Drag from here to take everything")
-        self.make_source(self.all, lambda: list(self.items))
-        self.box.pack_start(self.all, False, False, 0)
+        # two sides: what is on Copy stays where it is (a copy is handed out); what is on Move is taken away
+        sides = Gtk.Box(spacing=6, homogeneous=True)
+        self.zones = {}
+        for copy, label, tip, empty in (
+                (True, "Copy", "Dragging out makes a copy; the file stays where it is, and on the shelf", "Drop here\nto copy"),
+                (False, "Move", "Dragging out works like in the file manager: on the same disk the file is moved", "Drop here\nto move")):
+            sides.pack_start(self.make_zone(copy, label, tip, empty), True, True, 0)
+        self.box.pack_start(sides, True, True, 0)
         self.add(self.box)
 
-        self.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)   # copy: parking never removes the original
-        self.drag_dest_set_target_list(targets())
-        self.connect("drag-motion", self.on_motion)
-        self.connect("drag-leave", lambda *a: self.box.get_style_context().remove_class("mm-over"))
-        self.connect("drag-data-received", self.on_drop)
         self.connect("delete-event", lambda *a: self.dismiss() or True)
         self.box.show_all()
         self.refresh()
 
-    # ---- in
-    def on_motion(self, _w, ctx, x, y, t):
-        if not self.dragging_out:
-            self.box.get_style_context().add_class("mm-over")
-        return False
+    def make_zone(self, copy, label, tip, empty):
+        eb = Gtk.EventBox(); eb.set_visible_window(False)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        v.get_style_context().add_class("mm-shelf-zone")
+        v.set_size_request(112, -1)                       # both sides keep their width, full or empty
+        title = Gtk.Label(label=label); title.get_style_context().add_class("mm-shelf-zone-title")
+        title.set_tooltip_text(tip)
+        v.pack_start(title, False, False, 0)
+        hint = Gtk.Label(label=empty); hint.get_style_context().add_class("mm-shelf-hint")
+        hint.set_size_request(96, 96); hint.set_line_wrap(True); hint.set_justify(Gtk.Justification.CENTER)
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=1, max_children_per_line=1,
+                           valign=Gtk.Align.START)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
+                                    propagate_natural_width=True, max_content_height=300)
+        scroll.add(flow)
+        v.pack_start(hint, True, True, 0)
+        v.pack_start(scroll, True, True, 0)
+        every = Gtk.EventBox(halign=Gtk.Align.CENTER); every.set_visible_window(False)
+        count = Gtk.Label(); count.get_style_context().add_class("mm-shelf-all")
+        every.add(count)
+        every.set_tooltip_text("Drag from here to take everything")
+        self.make_source(every, lambda: [i for i in self.items if i.copy == copy], copy)
+        v.pack_start(every, False, False, 0)
+        eb.add(v)
+        eb.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)   # copy: parking never removes the original
+        eb.drag_dest_set_target_list(targets())
+        eb.connect("drag-motion", lambda *a: v.get_style_context().add_class("mm-over"))
+        eb.connect("drag-leave", lambda *a: v.get_style_context().remove_class("mm-over"))
+        eb.connect("drag-data-received", self.on_drop, copy)
+        self.zones[copy] = (hint, flow, scroll, every, count)
+        return eb
 
-    def on_drop(self, _w, ctx, x, y, data, info, t):
-        if Gtk.drag_get_source_widget(ctx) is not None:   # our own item let go on the shelf again: nothing moves
+    # ---- in
+    def on_drop(self, _w, ctx, x, y, data, info, t, copy):
+        if Gtk.drag_get_source_widget(ctx) is not None:   # our own item: it only changes sides, after the drag
             self.failed = True
+            self.move_to = copy
             return
         uris = data.get_uris()
         if uris:
             for u in uris:
-                self.add_item(Item(uri=u))
+                self.add_item(Item(uri=u, copy=copy))
         else:
             text = data.get_text()
             if text and text.strip():
-                s = text.strip()
-                self.add_item(Item(uri=s) if s.startswith(("http://", "https://")) and len(s.split()) == 1 else Item(text=text))
+                w = text.strip()
+                link = w.startswith(("http://", "https://")) and len(w.split()) == 1
+                self.add_item(Item(uri=w, copy=copy) if link else Item(text=text, copy=copy))
         self.refresh()
 
     def add_item(self, item):
-        if not any(o.uri == item.uri and o.text == item.text for o in self.items):
-            self.items.append(item)
+        for o in self.items:
+            if o.uri == item.uri and o.text == item.text:
+                o.copy = item.copy       # dropped again on the other side
+                return
+        self.items.append(item)
 
     # ---- out
-    def make_source(self, widget, what):
-        widget.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK)
+    def make_source(self, widget, what, copy):
+        actions = Gdk.DragAction.COPY if copy else Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK
+        widget.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], actions)
         chosen = []
 
         def begin(w, ctx):
             chosen[:] = what()
-            self.dragging_out = True; self.failed = False
+            self.dragging_out = True; self.failed = False; self.move_to = None
             if chosen:
                 pix = chosen[0].picture()
                 if pix.get_storage_type() == Gtk.ImageType.PIXBUF:
@@ -246,9 +270,10 @@ class Shelf(Gtk.Window):
 
         def end(w, ctx):
             self.dragging_out = False
-            if not self.failed:                   # somebody took them: off the shelf
-                gone = list(chosen)
-                GLib.idle_add(self.remove_items, gone)
+            if self.move_to is not None:              # changed sides
+                GLib.idle_add(self.change_side, list(chosen), self.move_to)
+            elif not self.failed and not copy:        # moved away: off the shelf (a copy leaves them here)
+                GLib.idle_add(self.remove_items, list(chosen))
 
         def listing(w, ctx):
             tl = Gtk.TargetList.new([])
@@ -262,6 +287,12 @@ class Shelf(Gtk.Window):
         widget.connect("drag-data-get", get)
         widget.connect("drag-failed", failed)
         widget.connect("drag-end", end)
+
+    def change_side(self, items, copy):
+        for i in items:
+            i.copy = copy
+        self.refresh()
+        return False
 
     def remove_items(self, gone):
         self.items = [i for i in self.items if i not in gone]
@@ -292,26 +323,28 @@ class Shelf(Gtk.Window):
 
     # ---- view
     def refresh(self):
-        for c in self.flow.get_children():
-            c.destroy()
-        for item in self.items:
-            eb = Gtk.EventBox(); eb.set_visible_window(False)
-            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-            v.get_style_context().add_class("mm-shelf-item")
-            v.pack_start(item.picture(), False, False, 0)
-            lab = Gtk.Label(ellipsize=Pango.EllipsizeMode.MIDDLE, width_chars=11, max_width_chars=11)
-            Gtk.Label.set_text(lab, item.name)
-            lab.get_style_context().add_class("mm-shelf-name")
-            v.pack_start(lab, False, False, 0)
-            eb.add(v)
-            eb.set_tooltip_text(item.path or item.uri or item.text[:300])
-            self.make_source(eb, lambda i=item: [i])
-            eb.connect("button-press-event", lambda _w, e, i=item: self.pressed(i, e))
-            self.flow.add(eb)
-        self.flow.show_all()
-        n = len(self.items)
-        self.hint.set_visible(not n); self.scroll.set_visible(bool(n)); self.all.set_visible(n > 1)
-        self.all_label.set_text(f"All {n} items")
+        for copy, (hint, flow, scroll, every, count) in self.zones.items():
+            for c in flow.get_children():
+                c.destroy()
+            side = [i for i in self.items if i.copy == copy]
+            for item in side:
+                eb = Gtk.EventBox(); eb.set_visible_window(False)
+                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+                v.get_style_context().add_class("mm-shelf-item")
+                v.pack_start(item.picture(), False, False, 0)
+                lab = Gtk.Label(ellipsize=Pango.EllipsizeMode.MIDDLE, width_chars=11, max_width_chars=11)
+                Gtk.Label.set_text(lab, item.name)
+                lab.get_style_context().add_class("mm-shelf-name")
+                v.pack_start(lab, False, False, 0)
+                eb.add(v)
+                eb.set_tooltip_text(item.path or item.uri or item.text[:300])
+                self.make_source(eb, lambda i=item: [i], copy)
+                eb.connect("button-press-event", lambda _w, e, i=item: self.pressed(i, e))
+                flow.add(eb)
+            flow.show_all()
+            n = len(side)
+            hint.set_visible(not n); scroll.set_visible(bool(n)); every.set_visible(n > 1)
+            count.set_text(f"All {n} items")
         self.resize(1, 1)
 
     def pressed(self, item, ev):

@@ -2622,12 +2622,6 @@ Super+Z nếu chưa ai dùng. Đổi ở Shortcuts, nhóm MacMint apps.
 若未被占用则为 Super+Z。可在“快捷键”的 MacMint apps 中更改。
 비어 있으면 Super+Z입니다. 단축키의 MacMint apps에서 바꿀 수 있습니다.
 
-Drop files here
-Thả file vào đây
-ここにファイルをドロップ
-把文件拖到这里
-여기에 파일을 놓으세요
-
 Empty the shelf and close it
 Xóa khay và đóng
 シェルフを空にして閉じる
@@ -2657,3 +2651,39 @@ Mở
 開く
 打开
 열기
+
+Move
+Chuyển
+移動
+移动
+이동
+
+Copy
+Chép
+コピー
+复制
+복사
+
+Dragging out works like in the file manager: on the same disk the file is moved
+Kéo ra giống trong trình quản lý file: cùng ổ đĩa thì file được chuyển đi
+ファイルマネージャーと同じ動作です。同じディスク内では移動します
+与文件管理器相同：在同一磁盘上会移动文件
+파일 관리자와 같습니다: 같은 디스크에서는 파일이 이동합니다
+
+Dragging out makes a copy; the file stays where it is, and on the shelf
+Kéo ra là chép; file gốc giữ nguyên, và vẫn còn trên khay
+ドラッグするとコピーします。元のファイルはそのまま、シェルフにも残ります
+拖出时复制；原文件保留在原处，也保留在暂存架上
+끌어내면 복사합니다. 원본은 그대로이고 선반에도 남습니다
+
+Drop here\nto copy
+Thả vào đây\nđể chép
+ここに置くと\nコピー
+拖到这里\n复制
+여기에 놓으면\n복사
+
+Drop here\nto move
+Thả vào đây\nđể chuyển
+ここに置くと\n移動
+拖到这里\n移动
+여기에 놓으면\n이동
