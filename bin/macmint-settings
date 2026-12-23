@@ -3095,7 +3095,10 @@ if __name__ == "__main__":
         app.activate()
         sys.exit(0)
     w = Win()
-    app.connect("activate", lambda *_: w.present())
+    def bring_here(*_):
+        w.stick(); w.unstick()   # a window on another workspace comes to this one instead of taking you there
+        w.present_with_time(Gtk.get_current_event_time())
+    app.connect("activate", bring_here)
     app.hold()
     if "--page" in sys.argv:
         w.side.select_row(w.side.get_row_at_index(int(sys.argv[sys.argv.index("--page") + 1])))

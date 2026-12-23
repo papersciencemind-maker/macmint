@@ -90,8 +90,8 @@ def load():
             if key.get_value_type().dup_string() != "as" or k == "custom-list":
                 continue
             summary = key.get_summary() or pretty_key(k)
-            if summary.lower().startswith("obsolete"):
-                continue
+            if summary.lower().startswith(("obsolete", "don't use")) or k in ("tab-popup-select", "tab-popup-cancel", "set-spew-mark"):
+                continue      # not something to set
             out.append(Entry("system", classify(tag, k), summary, [a for a in st.get_strv(k) if a],
                              [a for a in key.get_default_value().unpack() if a], schema=schema, key=k))
     for cid in custom_ids():
@@ -249,6 +249,7 @@ def by_group(entries, only_bound=True):
     out = []
     for g in GROUPS:
         items = [e for e in entries if e.group == g and (e.accels or not only_bound)]
+        items.sort(key=lambda e: not e.accels)        # the ones that have a key first, then the free ones
         if g == APPS.GROUP:
             items.sort(key=lambda e: APPS.ORDER.index(e.app) if e.app in APPS.ORDER else 99)
         if items:

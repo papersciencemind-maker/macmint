@@ -77,7 +77,7 @@ class ShortcutsPage:
         install_css()
         box = self.page("Shortcuts")
         self.sc_box = box
-        self.sc_search = ""; self.sc_unassigned = False; self.sc_dups_only = False
+        self.sc_search = ""; self.sc_unassigned = True; self.sc_dups_only = False
         self.sc_open = set()      # every group starts folded
         self.sc_notice = Gtk.Label(xalign=0, wrap=True); self.sc_notice.get_style_context().add_class("mm-status")
 
@@ -111,7 +111,7 @@ class ShortcutsPage:
         bar = Gtk.Box(spacing=10)
         se = Gtk.SearchEntry(placeholder_text="Search shortcuts", hexpand=True)
         se.connect("search-changed", lambda e: self.sc_filter(search=e.get_text()))
-        ck = Gtk.CheckButton(label="Show unassigned")
+        ck = Gtk.CheckButton(label="Show unassigned", active=True)
         ck.connect("toggled", lambda c: self.sc_filter(unassigned=c.get_active()))
         bar.pack_start(se, True, True, 0); bar.pack_start(ck, False, False, 0)
         self.sc_search_entry = se
