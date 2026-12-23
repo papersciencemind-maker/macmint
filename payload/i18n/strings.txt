@@ -2555,3 +2555,105 @@ Không kiểm tra được (mất kết nối?)
 確認できませんでした(接続なし?)
 无法检查(没有网络?)
 확인할 수 없음(연결 없음?)
+
+Shelf
+Khay tạm (Shelf)
+シェルフ
+暂存架
+선반
+
+Shake the pointer while dragging: a tray appears to park files on
+Đang kéo thì lắc chuột: một khay hiện ra để gửi tạm file
+ドラッグ中にポインタを振ると、ファイルを一時置きするトレイが出ます
+拖动时晃动指针，会出现暂存文件的托盘
+드래그 중 포인터를 흔들면 파일을 잠시 둘 트레이가 나타납니다
+
+Shake to open
+Lắc để mở
+振って開く
+晃动打开
+흔들어 열기
+
+Move the pointer quickly left and right while you are dragging something.
+Đang kéo một thứ gì đó thì đưa chuột qua lại thật nhanh sang trái và phải.
+何かをドラッグしながら、ポインタを左右にすばやく動かします。
+拖动内容时，快速左右移动指针。
+무언가를 드래그하면서 포인터를 좌우로 빠르게 움직이세요.
+
+Shake sensitivity
+Độ nhạy khi lắc
+振りの感度
+晃动灵敏度
+흔들기 감도
+
+High opens it with a lighter shake.
+Mức Cao thì lắc nhẹ cũng mở.
+「高」にすると軽く振るだけで開きます。
+选择“高”时，轻轻一晃即可打开。
+'높음'이면 살짝만 흔들어도 열립니다.
+
+Low
+Thấp
+低
+低
+낮음
+
+High
+Cao
+高
+高
+높음
+
+Open the Shelf
+Mở khay
+シェルフを開く
+打开暂存架
+선반 열기
+
+Shortcut key
+Phím tắt
+ショートカットキー
+快捷键
+단축키
+
+Super+Z if it is free. Change it under Shortcuts, in MacMint apps.
+Super+Z nếu chưa ai dùng. Đổi ở Shortcuts, nhóm MacMint apps.
+空いていれば Super+Z。「ショートカット」の MacMint apps で変更できます。
+若未被占用则为 Super+Z。可在“快捷键”的 MacMint apps 中更改。
+비어 있으면 Super+Z입니다. 단축키의 MacMint apps에서 바꿀 수 있습니다.
+
+Drop files here
+Thả file vào đây
+ここにファイルをドロップ
+把文件拖到这里
+여기에 파일을 놓으세요
+
+Empty the shelf and close it
+Xóa khay và đóng
+シェルフを空にして閉じる
+清空并关闭暂存架
+선반을 비우고 닫기
+
+Drag from here to take everything
+Kéo từ đây để lấy tất cả
+ここからドラッグするとすべて取り出せます
+从这里拖动可取走全部
+여기서 드래그하면 모두 가져갑니다
+
+All {} items
+Tất cả {} mục
+{} 項目すべて
+全部 {} 项
+{}개 항목 모두
+
+Remove from the shelf
+Bỏ khỏi khay
+シェルフから外す
+从暂存架移除
+선반에서 빼기
+
+Open
+Mở
+開く
+打开
+열기

@@ -7,10 +7,11 @@ GUIDE_CMD = "macmint-settings --guide"
 ORDER = ["MacMint", "GlassDeck", "Glimmer", "Lumi", "SysPulse", "WaveDock"]
 # command (first word) -> app
 CMD_APP = {"glassdeck": "GlassDeck", "glimmer": "Glimmer", "lumi": "Lumi", "syspulse": "SysPulse", "wavedock": "WaveDock",
-           "macmint-settings": "MacMint"}
+           "macmint-settings": "MacMint", "macmint-shelf": "MacMint"}
 
 # global actions a key can start: (app, title, command, English tip, Vietnamese tip)
 ACTIONS = [
+    ("MacMint", "Open / close the Shelf", "macmint-shelf", "A small floating tray: park files on it, go where you need, drag them out again.", "Khay nhỏ nổi trên màn hình: gửi tạm file vào, đi tới nơi cần, rồi kéo ra."),
     ("GlassDeck", "Open / close the panel", "glassdeck --toggle", "Shows or hides the Control Center panel.", "Hiện hoặc ẩn bảng Control Center."),
     ("GlassDeck", "Displays (projector…)", "glassdeck --page display", "Opens the panel on the displays page: mirror, extend, projector.", "Mở bảng ở trang màn hình: nhân bản, mở rộng, máy chiếu."),
     ("GlassDeck", "Color filter on / off", "glassdeck --grayscale", "Turns the screen colour filter on or off.", "Bật hoặc tắt bộ lọc màu màn hình."),
@@ -62,7 +63,7 @@ IN_APP = [
 
 
 def installed(app):
-    return shutil.which(app.lower()) is not None
+    return app == "MacMint" or shutil.which(app.lower()) is not None     # MacMint's own actions are always here
 
 
 def app_of(command):

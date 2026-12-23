@@ -1891,6 +1891,73 @@ class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
             except OSError:
                 pass
 
+    # ---- Shelf (MacMint's own drag-and-drop tray): on = a background watcher, started at login
+    SHELF = os.path.join(HERE, "macmint-shelf")
+    SHELF_CFG = os.path.join(os.path.dirname(CFG), "shelf.json")
+    SHELF_AUTOSTART = os.path.join(os.path.dirname(os.path.dirname(CFG)), "autostart", "macmint-shelf.desktop")
+    SHELF_KEY = "<Super>z"
+
+    def shelf_cmd(self, *args):
+        exe = self.SHELF if os.path.exists(self.SHELF) else "macmint-shelf"
+        subprocess.Popen([exe, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def shelf_on(self):
+        return os.path.exists(self.SHELF_AUTOSTART)
+
+    def shelf_switch(self, on):
+        import mmshortcuts
+        try:
+            if on:
+                os.makedirs(os.path.dirname(self.SHELF_AUTOSTART), exist_ok=True)
+                open(self.SHELF_AUTOSTART, "w").write("[Desktop Entry]\nType=Application\nName=MacMint Shelf\nExec=macmint-shelf --daemon\n"
+                                                      "TryExec=macmint-shelf\nOnlyShowIn=X-Cinnamon;\nX-GNOME-Autostart-Delay=8\nNoDisplay=true\n")
+                self.shelf_cmd("--daemon")
+                es = mmshortcuts.load()      # give it a key, unless it has one or Super+Z is already taken
+                mine = [e for e in es if e.command == "macmint-shelf"]
+                if mine and not any(e.accels for e in mine) and not mmshortcuts.conflicts(self.SHELF_KEY, es):
+                    mmshortcuts.set_accels(mine[0], [self.SHELF_KEY])
+            else:
+                try:
+                    os.remove(self.SHELF_AUTOSTART)
+                except FileNotFoundError:
+                    pass
+                self.shelf_cmd("--quit")
+        except Exception as e:
+            self.apps_status.set_text(f"Shelf: {e}")
+
+    def shelf_load(self):
+        try:
+            return {"shake": True, "sensitivity": 2, **json.load(open(self.SHELF_CFG))}
+        except (OSError, ValueError):
+            return {"shake": True, "sensitivity": 2}
+
+    def shelf_save(self, key, val):
+        d = self.shelf_load(); d[key] = val
+        os.makedirs(os.path.dirname(self.SHELF_CFG), exist_ok=True)
+        json.dump(d, open(self.SHELF_CFG, "w"))
+
+    def shelf_row(self):
+        d = self.shelf_load()
+        sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.shelf_on())
+        sw.connect("notify::active", lambda w, _p: self.shelf_switch(w.get_active()))
+        chev = self.chevron()
+        right = Gtk.Box(spacing=10); right.pack_start(sw, False, False, 0); right.pack_start(chev, False, False, 0)
+        head = self.row("Shelf", right, "Shake the pointer while dragging: a tray appears to park files on", left=badge("folder-download-symbolic", 2))
+        shake = Gtk.Switch(valign=Gtk.Align.CENTER, active=d["shake"])
+        shake.connect("notify::active", lambda w, _p: self.shelf_save("shake", w.get_active()))
+        sens = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
+        for i, name in ((1, "Low"), (2, "Medium"), (3, "High")):
+            sens.append(str(i), name)
+        sens.set_active_id(str(d["sensitivity"]))
+        sens.connect("changed", lambda w: self.shelf_save("sensitivity", int(w.get_active_id())))
+        opn = Gtk.Button(label="Open the Shelf", valign=Gtk.Align.CENTER); opn.get_style_context().add_class("mm-soft")
+        opn.connect("clicked", lambda *_: self.shelf_cmd())
+        inside = self.sub_card([
+            self.row("Shake to open", shake, "Move the pointer quickly left and right while you are dragging something."),
+            self.row("Shake sensitivity", sens, "High opens it with a lighter shake."),
+            self.row("Shortcut key", opn, "Super+Z if it is free. Change it under Shortcuts, in MacMint apps.")])
+        return self.expandable(head, chev, inside)
+
     @staticmethod
     def syspulse_key_on():
         return "'syspulse'" in gget("org.cinnamon.desktop.keybindings", "custom-list")
@@ -2380,6 +2447,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
         lu_row = self.row(lu[1], right, lu[2], left=app_badge("lumi", "image-x-generic-symbolic", 5))
         rows_app.append(self.expandable(lu_row, lu_chev, self.app_settings("lumi")))
         self.app_rows["lumi"] = (Gtk.Label(), lu_btn)
+        rows_app.append(self.shelf_row())
         rows_more = []
         # SysPulse is one of ours too: same layout (install button when missing, update badge, switch, arrow)
         sp = next(x for x in self.APPS if x[0] == "syspulse")

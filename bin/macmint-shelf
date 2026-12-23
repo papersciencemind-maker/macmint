@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+"""MacMint Shelf — a small floating tray to park files, links and text while you drag them somewhere else.
+
+  macmint-shelf            open / close the shelf
+  macmint-shelf --daemon   stay in the background and open it when the pointer is shaken during a drag
+  macmint-shelf --quit     stop the background process
+"""
+import hashlib, json, os, sys, time
+from urllib.parse import unquote, urlparse
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Gio, Pango
+import cairo
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for _d in (os.path.join(HERE, "..", "payload", "i18n"), "/usr/share/macmint/payload/i18n"):
+    if os.path.isdir(_d):
+        sys.path.insert(0, _d); break
+try:
+    sys.dont_write_bytecode = True
+    import i18n
+    i18n.install()
+except Exception as e:   # no translations is no reason not to work
+    print("translations not loaded:", e, file=sys.stderr)
+
+CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "macmint", "shelf.json")
+# how hard to shake: (changes of direction, shortest stroke in pixels) within WINDOW seconds
+SENSITIVITY = {1: (4, 45), 2: (3, 30), 3: (2, 22)}
+WINDOW = 0.7
+THUMB = 56
+
+CSS = b"""
+window.mm-shelf { background: transparent; }
+.mm-shelf-box { background: alpha(@theme_bg_color, 0.97); border: 1px solid alpha(@theme_fg_color, 0.16); border-radius: 16px; padding: 8px; }
+.mm-shelf-box.mm-over { border-color: @theme_selected_bg_color; background: mix(@theme_bg_color, @theme_selected_bg_color, 0.14); }
+.mm-shelf-hint { opacity: .55; }
+.mm-shelf-item { border-radius: 10px; padding: 4px; }
+.mm-shelf-item:hover { background: alpha(@theme_fg_color, 0.08); }
+.mm-shelf-name { font-size: 11px; }
+.mm-shelf-all { border-radius: 999px; padding: 3px 14px; background: alpha(@theme_fg_color, 0.09); font-size: 12px; }
+button.mm-shelf-close { min-width: 20px; min-height: 20px; padding: 0; border-radius: 999px; }
+"""
+
+
+def settings():
+    d = {"shake": True, "sensitivity": 2}
+    try:
+        d.update(json.load(open(CFG)))
+    except (OSError, ValueError):
+        pass
+    return d
+
+
+class ShakeDetector:
+    """Feed it pointer x positions; true once the pointer has gone back and forth often enough."""
+
+    def __init__(self, turns, stroke):
+        self.turns, self.stroke = turns, stroke
+        self.turned = []
+        self.dir = 0
+        self.edge = None   # the furthest point of the current stroke
+
+    def feed(self, t, x):
+        if self.edge is None:
+            self.edge = x
+            return False
+        step = x - self.edge
+        if self.dir == 0:
+            if abs(step) >= self.stroke:
+                self.dir = 1 if step > 0 else -1; self.edge = x
+        elif step * self.dir > 0:
+            self.edge = x                              # still going the same way
+        elif abs(step) >= self.stroke:
+            self.dir = -self.dir; self.edge = x        # turned round
+            self.turned = [s for s in self.turned if t - s < WINDOW] + [t]
+        return len(self.turned) >= self.turns
+
+
+class Item:
+    """One thing on the shelf: a file or link (uri) or a piece of text."""
+
+    def __init__(self, uri=None, text=None):
+        self.uri, self.text = uri, text
+
+    @property
+    def path(self):
+        return Gio.File.new_for_uri(self.uri).get_path() if self.uri and self.uri.startswith("file:") else None
+
+    @property
+    def name(self):
+        if self.text is not None:
+            return " ".join(self.text.split())[:80]
+        if self.path:
+            return os.path.basename(self.path.rstrip("/")) or self.path
+        u = urlparse(self.uri)
+        return unquote(os.path.basename(u.path.rstrip("/"))) or u.netloc or self.uri
+
+    def picture(self):
+        """A thumbnail where there is one, otherwise the icon of the file type."""
+        p = self.path
+        if p and os.path.isfile(p):
+            ctype = Gio.content_type_guess(p, None)[0]
+            try:
+                if ctype.startswith("image/") and os.path.getsize(p) < 40_000_000:
+                    return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(p, THUMB, THUMB).apply_embedded_orientation())
+                key = hashlib.md5(self.uri.encode()).hexdigest() + ".png"
+                for size in ("large", "normal"):
+                    t = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "thumbnails", size, key)
+                    if os.path.exists(t):
+                        return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(t, THUMB, THUMB))
+            except (OSError, GLib.Error):
+                pass
+            icon = Gio.content_type_get_icon(ctype)
+        elif p and os.path.isdir(p):
+            icon = Gio.ThemedIcon.new("folder")
+        elif self.text is not None:
+            icon = Gio.ThemedIcon.new("text-x-generic")
+        elif p:
+            icon = Gio.ThemedIcon.new("dialog-warning")   # moved or deleted since it was parked
+        else:
+            icon = Gio.ThemedIcon.new("text-html")
+        img = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DIALOG)
+        img.set_pixel_size(THUMB)
+        return img
+
+
+def targets():
+    t = Gtk.TargetList.new([])
+    t.add_uri_targets(0)
+    t.add_text_targets(1)
+    return t
+
+
+class Shelf(Gtk.Window):
+    def __init__(self, app):
+        super().__init__(application=app, title="MacMint Shelf")
+        self.items = []
+        self.dragging_out = False
+        self.failed = False
+        self.set_decorated(False); self.set_resizable(False); self.set_keep_above(True); self.stick()
+        self.set_skip_taskbar_hint(True); self.set_skip_pager_hint(True)
+        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        self.set_accept_focus(False); self.set_focus_on_map(False)   # never take the keyboard from what you are doing
+        vis = self.get_screen().get_rgba_visual()
+        if vis:
+            self.set_visual(vis)
+        self.get_style_context().add_class("mm-shelf")
+        prov = Gtk.CssProvider(); prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.box.get_style_context().add_class("mm-shelf-box")
+        head = Gtk.EventBox(visible_window=False)
+        hb = Gtk.Box()
+        close = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU)
+        close.get_style_context().add_class("mm-shelf-close")
+        close.set_tooltip_text("Empty the shelf and close it")
+        close.connect("clicked", lambda _b: self.dismiss())
+        hb.pack_start(close, False, False, 0)
+        title = Gtk.Label(label="Shelf"); title.get_style_context().add_class("mm-shelf-hint")
+        hb.set_center_widget(title)
+        head.add(hb)
+        head.connect("button-press-event", lambda _w, e: e.button == 1 and self.begin_move_drag(1, int(e.x_root), int(e.y_root), e.time))
+        self.box.pack_start(head, False, False, 0)
+
+        self.hint = Gtk.Label(label="Drop files here"); self.hint.get_style_context().add_class("mm-shelf-hint")
+        self.hint.set_size_request(184, 96); self.hint.set_line_wrap(True); self.hint.set_justify(Gtk.Justification.CENTER)
+        self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=2, max_children_per_line=2, homogeneous=True)
+        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
+                                         propagate_natural_width=True, max_content_height=330)
+        self.scroll.add(self.flow)
+        self.box.pack_start(self.hint, True, True, 0)
+        self.box.pack_start(self.scroll, True, True, 0)
+
+        self.all = Gtk.EventBox(halign=Gtk.Align.CENTER)
+        self.all.set_visible_window(False)
+        self.all_label = Gtk.Label(); self.all_label.get_style_context().add_class("mm-shelf-all")
+        self.all.add(self.all_label)
+        self.all.set_tooltip_text("Drag from here to take everything")
+        self.make_source(self.all, lambda: list(self.items))
+        self.box.pack_start(self.all, False, False, 0)
+        self.add(self.box)
+
+        self.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)   # copy: parking never removes the original
+        self.drag_dest_set_target_list(targets())
+        self.connect("drag-motion", self.on_motion)
+        self.connect("drag-leave", lambda *a: self.box.get_style_context().remove_class("mm-over"))
+        self.connect("drag-data-received", self.on_drop)
+        self.connect("delete-event", lambda *a: self.dismiss() or True)
+        self.box.show_all()
+        self.refresh()
+
+    # ---- in
+    def on_motion(self, _w, ctx, x, y, t):
+        if not self.dragging_out:
+            self.box.get_style_context().add_class("mm-over")
+        return False
+
+    def on_drop(self, _w, ctx, x, y, data, info, t):
+        if Gtk.drag_get_source_widget(ctx) is not None:   # our own item let go on the shelf again: nothing moves
+            self.failed = True
+            return
+        uris = data.get_uris()
+        if uris:
+            for u in uris:
+                self.add_item(Item(uri=u))
+        else:
+            text = data.get_text()
+            if text and text.strip():
+                s = text.strip()
+                self.add_item(Item(uri=s) if s.startswith(("http://", "https://")) and len(s.split()) == 1 else Item(text=text))
+        self.refresh()
+
+    def add_item(self, item):
+        if not any(o.uri == item.uri and o.text == item.text for o in self.items):
+            self.items.append(item)
+
+    # ---- out
+    def make_source(self, widget, what):
+        widget.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK)
+        chosen = []
+
+        def begin(w, ctx):
+            chosen[:] = what()
+            self.dragging_out = True; self.failed = False
+            if chosen:
+                pix = chosen[0].picture()
+                if pix.get_storage_type() == Gtk.ImageType.PIXBUF:
+                    Gtk.drag_set_icon_pixbuf(ctx, pix.get_pixbuf(), 10, 10)
+                else:
+                    Gtk.drag_set_icon_gicon(ctx, pix.get_gicon()[0], 10, 10)
+
+        def get(w, ctx, data, info, t):
+            if info == 0:
+                uris = [i.uri for i in chosen if i.uri]
+                if uris:
+                    data.set_uris(uris)
+            else:
+                data.set_text("\n".join(i.text if i.text is not None else (i.path or i.uri) for i in chosen), -1)
+
+        def failed(w, ctx, result):
+            self.failed = True
+            return False
+
+        def end(w, ctx):
+            self.dragging_out = False
+            if not self.failed:                   # somebody took them: off the shelf
+                gone = list(chosen)
+                GLib.idle_add(self.remove_items, gone)
+
+        def listing(w, ctx):
+            tl = Gtk.TargetList.new([])
+            if any(i.uri for i in chosen or what()):
+                tl.add_uri_targets(0)
+            tl.add_text_targets(1)
+            widget.drag_source_set_target_list(tl)
+
+        widget.connect("button-press-event", lambda w, e: (chosen.__setitem__(slice(None), what()), listing(w, None), False)[2])
+        widget.connect("drag-begin", begin)
+        widget.connect("drag-data-get", get)
+        widget.connect("drag-failed", failed)
+        widget.connect("drag-end", end)
+
+    def remove_items(self, gone):
+        self.items = [i for i in self.items if i not in gone]
+        if self.items:
+            self.refresh()
+        else:
+            self.dismiss()
+        return False
+
+    def open_item(self, item):
+        if item.uri:
+            try:
+                Gio.AppInfo.launch_default_for_uri(item.uri, None)
+            except GLib.Error as e:
+                print(e, file=sys.stderr)
+
+    def menu(self, item, ev):
+        m = Gtk.Menu()
+        for label, act in (("Open", lambda: self.open_item(item)), ("Remove from the shelf", lambda: self.remove_items([item]))):
+            if label == "Open" and not item.uri:
+                continue
+            mi = Gtk.MenuItem(label=label)
+            mi.connect("activate", lambda _m, f=act: f())
+            m.append(mi)
+        m.attach_to_widget(self, None)
+        m.show_all()
+        m.popup_at_pointer(ev)
+
+    # ---- view
+    def refresh(self):
+        for c in self.flow.get_children():
+            c.destroy()
+        for item in self.items:
+            eb = Gtk.EventBox(); eb.set_visible_window(False)
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            v.get_style_context().add_class("mm-shelf-item")
+            v.pack_start(item.picture(), False, False, 0)
+            lab = Gtk.Label(ellipsize=Pango.EllipsizeMode.MIDDLE, width_chars=11, max_width_chars=11)
+            Gtk.Label.set_text(lab, item.name)
+            lab.get_style_context().add_class("mm-shelf-name")
+            v.pack_start(lab, False, False, 0)
+            eb.add(v)
+            eb.set_tooltip_text(item.path or item.uri or item.text[:300])
+            self.make_source(eb, lambda i=item: [i])
+            eb.connect("button-press-event", lambda _w, e, i=item: self.pressed(i, e))
+            self.flow.add(eb)
+        self.flow.show_all()
+        n = len(self.items)
+        self.hint.set_visible(not n); self.scroll.set_visible(bool(n)); self.all.set_visible(n > 1)
+        self.all_label.set_text(f"All {n} items")
+        self.resize(1, 1)
+
+    def pressed(self, item, ev):
+        if ev.button == 3:
+            self.menu(item, ev)
+            return True
+        if ev.type == Gdk.EventType._2BUTTON_PRESS and ev.button == 1:
+            self.open_item(item)
+            return True
+        return False
+
+    def appear(self):
+        """Beside the pointer, inside the screen it is on."""
+        if self.get_visible():
+            return
+        display = Gdk.Display.get_default()
+        _s, x, y = display.get_default_seat().get_pointer().get_position()
+        area = display.get_monitor_at_point(x, y).get_workarea()
+        self.box.show()
+        _min, nat = self.box.get_preferred_size()
+        w, h = nat.width, nat.height
+        px = x + 90 if x + 90 + w <= area.x + area.width else x - 90 - w
+        py = min(max(y - h // 2, area.y + 8), area.y + area.height - h - 8)
+        self.move(max(area.x + 8, px), py)
+        self.show()
+        self.stick()
+
+    def dismiss(self):
+        self.items = []
+        self.refresh()
+        self.hide()
+        self.get_application().maybe_quit()
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=os.environ.get("MACMINT_SHELF_ID", "io.github.macmint.Shelf"),
+                         flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.shelf = None
+        self.daemon = False
+        self.polling = 0
+
+    def do_command_line(self, cl):
+        args = cl.get_arguments()[1:]
+        if "--quit" in args:
+            self.quit()
+            return 0
+        if self.shelf is None:
+            self.shelf = Shelf(self)
+        if "--daemon" in args:
+            if not self.daemon:
+                self.daemon = True
+                self.hold()
+                # a drag announces itself by taking the XDND selection, so nothing runs until one starts
+                self.xdnd = Gtk.Clipboard.get(Gdk.atom_intern("XdndSelection", False))
+                self.xdnd.connect("owner-change", self.drag_started)
+        elif self.shelf.get_visible():
+            self.shelf.hide()           # the key hides it and keeps what is on it
+            self.maybe_quit()
+        else:
+            self.shelf.appear()
+        return 0
+
+    def maybe_quit(self):
+        if not self.daemon and not self.shelf.items:
+            self.quit()
+
+    def drag_started(self, *_):
+        cfg = settings()
+        if self.polling or self.shelf.dragging_out or not cfg.get("shake", True):
+            return
+        det = ShakeDetector(*SENSITIVITY.get(cfg.get("sensitivity"), SENSITIVITY[2]))
+        pointer = Gdk.Display.get_default().get_default_seat().get_pointer()
+        root = Gdk.get_default_root_window()
+        opened = []
+
+        def poll():
+            _w, x, _y, mask = root.get_device_position(pointer)
+            if not mask & Gdk.ModifierType.BUTTON1_MASK:
+                self.polling = 0
+                if opened:
+                    GLib.timeout_add(600, self.drop_unused)
+                return False
+            if not opened and not self.shelf.get_visible() and det.feed(time.monotonic(), x):
+                opened.append(True)
+                self.shelf.appear()
+            return True
+        self.polling = GLib.timeout_add(25, poll)
+
+    def drop_unused(self):
+        """Shaken up but nothing dropped on it: go away again."""
+        if not self.shelf.items:
+            self.shelf.hide()
+        return False
+
+
+if __name__ == "__main__":
+    sys.exit(App().run(sys.argv))
