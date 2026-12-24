@@ -30,27 +30,28 @@ window.sc-guide { border-radius: 14px; }
 """
 
 
-# The quick guide's own looks: background, text, faint fill, line. "auto" adds nothing: the MacMint theme paints it.
+# The quick guide's own looks: background, text, faint fill, line, accent, text on the accent. "auto" adds nothing: the MacMint theme paints it.
 GUIDE_THEMES = {"auto": None,
-                "light": ("#f6f6f7", "#1d1d1f", "#ffffff", "#c9c9ce"),
-                "dark":  ("#1e1e20", "#f2f2f4", "#313134", "#4c4c51"),
-                "grey":  ("#55565a", "#f5f5f6", "#696a6f", "#85868c")}
+                "light": ("#f6f6f7", "#1d1d1f", "#ffffff", "#c9c9ce", "#0a84ff", "#ffffff"),
+                "dark":  ("#1e1e20", "#f2f2f4", "#313134", "#4c4c51", "#0a84ff", "#ffffff"),
+                "grey":  ("#1e1e1e", "#e0e0e0", "#2e2e2e", "#3d3d3d", "#bb86fc", "#121212")}     # soft grey with purple
 
 
 def guide_theme_css(name):
     if not GUIDE_THEMES.get(name):
         return b""
-    bg, fg, fill, line = GUIDE_THEMES[name]
+    bg, fg, fill, line, accent, on = GUIDE_THEMES[name]
+    head = accent if name == "grey" else fg
     return f"""
     window.sc-guide {{ background-color: {bg}; background-image: none; }}
     window.sc-guide * {{ color: {fg}; text-shadow: none; -gtk-icon-shadow: none; }}
     window.sc-guide scrolledwindow, window.sc-guide viewport {{ background: transparent; border-color: {line}; }}
     window.sc-guide button {{ background-image: none; background-color: {fill}; border-color: {line}; box-shadow: none; }}
     window.sc-guide button:hover {{ background-color: {line}; }}
-    window.sc-guide button:checked {{ background-color: #0a84ff; border-color: #0a84ff; }}
-    window.sc-guide button:checked label {{ color: #ffffff; }}
+    window.sc-guide button:checked {{ background-color: {accent}; border-color: {accent}; }}
+    window.sc-guide button:checked label {{ color: {on}; }}
     window.sc-guide label.sc-cap {{ background-color: {fill}; border-color: {line}; }}
-    window.sc-guide label.sc-guide-group {{ border-bottom-color: alpha({fg}, 0.55); }}
+    window.sc-guide label.sc-guide-group {{ color: {head}; border-bottom-color: alpha({head}, 0.55); }}
     window.sc-guide scrollbar, window.sc-guide scrollbar trough {{ background-color: transparent; border-color: transparent; }}
     window.sc-guide scrollbar slider {{ background-color: {line}; }}
     """.encode()
