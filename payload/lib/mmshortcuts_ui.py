@@ -33,7 +33,7 @@ window.sc-guide { border-radius: 14px; }
 # The quick guide's own looks: background, text, faint fill, line, accent, text on the accent. "auto" adds nothing: the MacMint theme paints it.
 GUIDE_THEMES = {"auto": None,
                 "light": ("#f6f6f7", "#1d1d1f", "#ffffff", "#c9c9ce", "#0a84ff", "#ffffff"),
-                "dark":  ("#1e1e20", "#f2f2f4", "#313134", "#4c4c51", "#0a84ff", "#ffffff"),
+                "dark":  ("#111114", "#f6f6f4", "#2e2e33", "#5a5a63", "#d4d4d9", "#111114"),     # shown as "Black"
                 "grey":  ("#1e1e1e", "#e0e0e0", "#2e2e2e", "#3d3d3d", "#bb86fc", "#121212")}     # soft grey with purple
 
 
@@ -550,7 +550,7 @@ class GuideWindow(Gtk.Window):
         self.zl.set_text(f"{round(self.zoom * 100)}%")
         tb = Gtk.Box(spacing=0, valign=Gtk.Align.CENTER); tb.get_style_context().add_class("linked")
         first = None
-        for key, txt in (("auto", "Auto"), ("light", "Light"), ("dark", "Dark"), ("grey", "Grey")):
+        for key, txt in (("auto", "Auto"), ("light", "Light"), ("dark", "Black"), ("grey", "Grey")):
             b = Gtk.RadioButton.new_with_label_from_widget(first, txt); first = first or b
             b.set_mode(False); b.set_can_focus(False); b.set_active(key == self.theme)
             b.connect("toggled", self.on_theme, key); tb.pack_start(b, False, False, 0)
