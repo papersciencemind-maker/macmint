@@ -5,7 +5,7 @@ const Main = imports.ui.main;
 const { Cinnamon, Clutter, Gio, St } = imports.gi;
 const { GestureType, GestureDirection } = imports.ui.gestures.ToucheggTypes;
 
-const STEP = 9;           // percent of the touchpad for each further move within one swipe
+const STEP = { workspaces: 9, windows: 14 };   // percent of the touchpad for each further move within one swipe
 const SLACK = 4;          // and this far back again before it undoes one, so a resting finger does not make it flicker
 const COMMAND = "EXEC::macmint-gesture ";
 
@@ -91,9 +91,10 @@ function keys(direction) {
 }
 
 function follow(percentage) {
-    while (percentage >= drag.done * STEP && move(drag.along))       // the first move at once, then one every STEP
+    const step = STEP[drag.view];
+    while (percentage >= drag.done * step && move(drag.along))       // the first move at once, then one every STEP
         drag.done++;
-    while (drag.done > 1 && percentage < (drag.done - 1) * STEP - SLACK && move(drag.back))
+    while (drag.done > 1 && percentage < (drag.done - 1) * step - SLACK && move(drag.back))
         drag.done--;
     if (drag.view === "workspaces")
         showFrame();
