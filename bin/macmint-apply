@@ -25,7 +25,7 @@ THEMES="$HOME/.themes"; ICONS="$HOME/.icons"
 APPLETS="$HOME/.local/share/cinnamon/applets"; EXTS="$HOME/.local/share/cinnamon/extensions"
 SPICES="$HOME/.config/cinnamon/spices"
 
-MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
+MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; PANEL_HIDE=false; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; FONT_SET=""; FONT_DESKTOP=""; FONT_TITLE=""; FONT_DOC=""; FONT_MONO=""; TEXT_SCALE=""; FR_HINT=""; FR_AA=""; FR_RGBA=""; ICON_PICK=""; CURSOR_PICK=""; CURSOR_SIZE=""
 F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_spotlight=1; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; OUTLINE_W=1; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; RC_EXCLUDE=""; SQUIRCLE=1; BTN_STYLE=color; PANEL_JSON='{"style":"auto"}'; MENUBAR_JSON=''; TILEGAP_JSON=''; POPUPS_JSON=''
@@ -45,6 +45,7 @@ for k,v in (("hinting","FR_HINT"),("antialiasing","FR_AA"),("rgba_order","FR_RGB
     if fr.get(k): o(v,fr[k])
 if c.get("dark_style") in ("standard","matte","black"): o("STYLE",c["dark_style"])
 if c.get("accent_border"): o("ACCENT_BORDER",1)
+if c.get("panel_autohide") in ("true","false","intel"): o("PANEL_HIDE",c["panel_autohide"])
 if c.get("button_style") in ("color","glossy","symbols","grey","outline"): o("BTN_STYLE",c["button_style"])
 if isinstance(c.get("popups"),dict) and c["popups"]: o("POPUPS_JSON",json.dumps(c["popups"]))
 if isinstance(c.get("menubar"),dict) and c["menubar"]: o("MENUBAR_JSON",json.dumps(c["menubar"]))
@@ -307,7 +308,7 @@ APPLETS_VALUE="[\
 gs org.cinnamon enabled-applets "$APPLETS_VALUE"
 gs org.cinnamon panels-enabled "['1:0:top']"
 gs org.cinnamon panels-height "['1:$PANEL_H']"
-gs org.cinnamon panels-autohide "['1:false']"
+gs org.cinnamon panels-autohide "['1:$PANEL_HIDE']"
 gs org.cinnamon panel-zone-icon-sizes '[{"panelId":1,"left":22,"center":0,"right":16}]'
 gs org.cinnamon panel-zone-symbolic-icon-sizes '[{"panelId": 1, "left": 12, "center": 30, "right": 16}]'
 

@@ -3299,3 +3299,39 @@ Chuyển cửa sổ
 ウィンドウを切り替え
 切换窗口
 창 전환
+
+Visibility
+Hiển thị
+表示
+显示
+표시
+
+Show the menu bar
+Hiện thanh menu
+メニューバーの表示
+菜单栏显示方式
+메뉴 막대 표시
+
+Always show
+Luôn hiện
+常に表示
+始终显示
+항상 표시
+
+Auto-hide
+Tự ẩn
+自動的に隠す
+自动隐藏
+자동 숨김
+
+Smart hide
+Ẩn thông minh
+スマートに隠す
+智能隐藏
+스마트 숨김
+
+Auto-hide: it slides away and comes back when the pointer touches the top of the screen · Smart hide: only while a window is in its way
+Tự ẩn: thanh trượt đi, rê chuột lên mép trên màn hình thì hiện lại · Ẩn thông minh: chỉ ẩn khi có cửa sổ chạm vào
+自動的に隠す: ポインタが画面の上端に触れると再び表示されます · スマートに隠す: ウィンドウが重なるときだけ隠します
+自动隐藏：指针碰到屏幕顶部时重新出现 · 智能隐藏：仅在窗口挡到时隐藏
+자동 숨김: 포인터가 화면 위쪽에 닿으면 다시 나타납니다 · 스마트 숨김: 창이 겹칠 때만 숨깁니다

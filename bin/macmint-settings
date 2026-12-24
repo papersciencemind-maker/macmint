@@ -1258,7 +1258,22 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         st.set_strv("panels-height", new); Gio.Settings.sync()
         return False
 
+    def preview_autohide(self):
+        """The menu bar hides (or comes back) at once; closing without Apply puts it back."""
+        if not self.live_ready:
+            return
+        st = Gio.Settings.new("org.cinnamon")
+        cur = list(st.get_strv("panels-autohide"))
+        if getattr(self, "_autohide_orig", None) is None:
+            self._autohide_orig = cur
+        st.set_strv("panels-autohide", [x for x in cur if not x.startswith("1:")] + [f"1:{self.get_autohide()}"]); Gio.Settings.sync()
+
     def height_restore(self):
+        """Puts back the menu bar's previewed height and visibility."""
+        hidden = getattr(self, "_autohide_orig", None)
+        if hidden is not None:
+            Gio.Settings.new("org.cinnamon").set_strv("panels-autohide", hidden); Gio.Settings.sync()
+        self._autohide_orig = None
         orig = getattr(self, "_height_orig", None)
         if orig:
             Gio.Settings.new("org.cinnamon").set_strv("panels-height", orig); Gio.Settings.sync()
@@ -1462,6 +1477,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
     # ------------------------------------------------------------------ Menu bar
     def page_menubar(self):
         box = self.page("Menu bar")
+        cur_hide = gget("org.cinnamon", "panels-autohide", "['1:false']")
+        cur_hide = m.group(1) if (m := re.search(r"'1:(true|false|intel)'", str(cur_hide))) else "false"
+        hseg, self.get_autohide, self.autohide_btns = self.segmented(
+            [("false", "Always show"), ("true", "Auto-hide"), ("intel", "Smart hide")], self.saved.get("panel_autohide") or cur_hide)
+        for b_ in self.autohide_btns.values():
+            b_.connect("toggled", lambda b: b.get_active() and self.preview_autohide())
+        self.section(box, "Visibility")
+        self.card(box, [self.row("Show the menu bar", hseg, "Auto-hide: it slides away and comes back when the pointer touches the top of the screen · Smart hide: only while a window is in its way")])
         self.section(box, "Size")
         r_shape = self.row("Shape", self.pb_shape_row, "Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons")
         r_border = self.row("Accent border", self.pb_border, "Experimental · a frame in your accent color around the islands and the screen edges")
@@ -3051,6 +3074,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             "albums": self.albums,
             "wallpaper_options": self.fit.get_active_id() or "zoom",
             "panel_height": int(self.panel_h.get_value()),
+            "panel_autohide": self.get_autohide(),
             "slideshow": {"enabled": self.get_wmode() == "slide", "album": self.album_path or "",
                           "delay": int(self.delay.get_active_id() or 15), "random": self.shuffle.get_active()},
             "corner_radius": int(self.radius.get_value()),

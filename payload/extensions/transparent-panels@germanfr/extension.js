@@ -225,7 +225,7 @@ MyExtension.prototype = {
 				b.labels.forEach(([text, id]) => { try { text.disconnect(id); } catch (e) {} });
 				try { b.panel._centerBox.remove_all_transitions(); b.panel._centerBox.opacity = 255; } catch (e) {}
 			});
-			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); } catch (e) {} b.area.destroy(); b.foot.destroy(); b.sides.forEach(a => a.destroy()); });
+			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); b.panel.actor.disconnect(b.slide); } catch (e) {} b.area.destroy(); b.foot.destroy(); b.sides.forEach(a => a.destroy()); });
 			return;
 		}
 		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11, gap: 4 };
@@ -246,6 +246,7 @@ MyExtension.prototype = {
 			bar.foot.connect("repaint", () => this._mm_islands_foot(bar));
 			bar.vis = panel.actor.connect("notify::visible", () => { area.visible = bar.foot.visible = panel.actor.visible; this._mm_islands_sides(bar); });
 			area.connect("repaint", () => this._mm_islands_paint(bar));
+			bar.slide = panel.actor.connect("notify::y", () => this._mm_islands_place(bar));   // auto-hide: move with the bar
 			s.bars.push(bar);
 		});
 		// react at once when windows come and go; the timer only catches what has no signal
@@ -327,6 +328,16 @@ MyExtension.prototype = {
 		});
 	},
 
+	// The shapes sit on the bar. While an auto-hiding bar slides away they go a little further, so that the
+	// curves hanging below it leave the screen too.
+	_mm_islands_place: function (bar) {
+		let s = this._mm_isl;
+		if(!s) return;
+		let a = bar.panel.actor, m = Main.layoutManager.monitors[bar.panel.monitorIndex];
+		let gone = a.height ? Math.max(0, Math.min(1, (m.y - a.y) / a.height)) : 0;
+		bar.area.set_position(a.x, Math.round(a.y - gone * (s.flare + 2)));
+	},
+
 	_mm_islands_measure: function () {
 		let s = this._mm_isl;
 		if(!s) return;
@@ -356,7 +367,7 @@ MyExtension.prototype = {
 			if(bar.foot.width !== m.width || bar.foot.height !== s.flare) bar.foot.set_size(m.width, s.flare);
 			bar.foot.set_position(m.x, m.y + m.height - s.flare);
 			if(bar.area.width !== w || bar.area.height !== h + s.flare + 2) bar.area.set_size(w, h + s.flare + 2);
-			bar.area.set_position(x, a.y);
+			this._mm_islands_place(bar);
 			this._mm_islands_sides(bar);
 			[bar.panel._leftBox, bar.panel._centerBox, bar.panel._rightBox].forEach((box, i) => {
 				let e = this._mm_extent(box);
