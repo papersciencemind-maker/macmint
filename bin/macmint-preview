@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""MacMint Quick Look for Nemo: select a file, press Space.
+
+Nemo already asks a previewer on the session bus (org.nemo.Preview) when Space is pressed. This answers in place of
+Mint's nemo-preview, for this user only, with the same quick look as the Shelf.
+
+  macmint-preview --enable    Nemo's Space key opens MacMint's quick look
+  macmint-preview --disable   back to Mint's own previewer
+  macmint-preview             the service itself (started by D-Bus when Nemo first asks)
+"""
+import json, os, signal, subprocess, sys
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gtk, Gdk, GLib, Gio, Pango
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for _sub in ("i18n", "lib"):
+    for _d in (os.path.join(HERE, "..", "payload", _sub), f"/usr/share/macmint/payload/{_sub}"):
+        if os.path.isdir(_d):
+            sys.path.insert(0, _d); break
+sys.dont_write_bytecode = True
+import mmpreview
+try:
+    import i18n
+    i18n.install()
+except Exception as e:   # no translations is no reason not to work
+    print("translations not loaded:", e, file=sys.stderr)
+
+NAME, PATH = "org.nemo.Preview", "/org/nemo/Preview"
+IFACE = """<node><interface name="org.nemo.Preview">
+<method name="ShowFile"><arg type="s" direction="in"/><arg type="i" direction="in"/><arg type="b" direction="in"/></method>
+<method name="Close"/>
+</interface></node>"""
+CFG = os.path.join(GLib.get_user_config_dir(), "macmint", "preview.json")
+SERVICE = os.path.join(GLib.get_user_data_dir(), "dbus-1", "services", NAME + ".service")
+IDLE = 120          # seconds without a window before the service leaves
+
+
+# ---------------------------------------------------------------- on / off
+
+def bus_call(method, args, reply=None):
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    return bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, args,
+                         GLib.VariantType(reply) if reply else None, Gio.DBusCallFlags.NONE, 5000, None)
+
+
+def stop_current():
+    """End whichever previewer is running now, so that the next Space starts the chosen one."""
+    try:
+        pid = bus_call("GetConnectionUnixProcessID", GLib.Variant("(s)", (NAME,)), "(u)").unpack()[0]
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            cmd = f.read()
+        if b"nemo-preview" in cmd or b"macmint-preview" in cmd:
+            os.kill(pid, signal.SIGTERM)
+    except (GLib.Error, OSError):
+        pass          # none is running
+
+
+def enable(on):
+    if on:
+        exe = os.path.realpath(__file__)
+        os.makedirs(os.path.dirname(SERVICE), exist_ok=True)
+        with open(SERVICE, "w") as f:      # the user's own file wins over /usr/share
+            f.write(f"[D-BUS Service]\nName={NAME}\nExec={exe}\n")
+    else:
+        try:
+            os.remove(SERVICE)
+        except FileNotFoundError:
+            pass
+    bus_call("ReloadConfig", None)
+    stop_current()
+
+
+# ---------------------------------------------------------------- the window
+
+class Look(Gtk.Window):
+    def __init__(self, gone):
+        super().__init__(title="Quick Look")
+        self.uri = None
+        self.gone = gone
+        self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_icon_name("system-search")
+        try:
+            saved = json.load(open(CFG))
+            self.set_default_size(int(saved["w"]), int(saved["h"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            area = Gdk.Display.get_default().get_monitor(0).get_workarea()
+            self.set_default_size(min(900, int(area.width * 0.55)), int(area.height * 0.75))
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+        self.add(self.box)
+        self.connect("key-press-event", self.on_key)
+        self.connect("delete-event", lambda *_: self.close_look() or True)
+
+    def on_key(self, _w, ev):
+        if ev.keyval in (Gdk.KEY_Escape, Gdk.KEY_space):
+            self.close_look()
+            return True
+        return False
+
+    def show_file(self, uri, xid):
+        self.uri = uri
+        for child in self.box.get_children():
+            child.destroy()                   # stops a video that was playing
+        foot = Gtk.Label(ellipsize=Pango.EllipsizeMode.END)
+        foot.get_style_context().add_class("dim-label")
+        path = Gio.File.new_for_uri(uri).get_path()
+        title, body, big = mmpreview.build(foot.set_text, path=path, uri=uri)
+        self.set_title(title)
+        self.box.pack_start(body, True, True, 0)
+        self.box.pack_start(foot, False, False, 0)
+        self.box.show_all()
+        self.realize()
+        if xid:                               # stays above the Nemo window that asked
+            try:
+                gi.require_version("GdkX11", "3.0")
+                from gi.repository import GdkX11
+                parent = GdkX11.X11Window.foreign_new_for_display(self.get_display(), xid & 0xffffffff)
+                if parent:
+                    self.get_window().set_transient_for(parent)
+            except Exception as e:            # not X11
+                print("preview:", e)
+        self.show()
+        self.present_with_time(Gtk.get_current_event_time())
+
+    def close_look(self):
+        w, h = self.get_size()
+        try:
+            os.makedirs(os.path.dirname(CFG), exist_ok=True)
+            json.dump({"w": w, "h": h}, open(CFG, "w"))
+        except OSError:
+            pass
+        for child in self.box.get_children():
+            child.destroy()
+        self.uri = None
+        self.hide()
+        self.gone()
+
+
+class Service:
+    def __init__(self):
+        self.window = None
+        self.timer = 0
+        self.loop = GLib.MainLoop()
+        self.wait()
+
+    def wait(self):
+        self.stay()
+        self.timer = GLib.timeout_add_seconds(IDLE, lambda: self.loop.quit())
+
+    def stay(self):
+        if self.timer:
+            GLib.source_remove(self.timer); self.timer = 0
+
+    def call(self, _bus, _sender, _path, _iface, method, args, invocation):
+        invocation.return_value(None)          # Nemo is not kept waiting while the file is read
+        if method == "Close":
+            if self.window and self.window.get_visible():
+                self.window.close_look()
+            return
+        uri, xid, toggle = args.unpack()
+        if toggle and self.window and self.window.get_visible() and self.window.uri == uri:
+            self.window.close_look()
+            return
+        self.stay()
+        if self.window is None:
+            self.window = Look(self.wait)
+        self.window.show_file(uri, xid)
+
+    def run(self):
+        node = Gio.DBusNodeInfo.new_for_xml(IFACE)
+        Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.NONE,
+                         lambda bus, _n: bus.register_object(PATH, node.interfaces[0], self.call, None, None),
+                         None, lambda *_: self.loop.quit())     # another previewer holds the name
+        self.loop.run()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] in (["--enable"], ["--disable"]):
+        enable(sys.argv[1] == "--enable")
+    elif sys.argv[1:]:
+        sys.exit("usage: macmint-preview [--enable|--disable]")
+    else:
+        Gtk.init(None)
+        Service().run()

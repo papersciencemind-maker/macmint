@@ -2115,6 +2115,27 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         os.makedirs(os.path.dirname(self.SHELF_CFG), exist_ok=True)
         json.dump(d, open(self.SHELF_CFG, "w"))
 
+    # ---- Quick Look: MacMint answers Nemo's Space key (macmint-preview), for this user only
+    QUICKLOOK = os.path.join(HERE, "macmint-preview")
+    QUICKLOOK_SERVICE = os.path.join(GLib.get_user_data_dir(), "dbus-1", "services", "org.nemo.Preview.service")
+
+    def quicklook_on(self):
+        try:
+            return "macmint-preview" in open(self.QUICKLOOK_SERVICE).read()
+        except OSError:
+            return False
+
+    def quicklook_switch(self, on):
+        exe = self.QUICKLOOK if os.path.exists(self.QUICKLOOK) else "macmint-preview"
+        r = subprocess.run([exe, "--enable" if on else "--disable"], capture_output=True, text=True)
+        if r.returncode != 0:
+            self.apps_status.set_text("Quick Look: " + (r.stderr.strip().splitlines() or ["failed"])[-1])
+
+    def quicklook_row(self):
+        sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.quicklook_on())
+        sw.connect("notify::active", lambda w, _p: self.quicklook_switch(w.get_active()))
+        return self.row("Quick Look in Nemo", sw, "Select a file or folder and press Space to see what is inside", left=badge("system-search-symbolic", 1))
+
     def shelf_row(self):
         d = self.shelf_load()
         sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.shelf_on())
@@ -2627,6 +2648,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         rows_app.append(self.expandable(lu_row, lu_chev, self.app_settings("lumi")))
         self.app_rows["lumi"] = (Gtk.Label(), lu_btn)
         rows_app.append(self.shelf_row())
+        rows_app.append(self.quicklook_row())
         rows_more = []
         # SysPulse is one of ours too: same layout (install button when missing, update badge, switch, arrow)
         sp = next(x for x in self.APPS if x[0] == "syspulse")

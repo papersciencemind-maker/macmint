@@ -14,6 +14,7 @@ install -m755 "$HERE/bin/macmint-buttons" "$P/usr/bin/macmint-buttons"
 install -m755 "$HERE/bin/macmint-panelbg" "$P/usr/bin/macmint-panelbg"
 install -m755 "$HERE/bin/macmint-update" "$P/usr/bin/macmint-update"
 install -m755 "$HERE/bin/macmint-shelf" "$P/usr/bin/macmint-shelf"
+install -m755 "$HERE/bin/macmint-preview" "$P/usr/bin/macmint-preview"
 install -m755 "$HERE/bin/macmint-gesture" "$P/usr/bin/macmint-gesture"
 echo "$VER" > "$P/usr/share/macmint/VERSION"
 cat > "$P/etc/xdg/autostart/macmint-firstrun.desktop" <<D
