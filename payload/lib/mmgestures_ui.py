@@ -1,9 +1,9 @@
 """The Touchpad & Gestures page. It is a front for Cinnamon's own gestures (run by Touchégg) and touchpad settings:
 everything is written straight to the desktop settings, the same ones System Settings uses."""
-import os, shutil
+import filecmp, os, shutil
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gdk, Gio
+from gi.repository import Gtk, Gdk, Gio, GLib
 
 GESTURES = "org.cinnamon.gestures"
 TOUCHPAD = "org.cinnamon.desktop.peripherals.touchpad"
@@ -19,34 +19,39 @@ ACTIONS = [("", "Nothing"), ("TOGGLE_OVERVIEW", "Show all windows"), ("TOGGLE_EX
            ("VOLUME_UP", "Volume up"), ("VOLUME_DOWN", "Volume down"), ("TOGGLE_MUTE", "Mute"),
            ("MEDIA_PLAY_PAUSE", "Play / pause"), ("MEDIA_NEXT", "Next track"), ("MEDIA_PREVIOUS", "Previous track")]
 # actions that look at what is on screen (bin/macmint-gesture)
-SMART = [("windows", "Window view (swipe up to pick)"), ("workspaces", "Workspace view (swipe down to pick)"),
-         ("left", "Left: highlight or workspace"), ("right", "Right: highlight or workspace"),
-         ("choose", "Pick what is highlighted")]
+SMART = [("windows", "Window view · highlight down"), ("workspaces", "Workspace view · highlight up"),
+         ("left", "Left: highlight or workspace"), ("right", "Right: highlight or workspace")]
+EXTENSION = "macmint-swipe@macmint"     # moves the highlight while the fingers move
 SWIPE_PERCENT = 15          # how far to swipe, when the user has not said
 # actions of the family: (program it needs, command, label)
 FAMILY = [("glimmer", "glimmer --toggle", "Search (Glimmer)"), ("glassdeck", "glassdeck --toggle", "Control Center (GlassDeck)"),
           ("macmint-shelf", "macmint-shelf", "Open the Shelf")]
 
 DIRECTIONS = [("swipe-up", "Swipe up"), ("swipe-down", "Swipe down"), ("swipe-left", "Swipe left"), ("swipe-right", "Swipe right"),
-              ("pinch-in", "Pinch in"), ("pinch-out", "Spread out"), ("tap", "Tap")]
+              ("pinch-in", "Pinch in"), ("pinch-out", "Spread out")]
+# (no "tap" rows: Cinnamon only gets taps from touchscreens)
 
 
 def _run(cmd):
     return f"EXEC::{cmd}::end"
 
 
+def _smart(name):
+    return f"EXEC::macmint-gesture {name}::start"       # at once, not when the fingers lift
+
+
 def presets():
     """name -> {key: value} for three and four fingers."""
-    smart = {name: _run(f"macmint-gesture {name}") for name, _label in SMART}
+    smart = {name: _smart(name) for name, _label in SMART}
     search = _run("glimmer --toggle") if shutil.which("glimmer") else ""
     mac, win = {}, {}
     for n in (3, 4):
         mac.update({f"swipe-up-{n}": smart["workspaces"], f"swipe-down-{n}": smart["windows"],
                     f"swipe-left-{n}": smart["left"], f"swipe-right-{n}": smart["right"],
-                    f"pinch-in-{n}": search, f"pinch-out-{n}": "TOGGLE_DESKTOP::end", f"tap-{n}": smart["choose"]})
+                    f"pinch-in-{n}": search, f"pinch-out-{n}": "TOGGLE_DESKTOP::end", f"tap-{n}": ""})
         win.update({f"swipe-up-{n}": "TOGGLE_OVERVIEW::end", f"swipe-down-{n}": "TOGGLE_DESKTOP::end",
                     f"swipe-left-{n}": "WORKSPACE_NEXT::end", f"swipe-right-{n}": "WORKSPACE_PREVIOUS::end",
-                    f"pinch-in-{n}": "", f"pinch-out-{n}": "", f"tap-{n}": search if n == 3 else ""})
+                    f"pinch-in-{n}": search, f"pinch-out-{n}": "", f"tap-{n}": ""})
     return {"mac": mac, "windows": win}
 
 
@@ -75,6 +80,7 @@ class GesturesPage:
         self.tp = Gio.Settings.new(TOUCHPAD)
         self.ge_combos = {}
         self.ge_loading = False
+        self.ge_upgrade()
 
         top = []
         if not has_touchpad():
@@ -83,7 +89,7 @@ class GesturesPage:
             top.append(self.row("Gesture service is missing", None, "Install it with: sudo apt install touchegg"))
         sw = Gtk.Switch(valign=Gtk.Align.CENTER)
         self.ge.bind("enabled", sw, "active", Gio.SettingsBindFlags.DEFAULT)
-        top.append(self.row("Touchpad gestures", sw, "Three and four fingers move between windows and workspaces."))
+        top.append(self.row("Touchpad gestures", sw, "In the window and workspace views the highlight follows your fingers; tap with three fingers or click to open."))
         buttons = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         for key, label in (("mac", "Like macOS"), ("windows", "Like Windows"), ("mint", "Mint default")):
             b = Gtk.Button(label=label); b.get_style_context().add_class("mm-soft")
@@ -122,8 +128,54 @@ class GesturesPage:
                         lambda s, k: far.get_value() != s.get_uint(k) and far.set_value(s.get_uint(k)))
         rows.append(self.row("How far to swipe", far, "Left: a short swipe is enough. Right: swipe further."))
         self.card(box, rows)
-        self.ge.connect("changed", lambda _s, key: self.ge_show(key))
+        self.ge.connect("changed", self.ge_changed)
+        self.ge_extension()
         return box
+
+    def ge_changed(self, _settings, key):
+        self.ge_show(key)
+        self.ge_extension()
+
+    def ge_keys(self):
+        return [f"{way}-{n}" for way, _label in DIRECTIONS for n in (3, 4)]
+
+    def ge_upgrade(self):
+        """1.81.0 wrote these gestures to fire when the fingers lift."""
+        for key in self.ge_keys():
+            value = self.ge.get_string(key)
+            if value == "EXEC::macmint-gesture choose::end":
+                self.ge.set_string(key, "")
+            elif value.startswith("EXEC::macmint-gesture ") and value.endswith("::end"):
+                self.ge.set_string(key, value[:-len("end")] + "start")
+        for n in (3, 4):
+            if self.ge.get_string(f"tap-{n}") == "EXEC::macmint-gesture choose::end":
+                self.ge.set_string(f"tap-{n}", "")
+
+    def ge_extension(self):
+        """Install, refresh and switch on the extension once a gesture uses it."""
+        if not self.ge.get_boolean("enabled") or not any(
+                self.ge.get_string(k).startswith("EXEC::macmint-gesture ") for k in self.ge_keys()):
+            return
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "extensions", EXTENSION)
+        target = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", EXTENSION)
+        changed = False
+        try:
+            os.makedirs(target, exist_ok=True)
+            for name in os.listdir(source):
+                old = os.path.join(target, name)
+                if not os.path.exists(old) or not filecmp.cmp(os.path.join(source, name), old, shallow=False):
+                    shutil.copyfile(os.path.join(source, name), old)
+                    changed = True
+        except OSError:
+            return
+        desktop = Gio.Settings.new("org.cinnamon")
+        enabled = desktop.get_strv("enabled-extensions")
+        if EXTENSION not in enabled:
+            desktop.set_strv("enabled-extensions", enabled + [EXTENSION])
+        elif changed:
+            Gio.bus_get_sync(Gio.BusType.SESSION).call(
+                "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "ReloadXlet", GLib.Variant("(ss)", (EXTENSION, "EXTENSION")),
+                None, Gio.DBusCallFlags.NONE, 3000, None, None)
 
     def ge_default_distance(self):
         if self.ge.get_user_value("swipe-percent-threshold") is None:
@@ -141,7 +193,7 @@ class GesturesPage:
         for action, label in ACTIONS:
             c.append(f"{action}::end" if action else "", label)
         for name, label in SMART:
-            c.append(_run(f"macmint-gesture {name}"), label)
+            c.append(_smart(name), label)
         for program, cmd, label in FAMILY:
             if shutil.which(program):
                 c.append(_run(cmd), label)

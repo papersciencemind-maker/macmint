@@ -3155,3 +3155,21 @@ Chọn ô đang sáng
 選択中の項目を決定
 选定高亮项
 강조된 항목 선택
+
+Window view · highlight down
+Xem cửa sổ · ô chọn đi xuống
+ウィンドウ一覧・選択枠は下へ
+窗口视图 · 高亮框下移
+창 보기 · 선택 표시 아래로
+
+Workspace view · highlight up
+Xem workspace · ô chọn đi lên
+ワークスペース一覧・選択枠は上へ
+工作区视图 · 高亮框上移
+작업 공간 보기 · 선택 표시 위로
+
+In the window and workspace views the highlight follows your fingers; tap with three fingers or click to open.
+Ở màn hình xem cửa sổ hoặc workspace, ô chọn đi theo ngón tay; chạm 3 ngón hoặc click để mở.
+ウィンドウやワークスペースの一覧では選択枠が指に追従します。3本指タップかクリックで開きます。
+在窗口或工作区视图中，高亮框随手指移动；三指轻点或点击打开。
+창·작업 공간 보기에서는 선택 표시가 손가락을 따라갑니다. 세 손가락 탭이나 클릭으로 엽니다.

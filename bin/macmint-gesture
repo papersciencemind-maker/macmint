@@ -1,10 +1,13 @@
 #!/usr/bin/python3
 """A touchpad gesture that knows what is on screen.
 
-  windows     show all windows (again: close). In the workspace view: go to the highlighted workspace
-  workspaces  show all workspaces (again: close). In the window view: take the highlighted window
-  left, right in either view move the highlight; otherwise change workspace
+  windows     show all windows
+  workspaces  show all workspaces
+  left, right change workspace
   choose      in either view take what is highlighted
+
+In the window and workspace views every swipe moves the highlight. The macmint-swipe extension does that while the
+fingers move; without it, each swipe moves it one step here.
 """
 import sys
 from gi.repository import Gio, GLib
@@ -15,14 +18,13 @@ const what = '%s';
 const overview = Main.overview, expo = Main.expo;
 const windows = () => overview.workspacesView._workspaces[global.workspace_manager.get_active_workspace_index()];
 const takeWindow = () => { const w = windows(); if (!w._monitors[w.currentMonitorIndex].activateSelectedWindow()) overview.hide(); };
-if (overview.visible) {
-    if (what === 'windows') overview.hide();
-    else if (what === 'workspaces' || what === 'choose') takeWindow();
-    else windows().selectAnotherWindow(what === 'left' ? Clutter.KEY_Left : Clutter.KEY_Right);
-} else if (expo.visible) {
-    if (what === 'workspaces') expo.hide();
-    else if (what === 'windows' || what === 'choose') expo._expo.activateSelectedWorkspace();
-    else expo._expo.selectNextWorkspace(what === 'left' ? Clutter.KEY_Left : Clutter.KEY_Right);
+const key = {left: Clutter.KEY_Left, right: Clutter.KEY_Right, windows: Clutter.KEY_Down, workspaces: Clutter.KEY_Up}[what];
+if (overview.visible || expo.visible) {
+    if (what === 'choose') {
+        if (overview.visible) takeWindow(); else expo._expo.activateSelectedWorkspace();
+    } else if (!Main.macmintSwipe) {
+        if (overview.visible) windows().selectAnotherWindow(key); else expo._expo.selectNextWorkspace(key);
+    }
 } else if (what === 'windows') {
     overview.show();
 } else if (what === 'workspaces') {

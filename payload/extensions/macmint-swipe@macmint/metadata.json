@@ -1,0 +1,8 @@
+{
+    "uuid": "macmint-swipe@macmint",
+    "name": "MacMint Swipe",
+    "description": "In the window and workspace views, the highlight follows three or four fingers on the touchpad; a three finger tap opens it. Set it in MacMint Settings.",
+    "version": "1.0.0",
+    "url": "https://github.com/papersciencemind-maker/macmint",
+    "cinnamon-version": ["6.4", "6.6", "6.8"]
+}
