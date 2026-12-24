@@ -58,7 +58,7 @@ D = {
     "move-to-monitor-up": ("Sends the window to the screen above.", "Chuyển cửa sổ sang màn hình phía trên."),
     "move-to-monitor-down": ("Sends the window to the screen below.", "Chuyển cửa sổ sang màn hình phía dưới."),
     # ---- switching
-    "switch-windows": ("Alt+Tab: shows all open windows; keep holding Alt and press Tab to pick one.", "Alt+Tab: hiện mọi cửa sổ đang mở; giữ Alt và bấm Tab để chọn."),
+    "switch-windows": ("Alt+Tab: shows all open windows; keep holding Alt and press Tab to pick one, or Q to close it.", "Alt+Tab: hiện mọi cửa sổ đang mở; giữ Alt và bấm Tab để chọn, bấm Q để đóng cửa sổ đang chọn."),
     "switch-windows-backward": ("Like Alt+Tab but moving the other way through the list.", "Giống Alt+Tab nhưng đi ngược chiều trong danh sách."),
     "switch-group": ("Cycles through the windows of the same program (for example several browser windows).", "Chuyển vòng qua các cửa sổ cùng một chương trình (ví dụ nhiều cửa sổ trình duyệt)."),
     "switch-group-backward": ("Cycles through windows of the same program, the other way round.", "Chuyển vòng qua các cửa sổ cùng chương trình, theo chiều ngược lại."),

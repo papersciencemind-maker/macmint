@@ -19,6 +19,7 @@ The look is written to ~/.config/macmint/panelbg.style, which the patched Transp
 import json, os, re, subprocess, sys
 
 UUID = "transparent-panels@germanfr"
+TILEGAP = "macmint-tilegap@macmint"
 SPICE = os.path.expanduser(f"~/.config/cinnamon/spices/{UUID}/{UUID}.json")
 STATE = os.path.expanduser("~/.config/macmint/panelbg.json")
 STYLE_FILE = os.path.expanduser("~/.config/macmint/panelbg.style")
@@ -176,6 +177,17 @@ def ensure():
                 shutil.copy2(a, b)
                 if kind == "extensions": reload_e = True
                 else: reload_a = True
+    # Tile Gaps (and Q in Alt+Tab) is MacMint's own extension too: keep the running copy current
+    src, dst = os.path.join(pl, "extensions", TILEGAP), os.path.join(home, "extensions", TILEGAP)
+    stale = False
+    for f in ("extension.js", "metadata.json"):
+        a, b = os.path.join(src, f), os.path.join(dst, f)
+        if os.path.isdir(dst) and os.path.exists(a) and (not os.path.exists(b) or open(a, "rb").read() != open(b, "rb").read()):
+            shutil.copy2(a, b)
+            stale = True
+    if stale:
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
+                        "--method", "org.Cinnamon.ReloadXlet", TILEGAP, "EXTENSION"], capture_output=True)
     try:
         ready = open(os.path.expanduser("~/.config/macmint/ext-ready")).read().strip() == "2"
     except OSError:

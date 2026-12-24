@@ -227,9 +227,35 @@ class TileGap {
     }
 }
 
+// Q in the Alt+Tab (Super+Tab) list closes the highlighted window, as on macOS; the list stays open for the next one.
+// One press closes one window: holding Q down does not run through the whole list.
+let unhookQ = null
+function hookQ() {
+    const Clutter = imports.gi.Clutter
+    const proto = imports.ui.appSwitcher.appSwitcher.AppSwitcher.prototype
+    const press = proto._keyPressEvent, release = proto._keyReleaseEvent
+    const isQ = e => e && (e.get_key_symbol() === Clutter.KEY_q || e.get_key_symbol() === Clutter.KEY_Q)
+    proto._keyPressEvent = function (actor, event) {
+        if (!isQ(event)) return press.call(this, actor, event)
+        let win = this._windows && this._windows[this._currentIndex]
+        if (win && !this._mmQ && win.can_close()) win.delete(global.get_current_time())
+        this._mmQ = true
+        return true
+    }
+    proto._keyReleaseEvent = function (actor, event) {
+        if (isQ(event)) this._mmQ = false
+        return release.call(this, actor, event)
+    }
+    return () => { proto._keyPressEvent = press; proto._keyReleaseEvent = release }
+}
+
 function init() {}
-function enable() { ext = new TileGap(); calc = new CalcMode() }
+function enable() {
+    ext = new TileGap(); calc = new CalcMode()
+    try { unhookQ = hookQ() } catch (e) { global.logError(e) }
+}
 function disable() {
+    if (unhookQ) { unhookQ(); unhookQ = null }
     if (ext) { ext.destroy(); ext = null }
     if (calc) { calc.destroy(); calc = null }
 }
