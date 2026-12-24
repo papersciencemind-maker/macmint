@@ -3173,3 +3173,123 @@ In the window and workspace views the highlight follows your fingers; tap with t
 ウィンドウやワークスペースの一覧では選択枠が指に追従します。3本指タップかクリックで開きます。
 在窗口或工作区视图中，高亮框随手指移动；三指轻点或点击打开。
 창·작업 공간 보기에서는 선택 표시가 손가락을 따라갑니다. 세 손가락 탭이나 클릭으로 엽니다.
+
+Gestures with several fingers: see windows and workspaces, move between them.
+Cử chỉ nhiều ngón: xem cửa sổ và workspace, chuyển qua lại.
+複数指のジェスチャーでウィンドウやワークスペースを表示・移動します。
+多指手势：查看窗口和工作区并在其间切换。
+여러 손가락 제스처로 창과 작업 공간을 보고 이동합니다.
+
+How gestures work
+Cách dùng cử chỉ
+ジェスチャーの使い方
+手势说明
+제스처 사용법
+
+A short guide to what each gesture does.
+Bảng giải thích ngắn từng cử chỉ làm gì.
+各ジェスチャーの動作の簡単な一覧です。
+各手势作用的简要说明。
+각 제스처의 동작을 간단히 안내합니다.
+
+Scroll with two fingers
+Cuộn bằng hai ngón
+2本指でスクロール
+双指滚动
+두 손가락으로 스크롤
+
+Move two fingers to scroll.
+Rê hai ngón để cuộn.
+2本指を動かすとスクロールします。
+移动双指即可滚动。
+두 손가락을 움직여 스크롤합니다.
+
+Fingers
+Số ngón
+指の数
+手指数
+손가락
+
+Gesture
+Động tác
+動作
+动作
+동작
+
+What it does
+Tác dụng
+はたらき
+作用
+기능
+
+Scroll
+Cuộn
+スクロール
+滚动
+스크롤
+
+Right click
+Click phải
+右クリック
+右击
+오른쪽 클릭
+
+3 or 4
+3 hoặc 4
+3または4
+3或4
+3 또는 4
+
+Change workspace
+Đổi workspace
+ワークスペース切り替え
+切换工作区
+작업 공간 전환
+
+Any direction, in those two views
+Hướng bất kỳ, trong hai màn hình đó
+2つの一覧内で任意の方向
+在这两个视图中任意方向
+두 보기에서 아무 방향
+
+Move the highlight
+Di chuyển ô chọn
+選択枠を移動
+移动高亮框
+선택 표시 이동
+
+Tap, in those two views
+Chạm, trong hai màn hình đó
+2つの一覧内でタップ
+在这两个视图中轻点
+두 보기에서 탭
+
+Open the highlighted one
+Mở ô đang chọn
+選択中の項目を開く
+打开高亮项
+선택한 항목 열기
+
+Gestures are off. This is what the macOS set would do once you turn them on.
+Cử chỉ đang tắt. Đây là tác dụng của bộ macOS khi bạn bật lên.
+ジェスチャーはオフです。オンにすると macOS 風の設定はこう動作します。
+手势已关闭。开启后 macOS 方案的作用如下。
+제스처가 꺼져 있습니다. 켜면 macOS 설정은 이렇게 동작합니다.
+
+Two finger pinch in
+Chụm hai ngón
+2本指でピンチイン
+双指捏合
+두 손가락 오므리기
+
+Two finger spread
+Xòe hai ngón
+2本指でピンチアウト
+双指张开
+두 손가락 벌리기
+
+Many apps already zoom with this; give it an action only if you want that instead.
+Nhiều app đã dùng động tác này để phóng to; chỉ gán việc khác khi bạn muốn thay.
+多くのアプリはこの操作で拡大縮小します。置き換えたい場合のみ割り当ててください。
+许多应用已用此手势缩放；仅在想替换时再指定操作。
+많은 앱이 이 동작으로 확대합니다. 바꾸고 싶을 때만 지정하세요.

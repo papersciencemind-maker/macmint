@@ -5,8 +5,8 @@ const Main = imports.ui.main;
 const { Cinnamon, Clutter, Gio, St } = imports.gi;
 const { GestureType, GestureDirection } = imports.ui.gestures.ToucheggTypes;
 
-const STEP = 13;          // percent of the touchpad for each further move within one swipe
-const SLACK = 5;          // and this far back again before it undoes one, so a resting finger does not make it flicker
+const STEP = 9;           // percent of the touchpad for each further move within one swipe
+const SLACK = 4;          // and this far back again before it undoes one, so a resting finger does not make it flicker
 const COMMAND = "EXEC::macmint-gesture ";
 
 let client = null, settings = null, signals = [], captured = 0, hiding = 0, drag = null, frame = null;
