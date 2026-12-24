@@ -18,6 +18,11 @@ ACTIONS = [("", "Nothing"), ("TOGGLE_OVERVIEW", "Show all windows"), ("TOGGLE_EX
            ("PUSH_TILE_LEFT", "Tile window left"), ("PUSH_TILE_RIGHT", "Tile window right"),
            ("VOLUME_UP", "Volume up"), ("VOLUME_DOWN", "Volume down"), ("TOGGLE_MUTE", "Mute"),
            ("MEDIA_PLAY_PAUSE", "Play / pause"), ("MEDIA_NEXT", "Next track"), ("MEDIA_PREVIOUS", "Previous track")]
+# actions that look at what is on screen (bin/macmint-gesture)
+SMART = [("windows", "Window view (swipe up to pick)"), ("workspaces", "Workspace view (swipe down to pick)"),
+         ("left", "Left: highlight or workspace"), ("right", "Right: highlight or workspace"),
+         ("choose", "Pick what is highlighted")]
+SWIPE_PERCENT = 15          # how far to swipe, when the user has not said
 # actions of the family: (program it needs, command, label)
 FAMILY = [("glimmer", "glimmer --toggle", "Search (Glimmer)"), ("glassdeck", "glassdeck --toggle", "Control Center (GlassDeck)"),
           ("macmint-shelf", "macmint-shelf", "Open the Shelf")]
@@ -32,12 +37,13 @@ def _run(cmd):
 
 def presets():
     """name -> {key: value} for three and four fingers."""
+    smart = {name: _run(f"macmint-gesture {name}") for name, _label in SMART}
     search = _run("glimmer --toggle") if shutil.which("glimmer") else ""
     mac, win = {}, {}
     for n in (3, 4):
-        mac.update({f"swipe-up-{n}": "TOGGLE_OVERVIEW::end", f"swipe-down-{n}": "TOGGLE_EXPO::end",
-                    f"swipe-left-{n}": "WORKSPACE_NEXT::end", f"swipe-right-{n}": "WORKSPACE_PREVIOUS::end",
-                    f"pinch-in-{n}": search, f"pinch-out-{n}": "TOGGLE_DESKTOP::end", f"tap-{n}": ""})
+        mac.update({f"swipe-up-{n}": smart["workspaces"], f"swipe-down-{n}": smart["windows"],
+                    f"swipe-left-{n}": smart["left"], f"swipe-right-{n}": smart["right"],
+                    f"pinch-in-{n}": search, f"pinch-out-{n}": "TOGGLE_DESKTOP::end", f"tap-{n}": smart["choose"]})
         win.update({f"swipe-up-{n}": "TOGGLE_OVERVIEW::end", f"swipe-down-{n}": "TOGGLE_DESKTOP::end",
                     f"swipe-left-{n}": "WORKSPACE_NEXT::end", f"swipe-right-{n}": "WORKSPACE_PREVIOUS::end",
                     f"pinch-in-{n}": "", f"pinch-out-{n}": "", f"tap-{n}": search if n == 3 else ""})
@@ -107,12 +113,21 @@ class GesturesPage:
         speed = self.ge_scale(-1.0, 1.0, 0.05, self.tp.get_double("speed"))
         speed.connect("value-changed", lambda w: self.tp.set_double("speed", round(w.get_value(), 2)))
         rows.append(self.row("Pointer speed", speed))
-        far = self.ge_scale(20, 80, 5, self.ge.get_uint("swipe-percent-threshold"))
+        if self.ge.get_boolean("enabled"):
+            self.ge_default_distance()
+        self.ge.connect("changed::enabled", lambda *_: self.ge.get_boolean("enabled") and self.ge_default_distance())
+        far = self.ge_scale(5, 80, 5, self.ge.get_uint("swipe-percent-threshold"))
         far.connect("value-changed", lambda w: self.ge.set_uint("swipe-percent-threshold", int(w.get_value())))
+        self.ge.connect("changed::swipe-percent-threshold",
+                        lambda s, k: far.get_value() != s.get_uint(k) and far.set_value(s.get_uint(k)))
         rows.append(self.row("How far to swipe", far, "Left: a short swipe is enough. Right: swipe further."))
         self.card(box, rows)
         self.ge.connect("changed", lambda _s, key: self.ge_show(key))
         return box
+
+    def ge_default_distance(self):
+        if self.ge.get_user_value("swipe-percent-threshold") is None:
+            self.ge.set_uint("swipe-percent-threshold", SWIPE_PERCENT)
 
     def ge_scale(self, low, high, step, value):
         s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
@@ -125,6 +140,8 @@ class GesturesPage:
         c = Combo(valign=Gtk.Align.CENTER)
         for action, label in ACTIONS:
             c.append(f"{action}::end" if action else "", label)
+        for name, label in SMART:
+            c.append(_run(f"macmint-gesture {name}"), label)
         for program, cmd, label in FAMILY:
             if shutil.which(program):
                 c.append(_run(cmd), label)
@@ -158,4 +175,5 @@ class GesturesPage:
         else:
             for key, value in presets()[name].items():
                 self.ge.set_string(key, value)
+        self.ge.set_uint("swipe-percent-threshold", SWIPE_PERCENT)
         self.ge.set_boolean("enabled", True)

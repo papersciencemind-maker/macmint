@@ -3125,3 +3125,33 @@ Bên trái: vuốt ngắn là đủ. Bên phải: phải vuốt dài hơn.
 左：短いスワイプで反応。右：長くスワイプ。
 左：短滑即可。右：需滑得更远。
 왼쪽: 짧게 쓸어도 됨. 오른쪽: 더 길게.
+
+Window view (swipe up to pick)
+Xem cửa sổ (vuốt lên để chọn)
+ウィンドウ一覧（上スワイプで決定）
+窗口视图（上滑选定）
+창 보기(위로 쓸어 선택)
+
+Workspace view (swipe down to pick)
+Xem workspace (vuốt xuống để chọn)
+ワークスペース一覧（下スワイプで決定）
+工作区视图（下滑选定）
+작업 공간 보기(아래로 쓸어 선택)
+
+Left: highlight or workspace
+Sang trái: ô chọn hoặc workspace
+左：選択枠またはワークスペース
+向左：高亮框或工作区
+왼쪽: 선택 표시 또는 작업 공간
+
+Right: highlight or workspace
+Sang phải: ô chọn hoặc workspace
+右：選択枠またはワークスペース
+向右：高亮框或工作区
+오른쪽: 선택 표시 또는 작업 공간
+
+Pick what is highlighted
+Chọn ô đang sáng
+選択中の項目を決定
+选定高亮项
+강조된 항목 선택

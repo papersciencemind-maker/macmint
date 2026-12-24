@@ -1,0 +1,50 @@
+#!/usr/bin/python3
+"""A touchpad gesture that knows what is on screen.
+
+  windows     show all windows (again: close). In the workspace view: go to the highlighted workspace
+  workspaces  show all workspaces (again: close). In the window view: take the highlighted window
+  left, right in either view move the highlight; otherwise change workspace
+  choose      in either view take what is highlighted
+"""
+import sys
+from gi.repository import Gio, GLib
+
+JS = """(() => {
+const Main = imports.ui.main, Clutter = imports.gi.Clutter, Meta = imports.gi.Meta, Gio = imports.gi.Gio;
+const what = '%s';
+const overview = Main.overview, expo = Main.expo;
+const windows = () => overview.workspacesView._workspaces[global.workspace_manager.get_active_workspace_index()];
+const takeWindow = () => { const w = windows(); if (!w._monitors[w.currentMonitorIndex].activateSelectedWindow()) overview.hide(); };
+if (overview.visible) {
+    if (what === 'windows') overview.hide();
+    else if (what === 'workspaces' || what === 'choose') takeWindow();
+    else windows().selectAnotherWindow(what === 'left' ? Clutter.KEY_Left : Clutter.KEY_Right);
+} else if (expo.visible) {
+    if (what === 'workspaces') expo.hide();
+    else if (what === 'windows' || what === 'choose') expo._expo.activateSelectedWorkspace();
+    else expo._expo.selectNextWorkspace(what === 'left' ? Clutter.KEY_Left : Clutter.KEY_Right);
+} else if (what === 'windows') {
+    overview.show();
+} else if (what === 'workspaces') {
+    expo.show();
+} else if (what === 'left' || what === 'right') {
+    // the same way round as Cinnamon's own workspace gestures: it follows "natural scrolling"
+    const natural = new Gio.Settings({schema_id: 'org.cinnamon.desktop.peripherals.touchpad'}).get_boolean('natural-scroll');
+    const to = (what === 'left') === natural ? Meta.MotionDirection.RIGHT : Meta.MotionDirection.LEFT;
+    global.workspace_manager.get_active_workspace().get_neighbor(to).activate(global.get_current_time());
+}
+})()"""
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) == 2 else ""
+    if what not in ("windows", "workspaces", "left", "right", "choose"):
+        sys.exit(__doc__)
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    ok, out = bus.call_sync("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", (JS % what,)),
+                            GLib.VariantType("(bs)"), Gio.DBusCallFlags.NONE, 3000, None).unpack()
+    if not ok:
+        sys.exit("Cinnamon: " + out)
+
+
+main()
