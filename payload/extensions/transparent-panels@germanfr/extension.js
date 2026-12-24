@@ -262,7 +262,8 @@ MyExtension.prototype = {
 
 	// does a window reach the bar (maximized, or tiled against it)? Then the islands join into one black bar.
 	_mm_touched: function (panel) {
-		let bottom = panel.actor.y + panel.actor.height, ws = global.workspace_manager.get_active_workspace();
+		// measured from where the bar stands when shown: while it is hidden or sliding in, its own position says nothing yet
+		let bottom = Main.layoutManager.monitors[panel.monitorIndex].y + panel.actor.height, ws = global.workspace_manager.get_active_workspace();
 		return ws.list_windows().some(w => {
 			let type = w.get_window_type();
 			if(w.minimized || !w.showing_on_its_workspace() || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;   // normal and dialogs
@@ -354,6 +355,10 @@ MyExtension.prototype = {
 			this._mm_title_watch(bar);
 			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 13;
 			let full = this._mm_touched(bar.panel) ? 1 : 0;
+			if(bar.panel._hidden && bar.full.v !== full) {   // out of sight: comes back already in its shape
+				bar.full = { v: full, from: full, to: full, t0: 0 };
+				bar.area.queue_repaint();
+			}
 			if(full !== bar.full.to) { bar.full = { v: bar.full.v, from: bar.full.v, to: full, t0: GLib.get_monotonic_time() }; moved = true; }
 			bar.low.forEach((u, side) => {
 				let want = this._mm_corner_taken(bar.panel, side) ? 0 : 1;
