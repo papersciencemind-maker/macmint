@@ -8,7 +8,7 @@ import sys
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 import mmshortcuts as S
 import mmshortcuts_desc as DESC
@@ -28,6 +28,32 @@ CSS = b"""
 .sc-guide-group { font-weight: 800; margin-top: 14px; padding-bottom: 3px; border-bottom: 2px solid alpha(@theme_fg_color, 0.55); }
 window.sc-guide { border-radius: 14px; }
 """
+
+
+# The quick guide's own looks: background, text, faint fill, line. "auto" adds nothing: the MacMint theme paints it.
+GUIDE_THEMES = {"auto": None,
+                "light": ("#f6f6f7", "#1d1d1f", "#ffffff", "#c9c9ce"),
+                "dark":  ("#1e1e20", "#f2f2f4", "#313134", "#4c4c51"),
+                "grey":  ("#55565a", "#f5f5f6", "#696a6f", "#85868c")}
+
+
+def guide_theme_css(name):
+    if not GUIDE_THEMES.get(name):
+        return b""
+    bg, fg, fill, line = GUIDE_THEMES[name]
+    return f"""
+    window.sc-guide {{ background-color: {bg}; background-image: none; }}
+    window.sc-guide * {{ color: {fg}; text-shadow: none; -gtk-icon-shadow: none; }}
+    window.sc-guide scrolledwindow, window.sc-guide viewport {{ background: transparent; border-color: {line}; }}
+    window.sc-guide button {{ background-image: none; background-color: {fill}; border-color: {line}; box-shadow: none; }}
+    window.sc-guide button:hover {{ background-color: {line}; }}
+    window.sc-guide button:checked {{ background-color: #0a84ff; border-color: #0a84ff; }}
+    window.sc-guide button:checked label {{ color: #ffffff; }}
+    window.sc-guide label.sc-cap {{ background-color: {fill}; border-color: {line}; }}
+    window.sc-guide label.sc-guide-group {{ border-bottom-color: alpha({fg}, 0.55); }}
+    window.sc-guide scrollbar, window.sc-guide scrollbar trough {{ background-color: transparent; border-color: transparent; }}
+    window.sc-guide scrollbar slider {{ background-color: {line}; }}
+    """.encode()
 
 
 def install_css():
@@ -485,6 +511,12 @@ class GuideWindow(Gtk.Window):
         self.zcss = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.zcss, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
         self.apply_zoom(rebuild=False)
+        self.theme = self.load_saved().get("theme")
+        if self.theme not in GUIDE_THEMES:
+            self.theme = "auto"
+        self.tcss = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.tcss, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
+        self.tcss.load_from_data(guide_theme_css(self.theme))
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG); self.set_keep_above(True); self.set_position(Gtk.WindowPosition.CENTER)
         scr = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         geo = scr.get_geometry()
@@ -505,7 +537,7 @@ class GuideWindow(Gtk.Window):
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_start=26, margin_end=18, margin_top=14, margin_bottom=6)
         # the title bar: drag it to move the window
         head = Gtk.Box(); t = Gtk.Label(label="Keyboard shortcuts", xalign=0); t.get_style_context().add_class("sc-guide-title")
-        h = Gtk.Label(label="Drag the title to move · drag an edge to resize · Ctrl+scroll zooms · Esc closes", xalign=1)
+        h = Gtk.Label(label="Drag the title to move · drag an edge to resize · Ctrl+scroll zooms · Esc closes", xalign=1, ellipsize=Pango.EllipsizeMode.END)
         h.get_style_context().add_class("dim-label")
         zb = Gtk.Box(spacing=0); zb.get_style_context().add_class("linked")
         self.zl = Gtk.Label(label="100%", width_chars=5)
@@ -515,7 +547,13 @@ class GuideWindow(Gtk.Window):
                 rb = Gtk.Button(can_focus=False); rb.add(self.zl); rb.set_tooltip_text("Back to 100%"); rb.connect("clicked", lambda *_: self.set_zoom(1.0)); zb.pack_start(rb, False, False, 0)
         zb.set_valign(Gtk.Align.CENTER)
         self.zl.set_text(f"{round(self.zoom * 100)}%")
-        head.pack_start(t, True, True, 0); head.pack_end(zb, False, False, 0); head.pack_end(h, False, False, 14)
+        tb = Gtk.Box(spacing=0, valign=Gtk.Align.CENTER); tb.get_style_context().add_class("linked")
+        first = None
+        for key, txt in (("auto", "Auto"), ("light", "Light"), ("dark", "Dark"), ("grey", "Grey")):
+            b = Gtk.RadioButton.new_with_label_from_widget(first, txt); first = first or b
+            b.set_mode(False); b.set_can_focus(False); b.set_active(key == self.theme)
+            b.connect("toggled", self.on_theme, key); tb.pack_start(b, False, False, 0)
+        head.pack_start(t, True, True, 0); head.pack_end(zb, False, False, 0); head.pack_end(tb, False, False, 10); head.pack_end(h, True, True, 14)
         drag = Gtk.EventBox(); drag.add(head); drag.set_margin_bottom(4)
         drag.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         drag.connect("button-press-event", lambda w, ev: ev.button == 1 and (self.begin_move_drag(1, int(ev.x_root), int(ev.y_root), ev.time) or True))
@@ -581,10 +619,16 @@ class GuideWindow(Gtk.Window):
             import json
             w, h = self.get_size(); x, y = self.get_position()
             os.makedirs(os.path.dirname(self.ZOOM_FILE), exist_ok=True)
-            json.dump({"zoom": self.zoom, "w": w, "h": h, "x": x, "y": y}, open(self.ZOOM_FILE, "w"))
+            json.dump({"zoom": self.zoom, "theme": self.theme, "w": w, "h": h, "x": x, "y": y}, open(self.ZOOM_FILE, "w"))
         except (OSError, TypeError):
             pass
         return False
+
+    def on_theme(self, button, key):
+        if button.get_active():
+            self.theme = key
+            self.tcss.load_from_data(guide_theme_css(key))
+            self.save_state()
 
     def on_configure(self, *_):
         if self.save_id:
