@@ -2723,3 +2723,405 @@ Có mật khẩu hoặc file bị hỏng
 パスワード保護または破損
 有密码保护或已损坏
 암호가 걸려 있거나 손상됨
+
+Touchpad & Gestures
+Touchpad & cử chỉ
+タッチパッドとジェスチャー
+触控板与手势
+터치패드 및 제스처
+
+Gestures
+Cử chỉ
+ジェスチャー
+手势
+제스처
+
+This version of Cinnamon has no gesture settings (6.4 or newer is needed).
+Bản Cinnamon này chưa có thiết lập cử chỉ (cần 6.4 trở lên).
+この Cinnamon にはジェスチャー設定がありません（6.4 以降が必要）。
+此版本的 Cinnamon 没有手势设置（需要 6.4 或更高版本）。
+이 Cinnamon 버전에는 제스처 설정이 없습니다(6.4 이상 필요).
+
+No touchpad found
+Không thấy touchpad
+タッチパッドが見つかりません
+未找到触控板
+터치패드를 찾을 수 없음
+
+These settings take effect on a laptop or with a touchpad plugged in.
+Các thiết lập này có tác dụng trên laptop hoặc khi cắm touchpad.
+ノートPCか、タッチパッドを接続すると有効になります。
+在笔记本电脑或接入触控板后生效。
+노트북이나 터치패드를 연결하면 적용됩니다.
+
+Gesture service is missing
+Thiếu dịch vụ cử chỉ
+ジェスチャーサービスがありません
+缺少手势服务
+제스처 서비스가 없습니다
+
+Install it with: sudo apt install touchegg
+Cài bằng lệnh: sudo apt install touchegg
+インストール: sudo apt install touchegg
+安装命令：sudo apt install touchegg
+설치: sudo apt install touchegg
+
+Touchpad gestures
+Cử chỉ touchpad
+タッチパッドジェスチャー
+触控板手势
+터치패드 제스처
+
+Three and four fingers move between windows and workspaces.
+Ba và bốn ngón để chuyển giữa cửa sổ và workspace.
+3本指・4本指でウィンドウやワークスペースを移動します。
+用三指和四指在窗口和工作区之间切换。
+세 손가락과 네 손가락으로 창과 작업 공간을 이동합니다.
+
+Like macOS
+Giống macOS
+macOS 風
+类似 macOS
+macOS처럼
+
+Like Windows
+Giống Windows
+Windows 風
+类似 Windows
+Windows처럼
+
+Mint default
+Mặc định Mint
+Mint の初期設定
+Mint 默认
+Mint 기본값
+
+Ready-made sets
+Bộ cài sẵn
+プリセット
+预设方案
+미리 설정
+
+Fill in all the gestures below at once. You can change any of them afterwards.
+Điền tất cả cử chỉ bên dưới một lần. Sau đó đổi từng cái tùy ý.
+下のジェスチャーをまとめて設定します。後から個別に変更できます。
+一次填好下面所有手势，之后可逐个修改。
+아래 제스처를 한 번에 채웁니다. 나중에 하나씩 바꿀 수 있습니다.
+
+Three fingers
+Ba ngón
+3本指
+三指
+세 손가락
+
+Four fingers
+Bốn ngón
+4本指
+四指
+네 손가락
+
+Swipe up
+Vuốt lên
+上にスワイプ
+上滑
+위로 쓸기
+
+Swipe down
+Vuốt xuống
+下にスワイプ
+下滑
+아래로 쓸기
+
+Swipe left
+Vuốt sang trái
+左にスワイプ
+左滑
+왼쪽으로 쓸기
+
+Swipe right
+Vuốt sang phải
+右にスワイプ
+右滑
+오른쪽으로 쓸기
+
+Pinch in
+Chụm lại
+ピンチイン
+捏合
+오므리기
+
+Spread out
+Xòe ra
+ピンチアウト
+张开
+벌리기
+
+Tap
+Chạm
+タップ
+轻点
+탭
+
+Nothing
+Không làm gì
+なし
+无
+없음
+
+Show all windows
+Hiện tất cả cửa sổ
+すべてのウィンドウを表示
+显示所有窗口
+모든 창 보기
+
+Show all workspaces
+Hiện tất cả workspace
+すべてのワークスペースを表示
+显示所有工作区
+모든 작업 공간 보기
+
+Show the desktop
+Hiện desktop
+デスクトップを表示
+显示桌面
+바탕 화면 보기
+
+Next workspace
+Workspace kế tiếp
+次のワークスペース
+下一个工作区
+다음 작업 공간
+
+Previous workspace
+Workspace trước
+前のワークスペース
+上一个工作区
+이전 작업 공간
+
+Move window to the next workspace
+Chuyển cửa sổ sang workspace kế
+ウィンドウを次のワークスペースへ
+将窗口移到下一个工作区
+창을 다음 작업 공간으로
+
+Move window to the previous workspace
+Chuyển cửa sổ sang workspace trước
+ウィンドウを前のワークスペースへ
+将窗口移到上一个工作区
+창을 이전 작업 공간으로
+
+Maximize window
+Phóng to cửa sổ
+ウィンドウを最大化
+最大化窗口
+창 최대화
+
+Minimize window
+Thu nhỏ cửa sổ
+ウィンドウを最小化
+最小化窗口
+창 최소화
+
+Close window
+Đóng cửa sổ
+ウィンドウを閉じる
+关闭窗口
+창 닫기
+
+Window full screen
+Cửa sổ toàn màn hình
+全画面表示
+窗口全屏
+창 전체 화면
+
+Leave full screen
+Thoát toàn màn hình
+全画面を終了
+退出全屏
+전체 화면 종료
+
+Tile window up
+Ghép cửa sổ lên trên
+上にタイル
+向上平铺
+위로 타일
+
+Tile window down
+Ghép cửa sổ xuống dưới
+下にタイル
+向下平铺
+아래로 타일
+
+Tile window left
+Ghép cửa sổ sang trái
+左にタイル
+向左平铺
+왼쪽으로 타일
+
+Tile window right
+Ghép cửa sổ sang phải
+右にタイル
+向右平铺
+오른쪽으로 타일
+
+Volume up
+Tăng âm lượng
+音量を上げる
+调高音量
+볼륨 올리기
+
+Volume down
+Giảm âm lượng
+音量を下げる
+调低音量
+볼륨 내리기
+
+Mute
+Tắt tiếng
+ミュート
+静音
+음소거
+
+Play / pause
+Phát / tạm dừng
+再生 / 一時停止
+播放 / 暂停
+재생 / 일시 정지
+
+Next track
+Bài kế
+次の曲
+下一曲
+다음 곡
+
+Previous track
+Bài trước
+前の曲
+上一曲
+이전 곡
+
+Search (Glimmer)
+Tìm kiếm (Glimmer)
+検索（Glimmer）
+搜索（Glimmer）
+검색(Glimmer)
+
+Control Center (GlassDeck)
+Control Center (GlassDeck)
+コントロールセンター（GlassDeck）
+控制中心（GlassDeck）
+제어 센터(GlassDeck)
+
+Custom (set in System Settings)
+Tùy chỉnh (đặt trong System Settings)
+カスタム（システム設定で指定）
+自定义（在系统设置中设定）
+사용자 지정(시스템 설정)
+
+Touchpad
+Touchpad
+タッチパッド
+触控板
+터치패드
+
+Tap to click
+Chạm để click
+タップでクリック
+轻点即点击
+탭하여 클릭
+
+A tap counts as a click; two fingers as a right click.
+Chạm là click; chạm hai ngón là click phải.
+タップはクリック、2本指は右クリックになります。
+轻点为单击，双指轻点为右击。
+탭은 클릭, 두 손가락은 오른쪽 클릭입니다.
+
+Tap and drag
+Chạm rồi kéo
+タップしてドラッグ
+轻点拖移
+탭 앤 드래그
+
+Tap, then put the finger down again and move, to drag.
+Chạm, rồi đặt ngón xuống lần nữa và di chuyển để kéo.
+タップしてもう一度指を置いて動かすとドラッグします。
+轻点后再次放下手指并移动即可拖动。
+탭한 뒤 다시 손가락을 대고 움직이면 끌기입니다.
+
+Natural scrolling
+Cuộn tự nhiên
+ナチュラルスクロール
+自然滚动
+자연 스크롤
+
+Content follows your fingers, as on a phone.
+Nội dung đi theo ngón tay, như trên điện thoại.
+スマートフォンのように内容が指に追従します。
+内容随手指移动，与手机相同。
+휴대전화처럼 내용이 손가락을 따라갑니다.
+
+Ignore while typing
+Bỏ qua khi đang gõ
+入力中は無効
+打字时忽略
+입력 중 무시
+
+Stops the palm from moving the pointer.
+Tránh lòng bàn tay làm con trỏ nhảy.
+手のひらでポインタが動くのを防ぎます。
+防止手掌误移指针。
+손바닥이 포인터를 움직이지 않게 합니다.
+
+Automatic
+Tự động
+自動
+自动
+자동
+
+Two fingers
+Hai ngón
+2本指
+双指
+두 손가락
+
+Bottom right corner
+Góc dưới bên phải
+右下隅
+右下角
+오른쪽 아래 모서리
+
+Off
+Tắt
+オフ
+关闭
+끔
+
+Right click when pressing
+Click phải khi nhấn
+押して右クリック
+按压右击
+눌러서 오른쪽 클릭
+
+How pressing the touchpad down gives a right click.
+Cách nhấn touchpad để được click phải.
+タッチパッドを押して右クリックする方法です。
+按下触控板时如何触发右击。
+터치패드를 눌러 오른쪽 클릭하는 방법입니다.
+
+Pointer speed
+Tốc độ con trỏ
+ポインタの速さ
+指针速度
+포인터 속도
+
+How far to swipe
+Độ dài cú vuốt
+スワイプの距離
+滑动距离
+쓸기 거리
+
+Left: a short swipe is enough. Right: swipe further.
+Bên trái: vuốt ngắn là đủ. Bên phải: phải vuốt dài hơn.
+左：短いスワイプで反応。右：長くスワイプ。
+左：短滑即可。右：需滑得更远。
+왼쪽: 짧게 쓸어도 됨. 오른쪽: 더 길게.

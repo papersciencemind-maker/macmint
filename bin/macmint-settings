@@ -43,6 +43,7 @@ for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/paylo
     if os.path.isdir(_d):
         sys.path.insert(0, _d); break
 import mmshortcuts_ui   # the Shortcuts page and the quick guide
+import mmgestures_ui    # the Touchpad & Gestures page
 import mmroot           # installing packages with the administrator's password
 
 # the interface language: translated as text reaches the widgets, so this has to be in place before any is made
@@ -475,7 +476,7 @@ def draw_mode(light):
     return draw
 
 
-class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
+class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
     def __init__(self):
         super().__init__(title="MacMint Settings")
         self.get_style_context().add_class("mm-win")
@@ -517,6 +518,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
                  ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
                  ("shortcuts", "Shortcuts", "input-keyboard-symbolic", 2, self.page_shortcuts),
+                 ("touchpad", "Touchpad & Gestures", "input-touchpad-symbolic", 5, self.page_touchpad),
                  ("restore", "Restore", "document-revert-symbolic", 4, self.page_restore),
                  ("updates", "Updates", "software-update-available-symbolic", 1, self.page_updates)]
         self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
