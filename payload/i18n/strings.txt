@@ -3407,3 +3407,27 @@ Ngôi sao
 星
 星形
 별
+
+Logo size
+Cỡ logo
+ロゴのサイズ
+徽标大小
+로고 크기
+
+Never taller than the menu bar
+Không cao hơn thanh menu
+メニューバーの高さまで
+不超过菜单栏高度
+메뉴 막대 높이까지
+
+Status icon size
+Cỡ icon bên phải
+ステータスアイコンのサイズ
+状态图标大小
+상태 아이콘 크기
+
+The icons on the right: network, sound, battery, tray
+Các icon bên phải: mạng, âm thanh, pin, khay
+右側のアイコン: ネットワーク、サウンド、バッテリー、トレイ
+右侧图标：网络、声音、电池、托盘
+오른쪽 아이콘: 네트워크, 소리, 배터리, 트레이

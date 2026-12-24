@@ -1258,6 +1258,37 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         st.set_strv("panels-height", new); Gio.Settings.sync()
         return False
 
+    ZONE_KEYS = ("panel-zone-symbolic-icon-sizes", "panel-zone-icon-sizes")    # one-colour and full-colour icons
+
+    def zone_icons(self):
+        """(the two settings as they are, the size of the right-hand icons of the top panel)"""
+        st = Gio.Settings.new("org.cinnamon")
+        cur = {k: st.get_string(k) for k in self.ZONE_KEYS}
+        try:
+            size = next(p["right"] for p in json.loads(cur[self.ZONE_KEYS[0]]) if p["panelId"] == 1)
+        except (ValueError, KeyError, StopIteration, TypeError):
+            size = 16
+        return cur, int(size) or 16
+
+    def preview_status_icons(self):
+        """The icons resize at once; closing without Apply puts them back."""
+        if not self.live_ready:
+            return
+        cur = self.zone_icons()[0]
+        if getattr(self, "_icons_orig", None) is None:
+            self._icons_orig = cur
+        st = Gio.Settings.new("org.cinnamon")
+        for k, text in cur.items():
+            try:
+                zones = json.loads(text)
+                for z in zones:
+                    if z.get("panelId") == 1:
+                        z["right"] = int(self.status_icons.get_value())
+                st.set_string(k, json.dumps(zones))
+            except (ValueError, AttributeError):
+                pass
+        Gio.Settings.sync()
+
     def preview_autohide(self):
         """The menu bar hides (or comes back) at once; closing without Apply puts it back."""
         if not self.live_ready:
@@ -1269,7 +1300,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         st.set_strv("panels-autohide", [x for x in cur if not x.startswith("1:")] + [f"1:{self.get_autohide()}"]); Gio.Settings.sync()
 
     def height_restore(self):
-        """Puts back the menu bar's previewed height and visibility."""
+        """Puts back the menu bar's previewed height, icon size and visibility."""
+        icons = getattr(self, "_icons_orig", None)
+        if icons:
+            st = Gio.Settings.new("org.cinnamon")
+            for k, text in icons.items():
+                st.set_string(k, text)
+            Gio.Settings.sync()
+        self._icons_orig = None
         hidden = getattr(self, "_autohide_orig", None)
         if hidden is not None:
             Gio.Settings.new("org.cinnamon").set_strv("panels-autohide", hidden); Gio.Settings.sync()
@@ -1496,20 +1534,40 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         return ""
 
     def set_logo(self, icon):
+        self.set_menu({"menu-icon": icon, "menu-custom": True})
+
+    def logo_size(self):
+        for i in self.menu_instances():
+            try:
+                d = json.load(open(os.path.expanduser(f"~/.config/cinnamon/spices/menu@cinnamon.org/{i}.json")))
+                return int(d["menu-icon-size"]["value"])
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        return 28
+
+    def set_logo_size(self, size):
+        """Cinnamon only sizes the logo by this when the menu has its own icon: keep the one that is showing."""
+        values = {"menu-icon-size": size, "menu-custom": True}
+        if not self.current_logo():
+            values["menu-icon"] = gget("org.cinnamon", "app-menu-icon-name", "linuxmint-logo-ring-symbolic")
+        self.set_menu(values)
+
+    def set_menu(self, values):
         """Changes at once and stays. As in Cinnamon's own settings: write the applet's file, then tell it to read it."""
         for i in self.menu_instances():
             path = os.path.expanduser(f"~/.config/cinnamon/spices/menu@cinnamon.org/{i}.json")
             try:
                 d = json.load(open(path))
-                d["menu-icon"]["value"], d["menu-custom"]["value"] = icon, True
+                for key, value in values.items():
+                    d[key]["value"] = value
                 with open(path + ".tmp", "w") as fh:
                     json.dump(d, fh, indent=4)
                 os.replace(path + ".tmp", path)
             except (OSError, ValueError, KeyError) as e:
-                self.status.set_text(f"Could not change the logo: {e}")
+                self.status.set_text(f"Could not change the menu button: {e}")
                 continue
             subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method",
-                            "org.Cinnamon.updateSetting", "menu@cinnamon.org", i, "menu-icon", json.dumps(icon)], capture_output=True)
+                            "org.Cinnamon.updateSetting", "menu@cinnamon.org", i, "menu-icon-size", "0"], capture_output=True)
 
     def logo_section(self, box):
         if not self.menu_instances():
@@ -1554,7 +1612,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         pick.connect("clicked", choose)
         both = Gtk.Box(spacing=8); both.pack_start(row, False, False, 0); both.pack_start(pick, False, False, 0)
         self.section(box, "Logo")
-        self.card(box, [self.row("Menu logo", both, "The button in the left corner · changes at once · a square SVG or PNG looks best")])
+        size = Gtk.SpinButton.new_with_range(16, 48, 1); size.set_value(self.logo_size())
+        size.connect("value-changed", lambda s_: self.set_logo_size(int(s_.get_value())))
+        sbox = Gtk.Box(spacing=6); sbox.add(size); sbox.add(Gtk.Label(label="px"))
+        self.card(box, [self.row("Menu logo", both, "The button in the left corner · changes at once · a square SVG or PNG looks best"),
+                        self.row("Logo size", sbox, "Never taller than the menu bar")])
 
     def page_menubar(self):
         box = self.page("Menu bar")
@@ -1572,7 +1634,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         r_border = self.row("Accent border", self.pb_border, "Experimental · a frame in your accent color around the islands and the screen edges")
         bwbox = Gtk.Box(spacing=6); bwbox.add(self.pb_bw); bwbox.add(Gtk.Label(label="px"))
         r_bop = self.row("Border opacity", self.pb_bop); r_bw = self.row("Border thickness", bwbox)
-        self.card(box, [r_shape, self.menubar_rows[0]])
+        self.status_icons = Gtk.SpinButton.new_with_range(12, 32, 1)
+        self.status_icons.set_value(self.saved.get("status_icon_size") or self.zone_icons()[1])
+        self.status_icons.connect("value-changed", lambda *_: self.preview_status_icons())
+        ibox = Gtk.Box(spacing=6); ibox.add(self.status_icons); ibox.add(Gtk.Label(label="px"))
+        self.card(box, [r_shape, self.menubar_rows[0], self.row("Status icon size", ibox, "The icons on the right: network, sound, battery, tray")])
         self.section(box, "Border")
         self.card(box, [r_border, r_bop, r_bw])
         frame_group = box.get_children()[-2:]   # heading and card: islands only
@@ -3157,6 +3223,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             "wallpaper_options": self.fit.get_active_id() or "zoom",
             "panel_height": int(self.panel_h.get_value()),
             "panel_autohide": self.get_autohide(),
+            "status_icon_size": int(self.status_icons.get_value()),
             "slideshow": {"enabled": self.get_wmode() == "slide", "album": self.album_path or "",
                           "delay": int(self.delay.get_active_id() or 15), "random": self.shuffle.get_active()},
             "corner_radius": int(self.radius.get_value()),
