@@ -147,8 +147,8 @@ def main(argv):
     dst = os.path.join(THEMES, name)
     if not os.path.isdir(src):
         sys.exit(f"macmint-blackify: {src_name} not found in ~/.themes")
-    if os.path.isdir(dst):
-        shutil.rmtree(dst)
+    final, dst = dst, dst + ".tmp"      # built aside: the theme may be in use, and rewriting it in place crashes programs
+    shutil.rmtree(dst, ignore_errors=True)
     shutil.copytree(src, dst, symlinks=True)
     black, shift = base in ("black", "matte"), (make_shifter(accent) if accent else None)
     hexmap, rgbmap, gtk2map = (MATTE, MATTE_RGB, {**MATTE, **MATTE2}) if base == "matte" else (MAP, RGB, {**MAP, **MAP2})
@@ -185,6 +185,8 @@ def main(argv):
     idx = os.path.join(dst, "index.theme")
     text = open(idx).read().replace(src_name, name)
     open(idx, "w").write(text)
+    shutil.rmtree(final, ignore_errors=True)
+    os.rename(dst, final)
     print("built", name)
     return 0
 

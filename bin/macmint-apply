@@ -155,14 +155,15 @@ fi
 # ---------------------------------------------------------------- 1. copy files
 say "installing themes, applets and extensions into your home folder"
 run mkdir -p "$THEMES" "$APPLETS" "$EXTS" "$SPICES"
-for d in "$PAYLOAD"/themes/*;     do run cp -rT "$d" "$THEMES/$(basename "$d")"; done
+# (--remove-destination: a running program reads theme files straight from disk; writing over one in place crashes it)
+for d in "$PAYLOAD"/themes/*;     do run cp -rT --remove-destination "$d" "$THEMES/$(basename "$d")"; done
 MT_RELOAD=0; cmp -s "$PAYLOAD/applets/macmint-menubar@macmint/applet.js" "$APPLETS/macmint-menubar@macmint/applet.js" || MT_RELOAD=1
-for d in "$PAYLOAD"/applets/*;    do run cp -rT "$d" "$APPLETS/$(basename "$d")"; done
+for d in "$PAYLOAD"/applets/*;    do run cp -rT --remove-destination "$d" "$APPLETS/$(basename "$d")"; done
 TP_RELOAD=0
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/extension.js" "$EXTS/transparent-panels@germanfr/extension.js" || TP_RELOAD=1
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/policies.js" "$EXTS/transparent-panels@germanfr/policies.js" || TP_RELOAD=1
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/macmint-panel.css" "$EXTS/transparent-panels@germanfr/macmint-panel.css" || TP_RELOAD=1
-for d in "$PAYLOAD"/extensions/*; do run cp -rT "$d" "$EXTS/$(basename "$d")"; done
+for d in "$PAYLOAD"/extensions/*; do run cp -rT --remove-destination "$d" "$EXTS/$(basename "$d")"; done
 
 put_spice(){  # put_spice <uuid> <instance-or-uuid-filename> <payload json>   (never overwrite user tweaks)
   local dir="$SPICES/$1"; local f="$dir/$2.json"

@@ -148,7 +148,9 @@ def main():
         return
     if new:
         os.makedirs(os.path.dirname(PATH), exist_ok=True)
-        open(PATH, "w", encoding="utf-8").write(new)
+        real = os.path.realpath(PATH)       # swapped in whole: GTK programs map this file while reading it
+        open(real + ".tmp", "w", encoding="utf-8").write(new)
+        os.replace(real + ".tmp", real)
     else:
         os.remove(PATH)
 

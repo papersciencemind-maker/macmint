@@ -327,6 +327,8 @@ function _animateVisibleOverview() {
 
    this._oldAnimateVisible();
 
+   // MacMint: up to Cinnamon 6.6 the overview background is a picture and a shade; from 6.8 it is one picture per
+   // monitor and no shade, so blur the whole of it and bring our own shade (as for Expo)
    let children = this._background.get_children();
 
    let blurType = (settings.overviewOverride) ? settings.overviewBlurType : settings.blurType;
@@ -338,7 +340,7 @@ function _animateVisibleOverview() {
 
    // Get the overview's background image and add the BlurEffect to it if configured to do so
    // The Liquid Glass blur doesn't make any sense for the Overview so we'll default to Gaussian if the generic settings calls for Liquid Glass
-   let desktopBackground = children[0];
+   let desktopBackground = Main.switcherGroup ? this._background : children[0];
    if (blurType > BlurType.None) {
       let fx;
       if (blurType === BlurType.Simple) {
@@ -358,6 +360,11 @@ function _animateVisibleOverview() {
    }
    // Get the overview's backgroundShade child and set it's color to see-through solid black/"Color blend" color
    let backgroundShade = children[1];
+   if (Main.switcherGroup) {
+      backgroundShade = new St.Bin({style_class: 'workspace-overview-background-shade'});
+      backgroundShade.set_size(global.screen_width, global.screen_height);
+      this._background.add_child(backgroundShade);
+   }
    let [ret,color] = Clutter.Color.from_string( blendColor );
    backgroundShade.set_opacity(0);
    backgroundShade.set_background_color(color);
