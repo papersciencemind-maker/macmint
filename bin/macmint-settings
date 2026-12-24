@@ -1566,8 +1566,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             except (OSError, ValueError, KeyError) as e:
                 self.status.set_text(f"Could not change the menu button: {e}")
                 continue
-            subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method",
-                            "org.Cinnamon.updateSetting", "menu@cinnamon.org", i, "menu-icon-size", "0"], capture_output=True)
+            # Cinnamon 6.6 reads the file again here; 6.8 takes the value sent along, so it has to be the real one
+            for key, value in values.items():
+                subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method",
+                                "org.Cinnamon.updateSetting", "menu@cinnamon.org", i, key, json.dumps(value)], capture_output=True)
 
     def logo_section(self, box):
         if not self.menu_instances():
