@@ -17,7 +17,8 @@ ACTIONS = [("", "Nothing"), ("TOGGLE_OVERVIEW", "Show all windows"), ("TOGGLE_EX
            ("PUSH_TILE_UP", "Tile window up"), ("PUSH_TILE_DOWN", "Tile window down"),
            ("PUSH_TILE_LEFT", "Tile window left"), ("PUSH_TILE_RIGHT", "Tile window right"),
            ("VOLUME_UP", "Volume up"), ("VOLUME_DOWN", "Volume down"), ("TOGGLE_MUTE", "Mute"),
-           ("MEDIA_PLAY_PAUSE", "Play / pause"), ("MEDIA_NEXT", "Next track"), ("MEDIA_PREVIOUS", "Previous track")]
+           ("MEDIA_PLAY_PAUSE", "Play / pause"), ("MEDIA_NEXT", "Next track"), ("MEDIA_PREVIOUS", "Previous track"),
+           ("SWITCH_WINDOWS", "Switch windows")]        # (the last one: Cinnamon 6.8)
 # actions that look at what is on screen (bin/macmint-gesture)
 SMART = [("windows", "Window view · highlight down"), ("workspaces", "Workspace view · highlight up"),
          ("left", "Left: highlight or workspace"), ("right", "Right: highlight or workspace")]
@@ -39,6 +40,12 @@ def _run(cmd):
 
 def _smart(name):
     return f"EXEC::macmint-gesture {name}::start"       # at once, not when the fingers lift
+
+
+def action_name(value):
+    """The name of a built-in action whenever it fires: at the end, or (6.8) following the fingers."""
+    parts = value.split("::")
+    return dict(ACTIONS).get(parts[0]) if len(parts) == 2 and parts[0] else None
 
 
 def presets():
@@ -165,6 +172,9 @@ class GesturesPage:
         self.ge_extension()
         return box
 
+    def ge_has_follow(self):
+        return any("::follow" in self.ge.get_default_value(k).get_string() for k in ("swipe-up-3", "swipe-left-3"))
+
     def ge_switch(self, key, title, sub):
         s = Gtk.Switch(valign=Gtk.Align.CENTER)
         self.tp.bind(key, s, "active", Gio.SettingsBindFlags.DEFAULT)
@@ -176,9 +186,8 @@ class GesturesPage:
                  "left": "Change workspace", "right": "Change workspace"}
         if value.startswith("EXEC::macmint-gesture "):
             return short.get(value.split("::")[1].split()[-1], "Custom (set in System Settings)")
-        names = {f"{action}::end": label for action, label in ACTIONS if action}
-        names.update({_run(cmd): label for _program, cmd, label in FAMILY})
-        return names.get(value, "Custom (set in System Settings)")
+        names = {_run(cmd): label for _program, cmd, label in FAMILY}
+        return names.get(value) or action_name(value) or "Custom (set in System Settings)"
 
     def ge_guide_rows(self):
         """(fingers, gesture, what it does)"""
@@ -300,7 +309,8 @@ class GesturesPage:
     def ge_combo(self, key):
         c = Combo(valign=Gtk.Align.CENTER)
         for action, label in ACTIONS:
-            c.append(f"{action}::end" if action else "", label)
+            if action != "SWITCH_WINDOWS" or self.ge_has_follow():
+                c.append(f"{action}::end" if action else "", label)
         for name, label in SMART:
             c.append(_smart(name), label)
         for program, cmd, label in FAMILY:
@@ -319,7 +329,7 @@ class GesturesPage:
         self.ge_loading = True
         if not c.set_active_id(value):
             # set elsewhere (a command, zoom, "at the start"): keep it, and say so
-            c.append(value, "Custom (set in System Settings)")
+            c.append(value, action_name(value) or "Custom (set in System Settings)")
             c.set_active_id(value)
         self.ge_loading = False
 

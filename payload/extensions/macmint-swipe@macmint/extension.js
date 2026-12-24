@@ -3,7 +3,16 @@
 // that are set to "macmint-gesture" (MacMint Settings > Touchpad), and only when one of the two views is open.
 const Main = imports.ui.main;
 const { Cinnamon, Clutter, Gio, St } = imports.gi;
-const { GestureType, GestureDirection } = imports.ui.gestures.ToucheggTypes;
+
+// Cinnamon 6.8 renamed this file
+function gestureTypes() {
+    try {
+        if (imports.ui.gestures.gestureTypes)
+            return imports.ui.gestures.gestureTypes;
+    } catch (e) {}
+    return imports.ui.gestures.ToucheggTypes;
+}
+const { GestureType, GestureDirection } = gestureTypes();
 
 const STEP = { workspaces: 9, windows: 14 };   // percent of the touchpad for each further move within one swipe
 const SLACK = 4;          // and this far back again before it undoes one, so a resting finger does not make it flicker
@@ -36,15 +45,17 @@ function neighbour(from, key) {
 // drive it, because changing that one rearranges the little windows with an animation, which stutters.
 function showFrame() {
     const box = Main.expo._expo, thumbnail = box.thumbnails[box.kbThumbnailIndex];
-    const [x, y] = thumbnail.actor.get_transformed_position();
-    const [width, height] = thumbnail.actor.get_transformed_size();
+    const actor = thumbnail.actor || thumbnail;      // 6.8: the thumbnail is the actor itself
+    const layer = Main.switcherGroup || global.overlay_group;       // where the workspace view lives
+    const [x, y] = actor.get_transformed_position();
+    const [width, height] = actor.get_transformed_size();
     if (!frame) {
         frame = new St.Bin({ style: "border: 4px solid #3b9cff; border-radius: 10px; background-color: rgba(59,156,255,0.18);" });
-        global.overlay_group.add_actor(frame);
+        layer.add_child(frame);
         if (thumbnail.isSelected)
             thumbnail.showKeyboardSelectedState(false);
     }
-    global.overlay_group.set_child_above_sibling(frame, null);
+    layer.set_child_above_sibling(frame, null);
     frame.set_position(x - 4, y - 4);
     frame.set_size(width + 8, height + 8);
 }
@@ -145,7 +156,8 @@ function onEvent(actor, event) {
 
 function enable() {
     settings = new Gio.Settings({ schema_id: "org.cinnamon.gestures" });
-    client = new Cinnamon.ToucheggClient();
+    // 6.8 has one source of gestures for both kinds of session; before it, listen to Touchégg ourselves
+    client = (Main.gesturesManager && Main.gesturesManager.gestureSource) || new Cinnamon.ToucheggClient();
     signals = [client.connect("gesture-begin", begin), client.connect("gesture-update", update),
                client.connect("gesture-end", end)];
     captured = global.stage.connect("captured-event", onEvent);
