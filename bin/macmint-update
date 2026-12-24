@@ -9,6 +9,10 @@ import json, os, re, subprocess, sys, time, urllib.request
 
 REPO = "papersciencemind-maker/macmint"
 HERE = os.path.dirname(os.path.realpath(__file__))
+for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/payload/lib"):
+    if os.path.isdir(_d):
+        sys.path.insert(0, _d); break
+sys.dont_write_bytecode = True
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", HOME + "/.cache"), "macmint")
 CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "macmint", "config.json")
@@ -46,7 +50,7 @@ def check(force=False):
         rel = json.load(urllib.request.urlopen(req, timeout=10))
         d["latest"] = rel.get("tag_name", "").lstrip("v") or cur
         d["page"] = rel.get("html_url", "")
-        d["notes"] = (rel.get("body") or "")[:600]
+        d["notes"] = re.sub(r"\*\*|`", "", rel.get("body") or "")[:600]      # shown as plain text
         for a in rel.get("assets", []):
             if re.fullmatch(r"macmint_[\w.+~-]+_all\.deb", a.get("name", "")):
                 d["deb_url"] = a.get("browser_download_url", "")
@@ -84,7 +88,11 @@ def main():
             print("No update to install.", file=sys.stderr); sys.exit(2)
         path = os.path.join(CACHE, os.path.basename(url))
         urllib.request.urlretrieve(url, path)
-        sys.exit(subprocess.run(["pkexec", "apt-get", "install", "-y", "--reinstall", path]).returncode)
+        import mmroot
+        code, why = mmroot.apt_install("--reinstall", path)
+        if why:
+            print(why, file=sys.stderr)
+        sys.exit(code)
     elif cmd == "version":
         print(current())
 

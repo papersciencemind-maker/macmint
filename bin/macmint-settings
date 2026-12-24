@@ -43,6 +43,7 @@ for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/paylo
     if os.path.isdir(_d):
         sys.path.insert(0, _d); break
 import mmshortcuts_ui   # the Shortcuts page and the quick guide
+import mmroot           # installing packages with the administrator's password
 
 # the interface language: translated as text reaches the widgets, so this has to be in place before any is made
 for _d in (os.path.join(HERE, "..", "payload", "i18n"), "/usr/share/macmint/payload/i18n"):
@@ -152,6 +153,8 @@ flowboxchild:selected {{ background: {ACCENT}; }}
 .mm-status {{ font-size: 12px; opacity: .7; }}
 .mm-banner {{ background: {ACCENT}; color: #fff; border-radius: 10px; padding: 8px 14px; }}
 .mm-banner label {{ color: #fff; font-weight: 600; }}
+.mm-banner button {{ background: #ffffff; background-image: none; border: none; box-shadow: none; text-shadow: none; }}
+.mm-banner button label {{ color: {ACCENT}; }}
 .mm-danger {{ background: #ff453a; color: #fff; border-radius: 7px; padding: 4px 14px; border: none; }}
 """ + light
 
@@ -552,7 +555,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
         self.banner.get_style_context().add_class("mm-banner")
         self.banner_lbl = Gtk.Label(xalign=0); self.banner.pack_start(self.banner_lbl, True, True, 0)
         bb = Gtk.Button(label="View"); bb.get_style_context().add_class("mm-soft")
-        bb.connect("clicked", lambda *_: self.side.select_row(self.side.get_row_at_index(4)))
+        updates = next(r for r in self.side.get_children() if r.key == "updates")
+        bb.connect("clicked", lambda *_: self.side.select_row(updates))
         self.banner.pack_end(bb, False, False, 0)
         right.pack_start(self.banner, False, False, 0)
         right.pack_start(self.stack, True, True, 0); right.pack_start(foot, False, False, 0)
@@ -2069,8 +2073,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
     def app_install(self, key, title, kind, extra):
         import urllib.request
         if kind == "apt":
-            r = subprocess.run(["pkexec", "apt-get", "install", "-y", extra], capture_output=True, text=True)
-            return f"{title} installed" if r.returncode == 0 else f"{title}: not installed (cancelled or failed)"
+            code, _why = mmroot.apt_install(extra)
+            return f"{title} installed" if code == 0 else f"{title}: not installed (cancelled or failed)"
         if kind == "ghdeb":
             d = tempfile.mkdtemp(prefix="macmint-app-")
             try:
@@ -2078,8 +2082,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, Gtk.Window):
                 cur = self.app_version(extra)
                 if cur and not self.newer(tag.lstrip("v"), cur):   # never go back to an older package
                     return f"{title} is up to date ({cur})"
-                r = subprocess.run(["pkexec", "apt-get", "install", "-y", path], capture_output=True, text=True)
-                return f"{title} {tag} installed" if r.returncode == 0 else f"{title}: not installed (cancelled or failed)"
+                code, _why = mmroot.apt_install(path)
+                return f"{title} {tag} installed" if code == 0 else f"{title}: not installed (cancelled or failed)"
             finally:
                 shutil.rmtree(d, ignore_errors=True)
         if kind == "whitesur":
