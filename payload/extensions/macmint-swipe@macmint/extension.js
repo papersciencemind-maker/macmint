@@ -1,14 +1,16 @@
-// The highlight of the window view (overview) and the workspace view (expo) follows the fingers, while they are still
+// The highlight of the window view (overview) and the frame of the workspace view (expo) follow the fingers, while they are still
 // on the touchpad. Cinnamon only runs a gesture once, so this listens to Touchégg itself. It acts only for gestures
 // that are set to "macmint-gesture" (MacMint Settings > Touchpad), and only when one of the two views is open.
 const Main = imports.ui.main;
 const { Cinnamon, Clutter, Gio, St } = imports.gi;
 const { GestureType, GestureDirection } = imports.ui.gestures.ToucheggTypes;
 
-const STEP = 15;          // percent of the touchpad for each further move within one swipe
-const SLACK = 6;          // and this far back again before it undoes one, so a resting finger does not make it flicker
-const GLIDE = 160;        // ms, the workspace frame moving from one workspace to the next
-const FOLLOW = 0.3;       // how much the frame leans towards the next one while the finger is on the way there
+const STEP = 13;          // window view: percent of the touchpad for each further move within one swipe
+const SLACK = 5;          // and this far back again before it undoes one, so a resting finger does not make it flicker
+const CELL = 12;          // workspace view: percent of the touchpad from one workspace to the next
+const HEAD_START = 0.35;  // of that way, at once: a swipe is only reported after the fingers have already moved
+const SMOOTH = 40;        // ms, just enough to even out the steps Touchégg reports in
+const SETTLE = 110;       // ms, into place when the fingers lift
 const COMMAND = "EXEC::macmint-gesture ";
 
 let client = null, settings = null, signals = [], captured = 0, hiding = 0, drag = null, frame = null;
@@ -18,59 +20,49 @@ function init() {}
 const openView = () => Main.overview.visible ? "windows" : Main.expo.visible ? "workspaces" : null;
 const windows = () => Main.overview.workspacesView._workspaces[global.workspace_manager.get_active_workspace_index()];
 
-// one move; false when there is nowhere further to go
-function move(key) {
-    if (openView() === "windows") {
-        windows().selectAnotherWindow(key);
-        return true;
-    }
-    return openView() === "workspaces" && moveWorkspace(key);
-}
-
-// The workspaces are a grid. Cinnamon's arrow keys wrap round to another row, which is confusing under a finger,
-// so this stops at the edges.
-function moveWorkspace(key) {
-    const box = Main.expo._expo, count = box.thumbnails.length, from = box.kbThumbnailIndex;
+// The workspaces are a grid: the next one that way, or null at the edge (Cinnamon's arrow keys wrap round to
+// another row, which is confusing under a finger).
+function neighbour(from, key) {
+    const box = Main.expo._expo, count = box.thumbnails.length;
     const columns = box.getNumberOfColumnsAndRows(count)[0], column = from % columns;
-    let to = from;
     if (key === Clutter.KEY_Left && column > 0)
-        to = from - 1;
-    else if (key === Clutter.KEY_Right && column < columns - 1 && from + 1 < count)
-        to = from + 1;
-    else if (key === Clutter.KEY_Up && from - columns >= 0)
-        to = from - columns;
-    else if (key === Clutter.KEY_Down && Math.floor(from / columns) < Math.floor((count - 1) / columns))
-        to = Math.min(from + columns, count - 1);
-    if (to === from)
-        return false;
-    box.thumbnails[from].showKeyboardSelectedState(false);
-    box.kbThumbnailIndex = to;
-    box.thumbnails[to].showKeyboardSelectedState(true);
-    return true;
+        return from - 1;
+    if (key === Clutter.KEY_Right && column < columns - 1 && from + 1 < count)
+        return from + 1;
+    if (key === Clutter.KEY_Up && from - columns >= 0)
+        return from - columns;
+    if (key === Clutter.KEY_Down && Math.floor(from / columns) < Math.floor((count - 1) / columns))
+        return Math.min(from + columns, count - 1);
+    return null;
 }
 
-// A frame of our own round the chosen workspace: it glides, and leans the way the finger is going.
-function showFrame(lean) {
-    const box = Main.expo._expo, thumbnail = box.thumbnails[box.kbThumbnailIndex];
-    const [x, y] = thumbnail.actor.get_transformed_position();
-    const [width, height] = thumbnail.actor.get_transformed_size();
+function select(index) {
+    const box = Main.expo._expo;
+    if (index === box.kbThumbnailIndex)
+        return;
+    box.thumbnails[box.kbThumbnailIndex].showKeyboardSelectedState(false);
+    box.kbThumbnailIndex = index;
+    box.thumbnails[index].showKeyboardSelectedState(true);
+}
+
+function cell(index) {
+    const actor = Main.expo._expo.thumbnails[index].actor;
+    const [x, y] = actor.get_transformed_position();
+    const [width, height] = actor.get_transformed_size();
+    return { x: x - 4, y: y - 4, width: width + 8, height: height + 8 };
+}
+
+// Our own frame round the chosen workspace.
+function place(to, duration, mode) {
     if (!frame) {
         frame = new St.Bin({ style: "border: 4px solid #3b9cff; border-radius: 10px; background-color: rgba(59,156,255,0.10);" });
         global.overlay_group.add_actor(frame);
-        frame.set_position(x - 4, y - 4);
-        frame.set_size(width + 8, height + 8);
+        const from = cell(drag ? drag.path[0] : Main.expo._expo.kbThumbnailIndex);
+        frame.set_position(from.x, from.y);
+        frame.set_size(from.width, from.height);
     }
     global.overlay_group.set_child_above_sibling(frame, null);
-    let dx = 0, dy = 0;
-    if (drag && lean) {
-        const sign = drag.along === Clutter.KEY_Left || drag.along === Clutter.KEY_Up ? -1 : 1;
-        if (drag.along === Clutter.KEY_Left || drag.along === Clutter.KEY_Right)
-            dx = sign * lean * FOLLOW * width;
-        else
-            dy = sign * lean * FOLLOW * height;
-    }
-    frame.ease({ x: x - 4 + dx, y: y - 4 + dy, width: width + 8, height: height + 8,
-                 duration: GLIDE, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+    frame.ease({ x: to.x, y: to.y, width: to.width, height: to.height, duration, mode });
 }
 
 function removeFrame() {
@@ -78,6 +70,38 @@ function removeFrame() {
         frame.destroy();
         frame = null;
     }
+}
+
+// The frame is where the fingers are: between two workspaces while they are between them.
+function slide(percentage) {
+    const path = drag.path, last = path.length - 1;
+    const reached = percentage / CELL + HEAD_START;
+    const at = Math.min(reached, last);
+    const low = Math.floor(at), high = Math.min(low + 1, last), part = at - low;
+    const a = cell(path[low]), b = cell(path[high]);
+    const rect = {};
+    for (const name of ["x", "y", "width", "height"])
+        rect[name] = a[name] + (b[name] - a[name]) * part;
+    if (reached > last) {       // a small give at the edge
+        const give = Math.min(reached - last, 1) * 0.07;
+        rect.x += drag.sign[0] * give * rect.width;
+        rect.y += drag.sign[1] * give * rect.height;
+    }
+    if (Math.abs(at - drag.done) > 0.6)
+        drag.done = Math.round(at);
+    select(path[drag.done]);
+    drag.peak = Math.max(drag.peak, percentage);
+    drag.last = percentage;
+    place(rect, SMOOTH, Clutter.AnimationMode.LINEAR);
+}
+
+// Fingers lifted: the nearest workspace. A short flick that was not pulled back counts as one.
+function settle() {
+    let index = Math.round(Math.min(drag.last / CELL + HEAD_START, drag.path.length - 1));
+    if (index === 0 && drag.path.length > 1 && drag.last >= drag.peak - SLACK)
+        index = 1;
+    select(drag.path[index]);
+    place(cell(drag.path[index]), SETTLE, Clutter.AnimationMode.EASE_OUT_CUBIC);
 }
 
 function pick() {
@@ -101,20 +125,15 @@ function keys(direction) {
     return null;
 }
 
+// window view: one highlight at a time, as the arrow keys do
 function follow(percentage) {
-    let stuck = false;
     while (percentage >= drag.done * STEP) {       // the first move at once, then one every STEP
-        if (!move(drag.along)) {
-            stuck = true;
-            break;
-        }
+        windows().selectAnotherWindow(drag.along);
         drag.done++;
     }
-    while (drag.done > 1 && percentage < (drag.done - 1) * STEP - SLACK && move(drag.back))
+    while (drag.done > 1 && percentage < (drag.done - 1) * STEP - SLACK) {
+        windows().selectAnotherWindow(drag.back);
         drag.done--;
-    if (openView() === "workspaces") {
-        const between = percentage / STEP - (drag.done - 1) - 0.5;      // -0.5 … 0.5 from one move to the next
-        showFrame(Math.max(-0.5, Math.min(stuck ? 0.2 : 0.5, between)));     // a small give at the edge
     }
 }
 
@@ -126,20 +145,28 @@ function begin(c, type, direction, percentage, fingers) {
     const name = `swipe-${k[0]}-${fingers}`;
     if (!settings.list_keys().includes(name) || !settings.get_string(name).startsWith(COMMAND))
         return;
-    drag = { along: k[1], back: k[2], done: 0 };
-    follow(percentage);
+    drag = { view: openView(), along: k[1], back: k[2], done: 0, peak: 0, last: 0,
+             sign: [k[0] === "left" ? -1 : k[0] === "right" ? 1 : 0, k[0] === "up" ? -1 : k[0] === "down" ? 1 : 0] };
+    if (drag.view === "workspaces") {
+        drag.path = [Main.expo._expo.kbThumbnailIndex];        // where it can go in this direction
+        for (let next = neighbour(drag.path[0], drag.along); next !== null; next = neighbour(next, drag.along))
+            drag.path.push(next);
+    }
+    update(c, type, direction, percentage);
 }
 
 function update(c, type, direction, percentage) {
-    if (drag && openView())
+    if (!drag || openView() !== drag.view)
+        return;
+    if (drag.view === "windows")
         follow(percentage);
+    else
+        slide(percentage);
 }
 
 function end() {
-    if (drag && openView() === "workspaces") {
-        drag = null;
-        showFrame(0);         // settle on the chosen one
-    }
+    if (drag && openView() === drag.view && drag.view === "workspaces")
+        settle();
     drag = null;
 }
 
