@@ -3335,3 +3335,75 @@ Tự ẩn: thanh trượt đi, rê chuột lên mép trên màn hình thì hiệ
 自動的に隠す: ポインタが画面の上端に触れると再び表示されます · スマートに隠す: ウィンドウが重なるときだけ隠します
 自动隐藏：指针碰到屏幕顶部时重新出现 · 智能隐藏：仅在窗口挡到时隐藏
 자동 숨김: 포인터가 화면 위쪽에 닿으면 다시 나타납니다 · 스마트 숨김: 창이 겹칠 때만 숨깁니다
+
+Logo
+Logo
+ロゴ
+徽标
+로고
+
+Menu logo
+Logo menu
+メニューのロゴ
+菜单徽标
+메뉴 로고
+
+The button in the left corner · changes at once · a square SVG or PNG looks best
+Nút ở góc trái · đổi ngay · ảnh SVG hoặc PNG vuông là đẹp nhất
+左端のボタン · すぐに反映 · 正方形の SVG か PNG が最適
+左上角的按钮 · 立即生效 · 建议使用正方形 SVG 或 PNG
+왼쪽 모서리의 버튼 · 바로 적용 · 정사각형 SVG 또는 PNG 권장
+
+Choose a picture…
+Chọn ảnh…
+画像を選択…
+选择图片…
+그림 선택…
+
+Choose a picture for the logo
+Chọn ảnh làm logo
+ロゴにする画像を選択
+选择徽标图片
+로고로 쓸 그림 선택
+
+Mint ring
+Mint vòng tròn
+Mint リング
+Mint 圆环
+Mint 링
+
+Mint leaf
+Lá Mint
+Mint の葉
+Mint 叶子
+Mint 잎
+
+Mint badge
+Huy hiệu Mint
+Mint バッジ
+Mint 徽章
+Mint 배지
+
+Simple
+Đơn giản
+シンプル
+简洁
+심플
+
+Neon
+Neon
+ネオン
+霓虹
+네온
+
+Grid
+Lưới
+グリッド
+网格
+격자
+
+Star
+Ngôi sao
+星
+星形
+별

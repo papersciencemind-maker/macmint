@@ -1475,6 +1475,87 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             combo.set_active(items.index(current))
 
     # ------------------------------------------------------------------ Menu bar
+    # the logo in the left corner is the icon of Cinnamon's own menu applet
+    LOGOS = (("linuxmint-logo-ring-symbolic", "Mint ring"), ("linuxmint-logo-leaf-symbolic", "Mint leaf"),
+             ("linuxmint-logo-badge-symbolic", "Mint badge"), ("linuxmint-logo-simple-symbolic", "Simple"),
+             ("linuxmint-logo-neon-symbolic", "Neon"), ("view-app-grid-symbolic", "Grid"), ("starred-symbolic", "Star"))
+
+    def menu_instances(self):
+        try:
+            return [a.split(":")[4] for a in Gio.Settings.new("org.cinnamon").get_strv("enabled-applets") if a.split(":")[3] == "menu@cinnamon.org"]
+        except (IndexError, GLib.Error):
+            return []
+
+    def current_logo(self):
+        for i in self.menu_instances():
+            try:
+                d = json.load(open(os.path.expanduser(f"~/.config/cinnamon/spices/menu@cinnamon.org/{i}.json")))
+                return d["menu-icon"]["value"] if d["menu-custom"]["value"] else ""
+            except (OSError, ValueError, KeyError):
+                pass
+        return ""
+
+    def set_logo(self, icon):
+        """Changes at once and stays. As in Cinnamon's own settings: write the applet's file, then tell it to read it."""
+        for i in self.menu_instances():
+            path = os.path.expanduser(f"~/.config/cinnamon/spices/menu@cinnamon.org/{i}.json")
+            try:
+                d = json.load(open(path))
+                d["menu-icon"]["value"], d["menu-custom"]["value"] = icon, True
+                with open(path + ".tmp", "w") as fh:
+                    json.dump(d, fh, indent=4)
+                os.replace(path + ".tmp", path)
+            except (OSError, ValueError, KeyError) as e:
+                self.status.set_text(f"Could not change the logo: {e}")
+                continue
+            subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon", "--method",
+                            "org.Cinnamon.updateSetting", "menu@cinnamon.org", i, "menu-icon", json.dumps(icon)], capture_output=True)
+
+    def logo_section(self, box):
+        if not self.menu_instances():
+            return
+        cur = self.current_logo()
+        row = Gtk.Box(spacing=0); row.get_style_context().add_class("linked")
+        first, theme = None, Gtk.IconTheme.get_default()
+        self.logo_btns = {}
+        for name, label in self.LOGOS:
+            if not theme.has_icon(name):
+                continue
+            b = Gtk.RadioButton.new_from_widget(first); first = first or b
+            b.set_mode(False); b.set_tooltip_text(label); b.add(Gtk.Image.new_from_icon_name(name, Gtk.IconSize.LARGE_TOOLBAR))
+            self.logo_btns[name] = b; row.pack_start(b, False, False, 0)
+        hidden = Gtk.RadioButton.new_from_widget(first)     # stands for "a picture of your own"
+        (self.logo_btns[cur] if cur in self.logo_btns else hidden).set_active(True)
+        for name, b in self.logo_btns.items():
+            b.connect("toggled", lambda b_, n=name: b_.get_active() and self.set_logo(n))
+        pick = Gtk.Button(label="Choose a picture…"); pick.get_style_context().add_class("mm-soft")
+
+        def choose(*_):
+            dlg = Gtk.FileChooserDialog(title="Choose a picture for the logo", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose", Gtk.ResponseType.OK)
+            flt = Gtk.FileFilter(); flt.set_name("SVG, PNG")
+            for pat in ("*.svg", "*.png", "*.SVG", "*.PNG"):
+                flt.add_pattern(pat)
+            dlg.add_filter(flt)
+            path = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
+            dlg.destroy()
+            if not path:
+                return
+            try:   # kept as our own copy, under a new name so the menu bar reads it again
+                data = open(path, "rb").read()
+                end = "-symbolic.svg" if path.lower().endswith("-symbolic.svg") else os.path.splitext(path)[1].lower()
+                keep = os.path.expanduser(f"~/.config/macmint/logo-{hashlib.sha1(data).hexdigest()[:10]}{end}")
+                os.makedirs(os.path.dirname(keep), exist_ok=True)
+                open(keep, "wb").write(data)
+            except OSError as e:
+                self.status.set_text(str(e)); return
+            hidden.set_active(True)
+            self.set_logo(keep)
+        pick.connect("clicked", choose)
+        both = Gtk.Box(spacing=8); both.pack_start(row, False, False, 0); both.pack_start(pick, False, False, 0)
+        self.section(box, "Logo")
+        self.card(box, [self.row("Menu logo", both, "The button in the left corner · changes at once · a square SVG or PNG looks best")])
+
     def page_menubar(self):
         box = self.page("Menu bar")
         cur_hide = gget("org.cinnamon", "panels-autohide", "['1:false']")
@@ -1485,6 +1566,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             b_.connect("toggled", lambda b: b.get_active() and self.preview_autohide())
         self.section(box, "Visibility")
         self.card(box, [self.row("Show the menu bar", hseg, "Auto-hide: it slides away and comes back when the pointer touches the top of the screen · Smart hide: only while a window is in its way")])
+        self.logo_section(box)
         self.section(box, "Size")
         r_shape = self.row("Shape", self.pb_shape_row, "Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons")
         r_border = self.row("Accent border", self.pb_border, "Experimental · a frame in your accent color around the islands and the screen edges")
