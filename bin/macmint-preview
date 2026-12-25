@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""MacMint Quick Look for Nemo: select a file, press Space.
+"""Peeky, MacMint's previewer for Nemo: select a file, press Space.
 
 Nemo already asks a previewer on the session bus (org.nemo.Preview) when Space is pressed. This answers in place of
 Mint's nemo-preview, for this user only, with the same quick look as the Shelf.
 
-  macmint-preview --enable    Nemo's Space key opens MacMint's quick look
+  macmint-preview --enable    Nemo's Space key opens Peeky
   macmint-preview --disable   back to Mint's own previewer
   macmint-preview             the service itself (started by D-Bus when Nemo first asks)
 """
@@ -101,7 +101,7 @@ def press(keysym):
 
 class Look(Gtk.Window):
     def __init__(self, gone):
-        super().__init__(title="Quick Look")
+        super().__init__(title="Peeky")
         self.uri = None
         self.gone = gone
         self.parent = None          # the Nemo window that asked

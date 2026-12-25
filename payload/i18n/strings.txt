@@ -3432,24 +3432,6 @@ Các icon bên phải: mạng, âm thanh, pin, khay
 右侧图标：网络、声音、电池、托盘
 오른쪽 아이콘: 네트워크, 소리, 배터리, 트레이
 
-Quick Look in Nemo
-Xem trước trong Nemo
-Nemo でクイックルック
-在 Nemo 中快速查看
-Nemo에서 훑어보기
-
-Select a file or folder and press Space to see what is inside
-Chọn file hoặc thư mục rồi bấm Space để xem bên trong
-ファイルやフォルダを選んで Space キーを押すと中身を表示
-选中文件或文件夹后按空格键查看内容
-파일이나 폴더를 선택하고 Space 키를 눌러 내용 보기
-
-Quick Look
-Xem nhanh
-クイックルック
-快速查看
-훑어보기
-
 Details
 Chi tiết
 詳細
@@ -3491,3 +3473,9 @@ Mở bằng ứng dụng khác…
 別のアプリで開く…
 用其他应用打开…
 다른 앱으로 열기…
+
+In Nemo, select a file or folder and press Space to see what is inside
+Trong Nemo, chọn file hoặc thư mục rồi bấm Space để xem bên trong
+Nemoでファイルやフォルダーを選び、Spaceキーで中身を表示
+在 Nemo 中选择文件或文件夹，按空格键查看内容
+Nemo에서 파일이나 폴더를 선택하고 스페이스를 누르면 내용을 봅니다
