@@ -4,7 +4,8 @@ build(note, path=…, uri=…, text=…) -> (title, widget, big)
 The widget fills whatever room it is given. note(text) writes the line of details under it (also later, when something
 that takes a while is ready). big says whether it deserves a large window.
 """
-import io, os, shutil, subprocess, tarfile, tempfile, threading, time, zipfile
+import io, math, os, shutil, subprocess, tarfile, tempfile, threading, time, zipfile
+import cairo
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
@@ -33,66 +34,6 @@ def plural(n, word):
 
 
 # ---------------------------------------------------------------- widgets
-
-class Fit(Gtk.DrawingArea):
-    """A picture that follows the size of the window (small ones grow at most four times)."""
-
-    def __init__(self, pixbuf):
-        super().__init__()
-        self.pixbuf = pixbuf
-        self.zoom = 1.0
-        self.set_size_request(120, 90)
-        self.connect("draw", self.paint)
-
-    def paint(self, _w, cr):
-        a = self.get_allocation()
-        w, h = self.pixbuf.get_width(), self.pixbuf.get_height()
-        z = self.zoom
-        if z > 1:           # the area itself is z times the room, so fitting it is the zoom
-            k = min(a.width / w, a.height / h, 4.0 * z)
-        else:
-            k = min(a.width / w, a.height / h, 4.0) * z
-        cr.translate((a.width - w * k) / 2, (a.height - h * k) / 2)
-        cr.scale(k, k)
-        Gdk.cairo_set_source_pixbuf(cr, self.pixbuf, 0, 0)
-        cr.paint()
-        return False
-
-
-class Pages(Gtk.DrawingArea):
-    """Pages one under the other, as wide as the window at 100%."""
-    GAP = 10
-
-    def __init__(self, pixbufs):
-        super().__init__()
-        self.pages = pixbufs
-        self.zoom = 1.0
-        self.asked = None
-        self.connect("draw", self.paint)
-        self.connect("size-allocate", self.fit)
-
-    def room(self):
-        return self.get_parent().get_allocated_width() if self.get_parent() else self.get_allocated_width()
-
-    def fit(self, *_):
-        width = int(self.room() * self.zoom)
-        total = sum(int(p.get_height() * width / p.get_width()) + self.GAP for p in self.pages)
-        want = (width if self.zoom > 1 else -1, total)
-        if self.asked is None or want[0] != self.asked[0] or abs(total - self.asked[1]) > 2:
-            self.asked = want
-            GLib.idle_add(lambda: self.set_size_request(*want) and False)
-        self.queue_draw()
-
-    def paint(self, _w, cr):
-        width, y = self.room() * self.zoom, 0
-        x = max(self.get_allocated_width() - width, 0) / 2
-        for p in self.pages:
-            k = width / p.get_width()
-            cr.save(); cr.translate(x, y); cr.scale(k, k)
-            Gdk.cairo_set_source_pixbuf(cr, p, 0, 0); cr.paint(); cr.restore()
-            y += int(p.get_height() * k) + self.GAP
-        return False
-
 
 class Player(Gtk.Box):
     """Video or sound, with a play button and a position bar. Nothing plays until asked."""
@@ -195,8 +136,9 @@ LEVELS = (0.5, 0.67, 0.8, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0)
 class Zoom(Gtk.Box):
     """- 100% + : the buttons, Ctrl + wheel over what is shown, and Ctrl with + - 0."""
 
-    def __init__(self, apply):
+    def __init__(self, apply, canvas=None):
         super().__init__()
+        self.canvas = canvas
         self.get_style_context().add_class("linked")
         self.apply, self.at, self.turned = apply, LEVELS.index(1.0), 0.0
         self.label = Gtk.Label(label="100%", width_chars=5)
@@ -209,12 +151,16 @@ class Zoom(Gtk.Box):
         self.window = self.handler = None
         self.connect("map", self.listen)
         self.connect("destroy", self.forget)
+        if canvas:
+            canvas.on_level = lambda z: self.label.set_text(f"{round(z * 100)}%")
 
     @property
     def level(self):
         return LEVELS[self.at]
 
     def step(self, by):
+        if self.canvas:
+            return self.canvas.step(by)
         at = LEVELS.index(1.0) if by == 0 else min(max(self.at + by, 0), len(LEVELS) - 1)
         if at != self.at:
             self.at = at
@@ -258,85 +204,227 @@ class Zoom(Gtk.Box):
 
 
 def zoomed(widget):
-    """A content widget with its zoom buttons above it. widget.mm_zoom(level) resizes, widget.mm_watch gets the wheel."""
+    """A content widget with its zoom buttons above it. widget.mm_zoom(level) resizes and widget.mm_watch gets the wheel;
+    a canvas (widget.mm_canvas) does both itself."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-    zoom = Zoom(widget.mm_zoom)
+    canvas = getattr(widget, "mm_canvas", None)
+    zoom = Zoom(None if canvas else widget.mm_zoom, canvas)
     zoom.set_halign(Gtk.Align.END)
-    zoom.watch(widget.mm_watch)
+    if not canvas:
+        zoom.watch(widget.mm_watch)
     box.pack_start(zoom, False, False, 0)
     box.pack_start(widget, True, True, 0)
     return box
 
 
-def keep_middle(scroller, resize):
-    """Resize what is inside, keeping the same spot in the middle."""
-    spots = []
-    for adj in (scroller.get_hadjustment(), scroller.get_vadjustment()):
-        spots.append((adj, (adj.get_value() + adj.get_page_size() / 2) / max(adj.get_upper(), 1)))
-    resize()
+class Canvas(Gtk.DrawingArea):
+    """A picture, or the pages of a document one under the other. At 100% a picture fits the window (small ones grow at
+    most four times) and pages are as wide as it. Zooming glides and keeps the spot under the pointer where it is.
 
-    def back():
-        for adj, f in spots:
-            adj.set_value(f * adj.get_upper() - adj.get_page_size() / 2)
-        return False
-    GLib.timeout_add(30, back)
+    Everything is laid out once at 100% (self.boxes) and drawn scaled by self.z; the adjustments hold how far it is moved.
+    Only what can be seen is drawn, from a copy of each picture made once, near the size it is shown at."""
+    GAP = 10
 
+    def __init__(self, pixbufs, paged):
+        super().__init__()
+        self.pages, self.paged = pixbufs, paged
+        self.z = self.target = 1.0
+        self.view = (1, 1)
+        self.boxes, self.size = [], (1, 1)
+        self.copies = {}                    # page -> (how many times halved, surface)
+        self.ticking = 0
+        self.anchor = (0, 0)
+        self.turning = None                 # where a drag started
+        self.on_level = lambda z: None
+        self.hadj, self.vadj = Gtk.Adjustment(), Gtk.Adjustment()
+        for adj in (self.hadj, self.vadj):
+            adj.connect("value-changed", lambda *_: self.queue_draw())
+        self.set_size_request(120, 90)
+        self.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK | Gdk.EventMask.BUTTON_PRESS_MASK
+                        | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK)
+        self.connect("size-allocate", self.resized)
+        self.connect("draw", self.paint)
+        self.connect("scroll-event", self.wheel)
+        self.connect("button-press-event", self.press)
+        self.connect("motion-notify-event", self.drag)
+        self.connect("button-release-event", lambda *_: setattr(self, "turning", None))
 
-def drag_to_move(area, scroller):
-    start = {}
+    # ---- where things are
+    def layout(self):
+        width, height = self.view
+        if self.paged:
+            y, self.boxes = 0.0, []
+            for p in self.pages:
+                h = p.get_height() * width / p.get_width()
+                self.boxes.append((0.0, y, width, h)); y += h + self.GAP
+            self.size = (width, max(y - self.GAP, 1))
+        else:
+            p = self.pages[0]
+            k = min(width / p.get_width(), height / p.get_height(), 4.0)
+            self.size = (p.get_width() * k, p.get_height() * k)
+            self.boxes = [(0.0, 0.0, *self.size)]
 
-    def press(_w, ev):
+    def pad(self, z):
+        """Room left around the content when it is smaller than the window."""
+        return (max((self.view[0] - self.size[0] * z) / 2, 0.0),
+                0.0 if self.paged else max((self.view[1] - self.size[1] * z) / 2, 0.0))
+
+    def spot(self, x, y):
+        """The point of the content (at 100%) that is at x, y of the window."""
+        px, py = self.pad(self.z)
+        return (x - px + self.hadj.get_value()) / self.z, (y - py + self.vadj.get_value()) / self.z
+
+    def put(self, spot, x, y):
+        """Move so that this point of the content is at x, y of the window, as far as the edges allow."""
+        for adj, at, where, size, room, pad in zip((self.hadj, self.vadj), spot, (x, y), self.size, self.view, self.pad(self.z)):
+            upper = max(size * self.z, room)
+            value = min(max(at * self.z + pad - where, 0.0), upper - room)
+            adj.configure(value, 0.0, upper, 40.0, room * 0.9, room)
+        self.queue_draw()
+
+    def resized(self, _w, a):
+        view = (max(a.width, 1), max(a.height, 1))
+        if view == self.view and self.boxes:
+            return
+        middle = self.spot(self.view[0] / 2, self.view[1] / 2 if self.boxes else 0)
+        old = self.size
+        self.view = view
+        self.layout()
+        if old == (1, 1):
+            self.put((0, 0), 0, 0)
+        else:
+            self.put((middle[0] * self.size[0] / old[0], middle[1] * self.size[1] / old[1]), view[0] / 2, view[1] / 2)
+
+    # ---- zoom
+    def set_zoom(self, z):
+        x, y = self.anchor
+        spot = self.spot(x, y)
+        self.z = z
+        self.put(spot, x, y)
+
+    def zoom_to(self, z, x=None, y=None):
+        z = min(max(z, LEVELS[0]), LEVELS[-1])
+        self.anchor = (self.view[0] / 2 if x is None else x, self.view[1] / 2 if y is None else y)
+        self.target = z
+        self.on_level(z)
+        if not self.get_realized():
+            self.set_zoom(z)
+        elif not self.ticking:
+            self.ticking, self.then = self.add_tick_callback(self.glide), None
+
+    def glide(self, _w, clock):
+        now = clock.get_frame_time()
+        passed = 0.016 if self.then is None else min((now - self.then) / 1e6, 0.05)
+        self.then = now
+        left = math.log(self.target / self.z) * math.exp(-passed / 0.045)
+        if abs(left) < 0.004:
+            self.ticking = 0
+            self.set_zoom(self.target)
+            return False
+        self.set_zoom(self.target / math.exp(left))
+        return True
+
+    def step(self, by):
+        """The next of the usual sizes, for the buttons and keys."""
+        if by > 0:
+            self.zoom_to(next((l for l in LEVELS if l > self.target * 1.01), LEVELS[-1]))
+        elif by < 0:
+            self.zoom_to(next((l for l in reversed(LEVELS) if l < self.target * 0.99), LEVELS[0]))
+        else:
+            self.zoom_to(1.0)
+
+    # ---- mouse
+    def wheel(self, _w, ev):
+        smooth = ev.direction == Gdk.ScrollDirection.SMOOTH
+        if smooth:
+            _ok, dx, dy = ev.get_scroll_deltas()
+        else:
+            dx = {Gdk.ScrollDirection.LEFT: -1, Gdk.ScrollDirection.RIGHT: 1}.get(ev.direction, 0)
+            dy = {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(ev.direction, 0)
+        if ev.state & Gdk.ModifierType.CONTROL_MASK:
+            if dy:
+                z = self.target * 1.2 ** -dy
+                if (self.target - 1) * (z - 1) < 0 or abs(z - 1) < 0.02:
+                    z = 1.0                 # stops at actual size on the way through
+                self.zoom_to(z, ev.x, ev.y)
+        else:
+            if ev.state & Gdk.ModifierType.SHIFT_MASK and not dx:
+                dx, dy = dy, 0
+            self.hadj.set_value(self.hadj.get_value() + dx * 60)
+            self.vadj.set_value(self.vadj.get_value() + dy * 60)
+        return True
+
+    def press(self, _w, ev):
         if ev.button == 1:
-            start.update(x=ev.x_root, y=ev.y_root, h=scroller.get_hadjustment().get_value(), v=scroller.get_vadjustment().get_value())
+            self.turning = (ev.x, ev.y, self.hadj.get_value(), self.vadj.get_value())
         return False
 
-    def move(_w, ev):
-        if start:
-            scroller.get_hadjustment().set_value(start["h"] - (ev.x_root - start["x"]))
-            scroller.get_vadjustment().set_value(start["v"] - (ev.y_root - start["y"]))
+    def drag(self, _w, ev):
+        if self.turning:
+            x, y, h, v = self.turning
+            self.hadj.set_value(h - (ev.x - x))
+            self.vadj.set_value(v - (ev.y - y))
         return False
-    area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK)
-    area.connect("button-press-event", press)
-    area.connect("motion-notify-event", move)
-    area.connect("button-release-event", lambda *_: start.clear())
+
+    # ---- drawing
+    def copy(self, i, width):
+        """The picture as a surface, halved while that still leaves more pixels than will be shown."""
+        pix, halved = self.pages[i], 0
+        while halved < 4 and pix.get_width() >> (halved + 1) >= width:
+            halved += 1
+        if i not in self.copies or self.copies[i][0] != halved:
+            small = pix if not halved else pix.scale_simple(max(pix.get_width() >> halved, 1),
+                                                            max(pix.get_height() >> halved, 1), GdkPixbuf.InterpType.BILINEAR)
+            surface = Gdk.cairo_surface_create_from_pixbuf(small, 1, None)
+            self.copies[i] = (halved, surface)
+        return self.copies[i][1]
+
+    def paint(self, _w, cr):
+        if not self.boxes:
+            return False
+        width, height = self.view
+        px, py = self.pad(self.z)
+        left, top = px - self.hadj.get_value(), py - self.vadj.get_value()
+        seen = []
+        for i, (x, y, w, h) in enumerate(self.boxes):
+            x, y, w, h = left + x * self.z, top + y * self.z, w * self.z, h * self.z
+            if y + h < 0 or y > height or x + w < 0 or x > width:
+                continue
+            seen.append(i)
+            surface = self.copy(i, w * self.get_scale_factor())
+            cr.save()
+            cr.translate(x, y)
+            cr.scale(w / surface.get_width(), h / surface.get_height())
+            cr.set_source_surface(surface, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+            cr.paint()
+            cr.restore()
+        for i in list(self.copies):         # a long document is not all kept in memory
+            if seen and not seen[0] - 2 <= i <= seen[-1] + 2:
+                del self.copies[i]
+        return False
+
+
+def canvas_view(pixbufs, paged):
+    area = Canvas(pixbufs, paged)
+    over = Gtk.Overlay()
+    over.add(area)
+    for adj, way, h, v in ((area.vadj, Gtk.Orientation.VERTICAL, Gtk.Align.END, Gtk.Align.FILL),
+                           (area.hadj, Gtk.Orientation.HORIZONTAL, Gtk.Align.FILL, Gtk.Align.END)):
+        bar = Gtk.Scrollbar(orientation=way, adjustment=adj, halign=h, valign=v, no_show_all=True, can_focus=False)
+        bar.get_style_context().add_class("overlay-indicator")
+        adj.connect("changed", lambda a, bar=bar: bar.set_visible(a.get_upper() > a.get_page_size() + 0.5))
+        over.add_overlay(bar)
+    over.mm_canvas = area
+    return over
 
 
 def picture_view(pixbuf):
-    """A picture that fills the window at 100%; larger than that it scrolls and can be dragged."""
-    area = Fit(pixbuf)
-    s = scrolled(area)
-
-    def size(*_):
-        room = s.get_child().get_allocation()
-        want = (int(room.width * area.zoom), int(room.height * area.zoom)) if area.zoom > 1 else (120, 90)
-        if want != tuple(area.get_size_request()):
-            GLib.idle_add(lambda: area.set_size_request(*want) and False)
-        area.queue_draw()
-
-    def zoom(level):
-        def resize():
-            area.zoom = level
-            size()
-        keep_middle(s, resize)
-    s.connect("size-allocate", size)
-    drag_to_move(area, s)
-    s.mm_zoom, s.mm_watch = zoom, area
-    return s
+    return canvas_view([pixbuf], False)
 
 
 def pages_view(pixbufs):
-    area = Pages(pixbufs)
-    s = scrolled(area)
-
-    def zoom(level):
-        def resize():
-            area.zoom = level
-            area.fit()
-        keep_middle(s, resize)
-    s.connect("size-allocate", lambda *_: area.fit())
-    drag_to_move(area, s)
-    s.mm_zoom, s.mm_watch = zoom, area
-    return s
+    return canvas_view(pixbufs, True)
 
 
 def letters(widget):
@@ -601,7 +689,31 @@ def text_view(text, path=None):
     view.set_left_margin(10); view.set_right_margin(10)
     view.get_buffer().set_text(text)
     s = scrolled(view)
-    s.mm_zoom, s.mm_watch = letters(view), view
+    size = letters(view)
+
+    held = {}                   # the line being kept in place while the wheel is still turning
+
+    def zoom(level):
+        """Bigger or smaller letters, with the line under the pointer (else the middle one) staying where it is."""
+        window = view.get_window(Gtk.TextWindowType.TEXT)
+        height = view.get_allocated_height()
+        x, y, at = view.get_allocated_width() / 2, height / 2, None
+        if window:
+            _w, px, py, _m = window.get_device_position(window.get_display().get_default_seat().get_pointer())
+            if 0 <= px < window.get_width() and 0 <= py < window.get_height():
+                x, y, at = px, py, (px, py)
+        now = GLib.get_monotonic_time()
+        # the text is laid out again a moment later: a quick second step must not measure the half-moved view
+        if not held or now - held["when"] > 600_000 or held["at"] != at:
+            _ok, spot = view.get_iter_at_location(*view.window_to_buffer_coords(Gtk.TextWindowType.TEXT, int(x), int(y)))
+            if held:
+                view.get_buffer().delete_mark(held["mark"])
+            held.update(mark=view.get_buffer().create_mark(None, spot, True), at=at, share=min(max(y / max(height, 1), 0.0), 1.0))
+        held["when"] = now
+        size(level)
+        # once the new letter size has been applied; scrolling at once would measure the old lines
+        GLib.timeout_add(40, lambda: view.scroll_to_mark(held["mark"], 0.0, True, 0.0, held["share"]) and False)
+    s.mm_zoom, s.mm_watch = zoom, view
     return s
 
 
