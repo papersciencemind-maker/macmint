@@ -404,7 +404,9 @@ class Shelf(Gtk.Window):
 
     # ---- out
     def make_source(self, widget, what, copy):
-        actions = Gdk.DragAction.COPY if copy else Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK
+        # Move offers nothing but moving: given a choice, Nemo copies whenever it no longer has the folder the file
+        # came from open
+        actions = Gdk.DragAction.COPY if copy else Gdk.DragAction.MOVE
         widget.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], actions)
         chosen = []
 
