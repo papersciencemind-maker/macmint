@@ -44,6 +44,10 @@ mathdisplay .sourceview { font-size: 2.1em; }
 
 mathconverter combobox button { border-radius: 9px; }
 
+/* Files (Nemo): smaller view buttons in the bottom bar, clear of the rounded corner */
+.nemo-window .toolbar:not(.primary-toolbar) > button { min-width: 16px; min-height: 16px; padding: 1px 4px; margin: 3px 1px; border-radius: 6px; }
+.nemo-window .toolbar:not(.primary-toolbar) > button:first-child { margin-left: 8px; }
+
 /* the layout follows the window at once when its mode changes */
 .math-buttons > grid, .math-buttons button, mathdisplay, mathconverter, .bit-panel, clamp > grid > :first-child { transition: none; }
 """
@@ -129,10 +133,17 @@ def follow_theme():
 
 
 def main():
+    if sys.argv[1:] == ["refresh"]:       # after an update: bring a block that is already there up to date
+        try:
+            if BEGIN not in open(PATH, encoding="utf-8").read():
+                return
+        except (OSError, UnicodeDecodeError):
+            return
+        sys.argv[1:] = ["on"]
     if sys.argv[1:] == ["follow"]:
         return follow_theme()
     if sys.argv[1:] not in (["on"], ["off"]):
-        sys.exit("usage: macmint-appcss on|off|follow")
+        sys.exit("usage: macmint-appcss on|off|follow|refresh")
     if sys.argv[1] == "on":
         follow_theme()
     widen(sys.argv[1] == "on")

@@ -571,6 +571,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.restyle(); self.live_ready = True
         # make sure the running extension/applet are the current copies, so the menu bar settings are live
         threading.Thread(target=lambda: subprocess.run([PANELBG, "ensure"], capture_output=True), daemon=True).start()
+        subprocess.run([APPCSS, "refresh"], capture_output=True)
         self.sync_out()
 
     # ------------------------------------------------------------------ layout helpers
@@ -2134,7 +2135,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
     def quicklook_row(self):
         sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.quicklook_on())
         sw.connect("notify::active", lambda w, _p: self.quicklook_switch(w.get_active()))
-        return self.row("Quick Look in Nemo", sw, "Select a file or folder and press Space to see what is inside", left=badge("system-search-symbolic", 1))
+        hidden = self.chevron()                # takes the arrow's place, so the switch lines up with the others
+        hidden.set_opacity(0); hidden.set_sensitive(False); hidden.set_tooltip_text(None)
+        right = Gtk.Box(spacing=10); right.pack_start(sw, False, False, 0); right.pack_start(hidden, False, False, 0)
+        return self.row("Quick Look in Nemo", right, "Select a file or folder and press Space to see what is inside", left=badge("system-search-symbolic", 1))
 
     def shelf_row(self):
         d = self.shelf_load()

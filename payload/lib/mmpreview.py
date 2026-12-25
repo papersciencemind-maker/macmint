@@ -176,6 +176,175 @@ def table(rows):
     return scrolled(view)
 
 
+# ---------------------------------------------------------------- what is inside: a list, or pictures
+
+THUMB = 112
+THUMB_FILE = 25_000_000       # larger pictures keep their plain icon
+THUMB_ZIP, THUMB_TOOL = 300, 60     # how many get a picture; 7z and unrar start once per file
+PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".tif", ".tiff", ".avif", ".heic", ".ico")
+VIEW_FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "macmint", "preview-view")
+
+
+def saved_view():
+    try:
+        with open(VIEW_FILE) as f:
+            return "icons" if f.read().strip() == "icons" else "list"
+    except OSError:
+        return "list"
+
+
+def save_view(view):
+    try:
+        os.makedirs(os.path.dirname(VIEW_FILE), exist_ok=True)
+        with open(VIEW_FILE, "w") as f:
+            f.write(view)
+    except OSError:
+        pass
+
+
+def small(data):
+    """A thumbnail from the bytes of a picture, or None."""
+    try:
+        loader = GdkPixbuf.PixbufLoader()
+
+        def fit(l, w, h):
+            k = min(THUMB / w, THUMB / h, 1.0)
+            l.set_size(max(int(w * k), 1), max(int(h * k), 1))
+        loader.connect("size-prepared", fit)
+        loader.write(data); loader.close()
+        pix = loader.get_pixbuf()
+        return pix.apply_embedded_orientation() if pix else None
+    except GLib.Error:
+        return None
+
+
+def folder_thumbs(folder, wanted):
+    """(row, picture) for the pictures, videos and PDFs of a folder."""
+    for i, (name, size, _isdir) in wanted[:THUMB_ZIP]:
+        path = os.path.join(folder, name)
+        ctype = Gio.content_type_guess(path, None)[0]
+        data = None
+        try:
+            if not os.path.isfile(path):
+                continue
+            if name.lower().endswith(PICTURES) and size is not None and size < THUMB_FILE:
+                with open(path, "rb") as f:
+                    data = f.read()
+            elif ctype.startswith("video/") and shutil.which("ffmpegthumbnailer"):
+                data = run_tool(["ffmpegthumbnailer", "-i", path, "-o", "-", "-c", "png", "-s", str(THUMB)], 15).stdout
+            elif ctype == "application/pdf" and shutil.which("pdftoppm"):
+                data = run_tool(["pdftoppm", "-png", "-singlefile", "-scale-to", str(THUMB), path], 15).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        yield i, data
+
+
+def archive_thumbs(path, reader, wanted):
+    """(row, picture bytes) for the pictures inside an archive; nothing is unpacked to disk."""
+    wanted = [(i, e) for i, e in wanted if e[0].lower().endswith(PICTURES) and e[1] is not None and e[1] < THUMB_FILE]
+    try:
+        if reader is zip_rows:
+            with zipfile.ZipFile(path) as z:
+                for i, (name, _s, _d) in wanted[:THUMB_ZIP]:
+                    try:
+                        yield i, z.read(name)
+                    except (RuntimeError, zipfile.BadZipFile, KeyError, NotImplementedError):
+                        pass      # this one is encrypted or damaged
+        elif reader is tar_rows:
+            names = {e[0]: i for i, e in wanted[:THUMB_ZIP]}
+            with tarfile.open(path) as t:       # one pass: a compressed tar cannot jump about
+                for m in t:
+                    if m.name in names and m.isfile():
+                        yield names.pop(m.name), t.extractfile(m).read()
+                    if not names:
+                        break
+        else:
+            for i, (name, _s, _d) in wanted[:THUMB_TOOL]:
+                if reader is rar_rows:
+                    args = ["unrar", "p", "-inul", "-p-", "--", path, name]
+                else:
+                    args = ["7z", "x", "-so", "-p", "--", path, name]
+                yield i, run_tool(args, 20).stdout
+    except (OSError, tarfile.TarError, zipfile.BadZipFile, subprocess.SubprocessError) as e:
+        print("preview:", e)
+
+
+def pictures(entries, thumbs):
+    """A grid of icons; the pictures replace the icons one by one as they are read."""
+    store = Gtk.ListStore(GdkPixbuf.Pixbuf, str, str)
+    theme, cache = Gtk.IconTheme.get_default(), {}
+
+    def type_icon(name, isdir):
+        ctype = "inode/directory" if isdir else Gio.content_type_guess(name, None)[0]
+        if ctype not in cache:
+            found = theme.lookup_by_gicon(Gio.content_type_get_icon(ctype), 64, Gtk.IconLookupFlags.FORCE_SIZE)
+            try:
+                cache[ctype] = found.load_icon() if found else None
+            except GLib.Error:
+                cache[ctype] = None
+        return cache[ctype]
+
+    shown = entries[:LIST_LIMIT]
+    files = [(i, e) for i, e in enumerate(shown) if not e[2]]
+    rows = {}
+    for i, (name, _size, isdir) in sorted(enumerate(shown), key=lambda x: (not x[1][2], x[1][0].lower())):
+        if isdir and "/" in name.rstrip("/") and files:
+            continue             # inside an archive the folders only get in the way of the pictures
+        rows[i] = store.append([type_icon(name, isdir), os.path.basename(name.rstrip("/")), GLib.markup_escape_text(name)])
+    view = Gtk.IconView(model=store, pixbuf_column=0, text_column=1, tooltip_column=2)
+    view.set_item_width(THUMB + 12); view.set_selection_mode(Gtk.SelectionMode.NONE)
+    gone = []
+    view.connect("destroy", lambda *_: gone.append(True))
+
+    def put(i, pix):
+        if not gone and i in rows:
+            store.set_value(rows[i], 0, pix)
+        return False
+
+    def run():
+        for i, data in thumbs(files):
+            if gone:
+                return
+            pix = small(data) if data else None
+            if pix:
+                GLib.idle_add(put, i, pix)
+
+    threading.Thread(target=run, daemon=True).start()
+    return scrolled(view)
+
+
+def contents(entries, thumbs, marks=False):
+    """What a folder or an archive holds, as a list (names and sizes) or as pictures; the choice is remembered.
+    entries: [(name, size or None, is it a folder)]; thumbs(rows) yields (row number, picture bytes)."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    stack = Gtk.Stack()
+    rows = [((("📁 " if d else "📄 ") if marks else "") + n, s) for n, s, d in entries]
+    stack.add_named(table(rows or [("—", None)]), "list")
+    bar = Gtk.Box(halign=Gtk.Align.END); bar.get_style_context().add_class("linked")
+    first = None
+    for key, icon_name, tip in (("list", "view-list-symbolic", "Details"), ("icons", "view-grid-symbolic", "Thumbnails")):
+        b = Gtk.RadioButton.new_from_widget(first); first = first or b
+        b.set_mode(False); b.set_can_focus(False); b.set_tooltip_text(tip)
+        b.add(Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.MENU))
+        bar.pack_start(b, False, False, 0)
+
+        def chosen(button, key=key, save=True):
+            if not button.get_active():
+                return
+            if key == "icons" and not stack.get_child_by_name("icons"):
+                grid = pictures(entries, thumbs); grid.show_all()
+                stack.add_named(grid, "icons")
+            stack.set_visible_child_name(key)
+            if save:
+                save_view(key)
+        b.connect("toggled", chosen)
+        if key == saved_view() and key == "icons":
+            GLib.idle_add(lambda b=b: b.set_active(True) and False)
+    box.pack_start(bar, False, False, 0)
+    box.pack_start(stack, True, True, 0)
+    return box
+
+
 def text_view(text, path=None):
     try:
         gi.require_version("GtkSource", "4")
@@ -397,13 +566,13 @@ def build(note, path=None, uri=None, text=None):
     if os.path.isdir(path):
         try:
             entries = sorted(os.scandir(path), key=lambda e: (not e.is_dir(), e.name.lower()))
-            rows = [(("📁 " if e.is_dir() else "📄 ") + e.name, None if e.is_dir() else e.stat().st_size)
+            rows = [(e.name, None if e.is_dir() else e.stat().st_size, e.is_dir())
                     for e in entries if not e.name.startswith(".")]
         except OSError:
             note(when)
             return name, icon("inode/directory"), False
         note(f"{plural(len(rows), 'item')} · {when}")
-        return name, table(rows or [("—", None)]), True
+        return name, contents(rows, lambda wanted: folder_thumbs(path, wanted), marks=True), True
 
     ctype = Gio.content_type_guess(path, None)[0]
     ext = os.path.splitext(name.lower())[1]
@@ -438,7 +607,10 @@ def build(note, path=None, uri=None, text=None):
             return name, later(note, lambda: deb_rows(path), lambda got: (table(got[0]), got[1]), plain, details), True
         elif archive_reader(name):
             reader = archive_reader(name)
-            return name, later(note, lambda: reader(path), lambda rows: (table(rows), plural(len(rows), "item")),
+            def listed(found):
+                entries = [(n, s, n.endswith("/")) for n, s in found]
+                return contents(entries, lambda wanted: archive_thumbs(path, reader, wanted)), plural(len(found), "item")
+            return name, later(note, lambda: reader(path), listed,
                                lambda: locked(ctype), details), True
         else:
             with open(path, "rb") as f:
