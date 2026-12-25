@@ -60,6 +60,117 @@ class CalcMode {
 
 let calc = null;
 
+// Split screen: dragging the edge two windows share resizes both, as on macOS and Windows. Cinnamon has no such link, so
+// while one window is being resized, the windows on the other side of that edge (and the ones stacked in line with it) follow.
+// Only windows that sit in a split count: ones holding at least two sides of the work area (a half, a quarter, a third).
+class LinkedResize {
+    constructor() {
+        this.drag = null
+        this.sigs = [global.display.connect("grab-op-begin", (...a) => this.begin(a[a.length - 2], a[a.length - 1])),
+                     global.display.connect("grab-op-end", () => this.end())]
+    }
+
+    rect(win) {
+        let r = win.get_frame_rect()
+        return [r.x, r.y, r.x + r.width, r.y + r.height]   // left, top, right, bottom
+    }
+
+    inSplit(win) {
+        if (!win || win.minimized || win.get_window_type() !== Meta.WindowType.NORMAL || !win.allows_resize()) return false
+        if (win.get_maximized() === Meta.MaximizeFlags.BOTH) return false
+        let wa = win.get_work_area_current_monitor(), r = this.rect(win), near = 48
+        let held = [r[0] - wa.x, r[1] - wa.y, wa.x + wa.width - r[2], wa.y + wa.height - r[3]].filter(d => Math.abs(d) <= near)
+        return held.length >= 2
+    }
+
+    // which edges this grab drags: 0 left, 1 top, 2 right, 3 bottom
+    edges(op) {
+        let name = Object.keys(Meta.GrabOp).find(k => /RESIZING_[NSEW]+$/.test(k) && Meta.GrabOp[k] === (op & ~1024))
+        if (!name) return []
+        let at = { W: 0, N: 1, E: 2, S: 3 }
+        return name.split("_").pop().split("").map(c => at[c])
+    }
+
+    begin(win, op) {
+        this.end()
+        try {
+            let edges = this.edges(op)
+            if (!edges.length || !this.inSplit(win)) return
+            let others = global.display.list_windows(0).filter(w => w !== win && w.get_workspace() === win.get_workspace()
+                && w.get_monitor() === win.get_monitor() && this.inSplit(w))
+            let start = this.rect(win), follow = new Map(), near = 24
+            for (let e of edges) {
+                let far = (e + 2) % 4, out = e >= 2 ? 1 : -1
+                let along = e % 2 ? [0, 2] : [1, 3]
+                let touches = (a, b) => Math.min(a[along[1]], b[along[1]]) - Math.max(a[along[0]], b[along[0]]) > 40
+                // across the edge: their facing side starts where ours ends (with the gap between them)
+                let across = others.filter(w => {
+                    let r = this.rect(w), d = (r[far] - start[e]) * out
+                    return d >= -near && d <= near && touches(r, start)
+                })
+                if (!across.length) continue
+                // our side of it: windows ending on the same line, next to one of those
+                let beside = others.filter(w => !across.includes(w) && Math.abs(this.rect(w)[e] - start[e]) <= near
+                    && across.some(a => touches(this.rect(a), this.rect(w))))
+                for (let [list, side] of [[across, far], [beside, e]]) for (let w of list) {
+                    if (!follow.has(w)) follow.set(w, { start: this.rect(w), sides: [] })
+                    let f = follow.get(w)
+                    f.sides.push([side, e, f.start[side] - start[e]])
+                }
+            }
+            if (!follow.size) return
+            this.drag = { win: win, start: start, follow: follow, later: 0 }
+            this.drag.ids = [win.connect("size-changed", () => this.soon()), win.connect("position-changed", () => this.soon())]
+        } catch (e) { global.logError(e) }
+    }
+
+    soon() {
+        let d = this.drag
+        if (!d || d.later) return
+        d.later = Meta.later_add(Meta.LaterType.BEFORE_REDRAW, () => { d.later = 0; if (this.drag === d) this.apply(); return false })
+    }
+
+    apply() {
+        try {
+            let now = this.rect(this.drag.win)
+            this.drag.follow.forEach((f, w) => {
+                let r = f.start.slice()
+                for (let [side, edge, off] of f.sides) if (now[edge] !== this.drag.start[edge]) r[side] = now[edge] + off
+                let cur = this.rect(w)
+                if (r.every((v, i) => v === cur[i])) return
+                if (w.tile_mode !== undefined && w.tile_mode !== Meta.TileMode.NONE) w.unmaximize(3)   // a tiled window ignores move_resize_frame
+                w.move_resize_frame(true, r[0], r[1], Math.max(1, r[2] - r[0]), Math.max(1, r[3] - r[1]))
+            })
+        } catch (e) { global.logError(e) }
+    }
+
+    end() {
+        let d = this.drag
+        if (!d) return
+        this.apply()
+        this.drag = null
+        if (d.later) Meta.later_remove(d.later)
+        d.ids.forEach(i => d.win.disconnect(i))
+        // remember the new places, so Super+Arrow still knows which part of the screen each window is in
+        let all = [d.win, ...d.follow.keys()]
+        Mainloop.timeout_add(250, () => {
+            for (let w of all) try {
+                if (!w._mm_rect) continue
+                let r = w.get_frame_rect()
+                w._mm_rect = [r.x, r.y, r.width, r.height]
+            } catch (e) {}
+            return false
+        })
+    }
+
+    destroy() {
+        this.end()
+        this.sigs.forEach(i => global.display.disconnect(i))
+    }
+}
+
+let linked = null;
+
 class TileGap {
     constructor() {
         this.cfg = { enabled: false, gap: 12, edges: true }
@@ -252,10 +363,12 @@ function hookQ() {
 function init() {}
 function enable() {
     ext = new TileGap(); calc = new CalcMode()
+    try { linked = new LinkedResize() } catch (e) { global.logError(e) }
     try { unhookQ = hookQ() } catch (e) { global.logError(e) }
 }
 function disable() {
     if (unhookQ) { unhookQ(); unhookQ = null }
     if (ext) { ext.destroy(); ext = null }
     if (calc) { calc.destroy(); calc = null }
+    if (linked) { linked.destroy(); linked = null }
 }
