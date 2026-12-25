@@ -3677,3 +3677,33 @@ Chủ sở hữu
 所有者
 所有者
 소유자
+
+Button size
+Cỡ nút
+ボタンの大きさ
+按钮大小
+버튼 크기
+
+Button spacing
+Khoảng cách nút
+ボタンの間隔
+按钮间距
+버튼 간격
+
+The first button stays where it is
+Nút đầu tiên giữ nguyên vị trí
+最初のボタンは位置が変わりません
+第一个按钮位置不变
+첫 번째 버튼은 제자리에 있습니다
+
+Preview
+Xem trước
+プレビュー
+预览
+미리보기
+
+Open windows change at once. Apps that draw their own title bar change the next time they start
+Cửa sổ đang mở đổi ngay. App tự vẽ thanh tiêu đề sẽ đổi ở lần mở sau
+開いているウインドウはすぐ変わります。独自のタイトルバーを持つアプリは次回起動時に変わります
+已打开的窗口立即改变。自绘标题栏的应用下次启动时改变
+열린 창은 바로 바뀝니다. 제목 표시줄을 직접 그리는 앱은 다음에 실행할 때 바뀝니다

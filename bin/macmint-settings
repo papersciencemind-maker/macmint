@@ -69,6 +69,21 @@ def squircle(cr, x, y, w, h, r, n=3.0, k=1.5):
     cr.close_path()
 
 
+_kit = []
+
+
+def button_kit():
+    """macmint-buttons, as a module: the same pictures and settings as the command."""
+    if not _kit:
+        from importlib.machinery import SourceFileLoader
+        from importlib.util import module_from_spec, spec_from_loader
+        loader = SourceFileLoader("macmint_buttons", BUTTONS)
+        module = module_from_spec(spec_from_loader("macmint_buttons", loader))
+        loader.exec_module(module)
+        _kit.append(module)
+    return _kit[0]
+
+
 def one_of(buttons):
     """Make toggle buttons behave as one choice. Not RadioButtons drawn as buttons: GTK redraws those without end
     (some 60 times a second, a whole processor core on a small laptop)."""
@@ -852,6 +867,23 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             bt.connect("toggled", lambda b: b.get_active() and (self.preview_theme(), self.preview_buttons()))
         for bt in self.layout_btns.values():
             bt.connect("toggled", lambda b: b.get_active() and self.preview_buttons())
+        kit = button_kit()
+        now = kit.window_get()
+        self.btn_size = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, *kit.SIZES, 1)
+        self.btn_gap = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, *kit.GAPS, 1)
+        for scale, value in ((self.btn_size, s.get("button_size") or now["size"]), (self.btn_gap, s.get("button_gap") or now["gap"])):
+            scale.set_value(value)
+            scale.set_size_request(180, -1); scale.set_value_pos(Gtk.PositionType.RIGHT)
+            scale.connect("format-value", lambda sc, v: f"{int(v)} px")
+            scale.connect("value-changed", lambda *_: self.preview_window_buttons())
+        self.btn_show = Gtk.DrawingArea(); self.btn_show.set_size_request(230, 40)
+        self.btn_show.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.btn_at, self.btn_cache = None, {}
+        self.btn_show.connect("draw", self.paint_buttons)
+        self.btn_show.connect("motion-notify-event", lambda _w, e: self.point_buttons(e.x))
+        self.btn_show.connect("leave-notify-event", lambda *_: self.point_buttons(None))
+        for bt in [*self.bstyle_btns.values(), *self.layout_btns.values()]:
+            bt.connect("toggled", lambda b: b.get_active() and self.preview_window_buttons())
         try:
             cur_h = int(gget("org.cinnamon", "panels-height", "['1:35']").split(":")[1].strip("']\" "))
         except Exception:
@@ -959,9 +991,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
         self.pb_strength.connect("value-changed", lambda *_: self.preview_panelbg())
         self.pb_tshadow.connect("value-changed", lambda *_: self.preview_panelbg())
+        fold, self._fold = getattr(self, "_fold", False), False      # the sample must be in sight with its controls
         self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
-                        self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_outw, r_out,
+                        self.row("Button size", self.btn_size), self.row("Button spacing", self.btn_gap, "The first button stays where it is"),
+                        self.row("Preview", self.btn_show, "Open windows change at once. Apps that draw their own title bar change the next time they start")])
+        self._fold = fold
+        self.card(box, [self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_outw, r_out,
                         r_sh, r_shsize, r_shoff, r_shop, r_shcol])
         # apps that draw their own frame must not get a second one from the Rounded Corners extension
         self.rc_extra = list(s["rc_exclude"]) if isinstance(s.get("rc_exclude"), list) else ["ugeeTablet"]
@@ -1243,6 +1279,61 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             return st, cur
         return st, [(f"{x.split(':')[0]}:{h}" if x.split(":")[0] == "1" else x) for x in cur]
 
+    # ---- the title bar buttons: a sample here, and the real windows at the same moment
+    def point_buttons(self, x):
+        self.btn_at = x
+        self.btn_show.queue_draw()
+        return False
+
+    def paint_buttons(self, area, cr):
+        kit = button_kit()
+        style, size, gap = self.get_bstyle(), int(self.btn_size.get_value()), int(self.btn_gap.get_value())
+        right = self.get_buttons() == "right"
+        w, h = area.get_allocated_width(), area.get_allocated_height()
+        dark = self.dark.get_active()
+        r = 8
+        cr.new_sub_path()
+        for cx, cy, a in ((w - r, r, -1.5708), (w - r, h - r, 0), (r, h - r, 1.5708), (r, r, 3.1416)):
+            cr.arc(cx, cy, r, a, a + 1.5708)
+        cr.close_path()
+        cr.set_source_rgb(*((0.18, 0.18, 0.19) if dark else (0.87, 0.86, 0.85))); cr.fill()
+        kinds = ["minimize", "maximize", "close"] if right else ["close", "minimize", "maximize"]
+        wide = 3 * size + 2 * gap
+        x = w - kit.EDGE - wide if right else kit.EDGE
+        for kind in kinds:
+            over = self.btn_at is not None and x <= self.btn_at < x + size
+            key = (style, size, kind, "hover" if over else "")
+            if key not in self.btn_cache:
+                loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+                loader.write(kit.picture(kind, key[3], style, size).encode()); loader.close()
+                self.btn_cache[key] = loader.get_pixbuf()
+            Gdk.cairo_set_source_pixbuf(cr, self.btn_cache[key], x, (h - size) // 2); cr.paint()
+            x += size + gap
+        return False
+
+    def preview_window_buttons(self):
+        self.btn_show.queue_draw()
+        if not self.live_ready:
+            return
+        if getattr(self, "buttons_orig", None) is None:
+            self.buttons_orig = button_kit().window_get()
+        if getattr(self, "_buttons_timer", 0):
+            GLib.source_remove(self._buttons_timer)
+
+        def now():              # a slider sends many values: write the one it settles on
+            self._buttons_timer = 0
+            button_kit().window_set(self.get_bstyle(), int(self.btn_size.get_value()), int(self.btn_gap.get_value()))
+            return False
+        self._buttons_timer = GLib.timeout_add(90, now)
+
+    def buttons_restore(self):
+        if getattr(self, "_buttons_timer", 0):
+            GLib.source_remove(self._buttons_timer); self._buttons_timer = 0
+        orig = getattr(self, "buttons_orig", None)
+        if orig:
+            button_kit().window_set(orig["style"], orig["size"], orig["gap"])
+        self.buttons_orig = None
+
     def preview_height(self):
         """Menu bar height shows at once; closing without Apply puts it back."""
         if not self.live_ready:
@@ -1448,6 +1539,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.panelbg_orig = None
 
     def panel_restore(self, reload=True):
+        self.buttons_restore()
         orig = getattr(self, "panel_orig", None)
         if orig:
             subprocess.run([BUTTONS, "--panel-theme", orig] + ([] if reload else ["--no-reload"]), capture_output=True)
@@ -3245,6 +3337,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             "rc_exclude": list(self.rc_extra),
             "buttons": self.get_buttons(),
             "button_style": self.get_bstyle(),
+            "button_size": int(self.btn_size.get_value()),
+            "button_gap": int(self.btn_gap.get_value()),
             "panel": self.panelbg_value(), "menubar": self.menubar_value(), "popups": self.popup_value(), "tilegap": self.tilegap_value(),
             "wallpaper": self.sel_path if (self.sel_path and self.sel_path != self.wall_initial) else "",
             "albums": self.albums,

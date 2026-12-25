@@ -3,8 +3,14 @@
 
   macmint-buttons --base THEME --style glossy|symbols|grey|outline   build ~/.themes/THEME-btn<style> and print its name
   macmint-buttons --clean KEEP...                              remove button variants not in KEEP
+  macmint-buttons --window STYLE SIZE GAP                      title bar buttons: style, diameter and space between (px)
+  macmint-buttons --window-get                                 print them as JSON
   macmint-buttons --panel STYLE                                use the same style for the buttons in the panel (nudges that applet)
   macmint-buttons --panel-theme NAME [--no-reload]             set the panel applet's theme by name; --panel-get prints it
+
+Muffin draws title bars from GTK CSS (it reads no metacity pictures), so --window writes CSS: one file the MacMint
+extension loads into Cinnamon (changes at once), and a marked block in gtk-3.0/gtk.css for apps that draw their own title
+bar (next time they start). The leftmost button stays where it is whatever the size and spacing.
 
 The variant only carries the window frame (metacity-1) of THEME with different button pictures; the GTK theme is untouched.
   glossy   shaded, glossy buttons (the look of old Mac OS X)
@@ -12,7 +18,7 @@ The variant only carries the window frame (metacity-1) of THEME with different b
   grey     grey buttons that turn colour (with symbols) under the pointer
   outline  coloured rings that fill in under the pointer
 """
-import os, re, shutil, sys
+import json, os, re, shutil, sys
 
 THEMES = os.path.expanduser("~/.themes")
 KINDS = ("close", "minimize", "maximize", "unmaximize")
@@ -133,9 +139,108 @@ def panel_set(theme, reload=True):
     return True
 
 
+# ---------------------------------------------------------------- title bar buttons (CSS)
+
+CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+MM = os.path.join(CONFIG, "macmint")
+WINDOW_FILE, WINDOW_CSS = os.path.join(MM, "window-buttons.json"), os.path.join(MM, "window-buttons.css")
+PICTURE_DIR = os.path.join(MM, "buttons")
+APPS_CSS = os.path.join(CONFIG, "gtk-3.0", "gtk.css")
+BEGIN, END = "/* >>> macmint window buttons >>> */", "/* <<< macmint window buttons <<< */"
+SIZE, GAP = 14, 8                      # what the theme itself does
+SIZES, GAPS = (10, 22), (2, 20)
+THEME_SPACING, EDGE = 6, 12            # px the title bar puts between two buttons, and before the first one
+
+
+def window_get():
+    try:
+        d = json.load(open(WINDOW_FILE))
+        style, size, gap = d["style"], int(d["size"]), int(d["gap"])
+    except (OSError, ValueError, KeyError, TypeError):
+        style, size, gap = "color", SIZE, GAP
+    return {"style": style if style in STYLES else "color",
+            "size": min(max(size, SIZES[0]), SIZES[1]), "gap": min(max(gap, GAPS[0]), GAPS[1])}
+
+
+def picture(kind, state, style, size):
+    """One button as SVG text of this many pixels; state also 'backdrop' (a window that is not the focused one)."""
+    if state == "backdrop":
+        svg = draw(kind, "", "grey")
+    else:
+        svg = draw(kind, state, style)
+    return svg.replace('width="16" height="16"', f'width="{size}" height="{size}" viewBox="0.8 0.8 14.4 14.4"', 1)
+
+
+def rules(scope, style, size, gap, url, edges):
+    """CSS for the three buttons inside `scope`; url(kind, state) names a picture. edges: how the first one stays put."""
+    wider = max(16 - size, 0)          # a title bar button is never narrower than 16 px; the picture sits in its middle
+    spare = gap - THEME_SPACING - wider
+    left = spare // 2
+    right = spare - left
+    # the bare rule first: the window manager lays the buttons out by it alone (it does not look at .close and such there)
+    every = f"{scope} button.titlebutton, " + ", ".join(f"{scope} button.titlebutton.{k}{s}" for k in ("close", "minimize", "maximize")
+                      for s in ("", ":hover", ":active", ":backdrop"))
+    css = [f"{every} {{ min-width: {size}px; min-height: {size}px; padding: 0; margin: 0 {right}px 0 {left}px; border: none; "
+           f"box-shadow: none; outline: none; color: transparent; -gtk-icon-shadow: none; opacity: 1; "
+           f"background-color: transparent; background-repeat: no-repeat; background-position: center; background-size: {size}px {size}px; }}"]
+    for k in ("close", "minimize", "maximize"):
+        for state, pseudo in (("", ""), ("backdrop", ":backdrop"), ("hover", ":hover"), ("active", ":active")):
+            css.append(f'{scope} button.titlebutton.{k}{pseudo} {{ background-image: url("{url(k, state)}"); }}')
+    if edges == "padding":       # the window manager's frames
+        css.append(f"{scope} {{ padding-left: {max(EDGE - left - wider // 2, 0)}px; padding-right: {max(EDGE - right - wider // 2, 0)}px; }}")
+    else:                        # an app's own title bar: leave its padding alone
+        css.append(f"{scope} button.titlebutton:first-child {{ margin-left: 0; }}")
+        css.append(f"{scope} button.titlebutton:last-child {{ margin-right: 0; }}")
+    return "\n".join(css) + "\n"
+
+
+def _block(path, body):
+    """Replace MacMint's marked block in the user's gtk.css (or take it out when body is empty)."""
+    try:
+        with open(path) as f:
+            old = f.read()
+    except OSError:
+        old = ""
+    rest = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", "", old, flags=re.S)
+    new = rest + (("" if not rest or rest.endswith("\n") else "\n") + f"{BEGIN}\n{body}{END}\n" if body else "")
+    if new != old:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(new)
+
+
+def window_set(style, size, gap):
+    if style not in STYLES:
+        style = "color"
+    size, gap = min(max(int(size), SIZES[0]), SIZES[1]), min(max(int(gap), GAPS[0]), GAPS[1])
+    os.makedirs(MM, exist_ok=True)
+    with open(WINDOW_FILE, "w") as f:
+        json.dump({"style": style, "size": size, "gap": gap}, f)
+    ssd = apps = ""
+    if (style, size, gap) != ("color", SIZE, GAP):       # otherwise the theme's own buttons, untouched
+        os.makedirs(PICTURE_DIR, exist_ok=True)
+
+        def url(kind, state):
+            path = os.path.join(PICTURE_DIR, f"{style}-{size}-{kind}-{state or 'normal'}.svg")
+            with open(path, "w") as f:
+                f.write(picture(kind, state, style, size))
+            return "file://" + path
+        ssd = rules("window.ssd headerbar.titlebar", style, size, gap, url, "padding")
+        apps = rules("window.csd headerbar", style, size, gap, url, "children")
+    tmp = WINDOW_CSS + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(ssd)
+    os.replace(tmp, WINDOW_CSS)
+    _block(APPS_CSS, apps)
+
+
 def main(a):
     if a[:1] == ["--clean"]:
         clean(set(a[1:])); return 0
+    if a[:1] == ["--window"] and len(a) == 4:
+        window_set(a[1], a[2], a[3]); return 0
+    if a[:1] == ["--window-get"]:
+        print(json.dumps(window_get())); return 0
     if a[:1] == ["--panel-get"]:
         print(panel_get()); return 0
     if a[:1] in (["--panel"], ["--panel-theme"]) and len(a) > 1:

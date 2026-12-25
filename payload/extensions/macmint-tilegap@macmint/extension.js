@@ -171,6 +171,73 @@ class LinkedResize {
 
 let linked = null;
 
+// Title bar buttons: macmint-buttons writes their CSS; loaded here, into the program that draws the window frames, so a
+// change shows at once. The frames are only redrawn when a title bar setting changes, so the title font is changed for a
+// moment and put straight back.
+class ButtonCss {
+    constructor() {
+        const Gtk = imports.gi.Gtk, Gdk = imports.gi.Gdk
+        this.screen = Gdk.Screen.get_default()
+        this.provider = new Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(this.screen, this.provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+        this.Gtk = Gtk
+        this.wm = new Gio.Settings({ schema_id: "org.cinnamon.desktop.wm.preferences" })
+        this.file = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/window-buttons.css")
+        this.css = ""; this.timer = 0; this.back = null; this.backTimer = 0
+        this.mon = this.file.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null)
+        this.mon.connect("changed", () => {
+            if (this.timer) Mainloop.source_remove(this.timer)
+            this.timer = Mainloop.timeout_add(60, () => { this.timer = 0; this.load(); return false })
+        })
+        this.load()
+    }
+
+    load() {
+        let css = ""
+        try {
+            let [ok, bytes] = this.file.load_contents(null)
+            css = imports.byteArray.toString(bytes)
+        } catch (e) {}
+        if (css === this.css) return
+        this.css = css
+        try { this.provider.load_from_data(css || "/* theme */") } catch (e) { global.logError(e) }   // "" would be refused
+        this.redraw()
+    }
+
+    redraw() {
+        if (this.back) return       // already on the way: putting the setting back redraws with the newest CSS
+        let wm = this.wm
+        if (wm.get_boolean("titlebar-uses-system-font")) {
+            wm.set_boolean("titlebar-uses-system-font", false)
+            this.back = () => wm.set_boolean("titlebar-uses-system-font", true)
+        } else {
+            let font = wm.get_string("titlebar-font")
+            let other = font.replace(/ ([0-9]+)(\.[0-9]+)?$/, (m, n) => " " + n + ".01")
+            if (other === font) return
+            wm.set_string("titlebar-font", other)
+            this.back = () => wm.set_string("titlebar-font", font)
+        }
+        this.backTimer = Mainloop.timeout_add(80, () => { this.backTimer = 0; this.restore(); return false })
+    }
+
+    restore() {
+        let back = this.back
+        this.back = null
+        if (back) back()
+    }
+
+    destroy() {
+        this.mon.cancel()
+        if (this.timer) Mainloop.source_remove(this.timer)
+        if (this.backTimer) Mainloop.source_remove(this.backTimer)
+        this.restore()
+        this.Gtk.StyleContext.remove_provider_for_screen(this.screen, this.provider)
+        if (this.css) { this.redraw(); if (this.backTimer) Mainloop.source_remove(this.backTimer); this.restore() }
+    }
+}
+
+let buttonCss = null;
+
 class TileGap {
     constructor() {
         this.cfg = { enabled: false, gap: 12, edges: true }
@@ -364,6 +431,7 @@ function init() {}
 function enable() {
     ext = new TileGap(); calc = new CalcMode()
     try { linked = new LinkedResize() } catch (e) { global.logError(e) }
+    try { buttonCss = new ButtonCss() } catch (e) { global.logError(e) }
     try { unhookQ = hookQ() } catch (e) { global.logError(e) }
 }
 function disable() {
@@ -371,4 +439,5 @@ function disable() {
     if (ext) { ext.destroy(); ext = null }
     if (calc) { calc.destroy(); calc = null }
     if (linked) { linked.destroy(); linked = null }
+    if (buttonCss) { buttonCss.destroy(); buttonCss = null }
 }
