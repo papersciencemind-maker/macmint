@@ -1,10 +1,10 @@
 """Shortcuts of the MacMint family of apps: the ones inside the apps (fixed), and GlassDeck/Glimmer/SysPulse actions that
 can be given a global key (they become ordinary Cinnamon custom shortcuts)."""
-import shutil
+import os, shutil
 
 GROUP = "MacMint apps"
 GUIDE_CMD = "macmint-settings --guide"
-ORDER = ["MacMint", "GlassDeck", "Glimmer", "Lumi", "SysPulse", "WaveDock"]
+ORDER = ["MacMint", "Quick Look", "GlassDeck", "Glimmer", "Lumi", "SysPulse", "WaveDock"]
 # command (first word) -> app
 CMD_APP = {"glassdeck": "GlassDeck", "glimmer": "Glimmer", "lumi": "Lumi", "syspulse": "SysPulse", "wavedock": "WaveDock",
            "macmint-settings": "MacMint", "macmint-shelf": "MacMint"}
@@ -30,6 +30,14 @@ ACTIONS = [
 
 # fixed shortcuts inside the apps: (app, title, [accelerators], English tip, Vietnamese tip)
 IN_APP = [
+    ("Quick Look", "Preview the selected file in Nemo", ["space"], "Select a file or folder in Nemo and press Space. Right-click the preview for Open with.", "Chọn file hoặc thư mục trong Nemo rồi bấm Space. Chuột phải trong khung xem để Open with."),
+    ("Quick Look", "Close the preview", ["Escape", "space"], "Esc or Space closes the preview.", "Esc hoặc Space đóng khung xem trước."),
+    ("Quick Look", "Previous / next file", ["Left", "Right"], "Moves to the file beside, and the selection in Nemo follows.", "Chuyển sang file bên cạnh, ô chọn trong Nemo đi theo."),
+    ("Quick Look", "File above / below", ["Up", "Down"], "Moves up or down, in the icon grid or the list.", "Chuyển lên hoặc xuống, ở dạng lưới hoặc danh sách."),
+    ("Quick Look", "Play / pause sound or video", ["p"], "Starts or pauses the sound or video being previewed.", "Phát hoặc tạm dừng nhạc, video đang xem."),
+    ("Quick Look", "Zoom in", ["<Primary>plus", "<Primary>equal"], "Makes what is shown bigger. Ctrl + mouse wheel works too.", "Phóng to nội dung. Ctrl + lăn chuột cũng được."),
+    ("Quick Look", "Zoom out", ["<Primary>minus"], "Makes what is shown smaller.", "Thu nhỏ nội dung."),
+    ("Quick Look", "Zoom back to 100%", ["<Primary>0"], "Back to the normal size.", "Về kích thước bình thường."),
     ("Lumi", "Open a picture", ["<Primary>o"], "Choose a picture to open. You can also drop a file on the window.", "Chọn ảnh để mở. Cũng có thể kéo thả file vào cửa sổ."),
     ("Lumi", "Next picture", ["Right", "Page_Down"], "Shows the next picture in the folder.", "Xem ảnh kế tiếp trong thư mục."),
     ("Lumi", "Previous picture", ["Left", "Page_Up"], "Shows the previous picture in the folder. Backspace does the same.", "Xem ảnh trước đó trong thư mục. Backspace cũng làm vậy."),
@@ -62,7 +70,20 @@ IN_APP = [
 ]
 
 
+def quicklook_on():
+    """Is MacMint's quick look the one Nemo's Space key opens?"""
+    service = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+                           "dbus-1", "services", "org.nemo.Preview.service")
+    try:
+        with open(service) as f:
+            return "macmint-preview" in f.read()
+    except OSError:
+        return False
+
+
 def installed(app):
+    if app == "Quick Look":
+        return quicklook_on()
     return app == "MacMint" or shutil.which(app.lower()) is not None     # MacMint's own actions are always here
 
 
