@@ -31,6 +31,7 @@ class MenuBar extends Applet.TextIconApplet {
             this.signals = new SignalManager.SignalManager(null)
             this.makeRegex()
             this.watchStyle()
+            this.watchSize()
             this.watchOptions()
             this.rebuild()
             this.signals.connect(global.display, "notify::focus-window", this.onFocus, this)
@@ -87,9 +88,49 @@ class MenuBar extends Applet.TextIconApplet {
         } catch (e) { this.mmStyle = "color" }
     }
 
+    // the size and spacing of the title bar buttons apply here too (MacMint Settings, written by macmint-buttons)
+    watchSize() {
+        try {
+            this.sizeFile = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/window-buttons.json")
+            this.readSize()
+            this.sizeMon = this.sizeFile.monitor_file(Gio.FileMonitorFlags.NONE, null)
+            this.sizeMon.connect("changed", () => { this.readSize(); this.restyle() })
+        } catch (e) { global.logError(e) }
+    }
+
+    readSize() {
+        this.custom = null          // null: the pictures and spacing of the style sheet
+        try {
+            let [ok, bytes] = this.sizeFile.load_contents(null)
+            let d = JSON.parse(imports.byteArray.toString(bytes))
+            if (STYLES.test(d.style) && d.size > 0 && (d.size != 14 || d.gap != 8)) this.custom = d
+        } catch (e) {}
+    }
+
     restyle() {
-        for (let k in this.button)
-            this.button[k].set_style_class_name(k + " window-button mm-" + this.mmStyle)
+        let names = Object.keys(this.button)
+        names.forEach((k, i) => this.dress(k, i))
+    }
+
+    // One button. At the usual size its picture comes from the style sheet; otherwise it is drawn from the same pictures as
+    // the title bars, at their size. The first button's picture stays where it is, the others move with the spacing.
+    dress(name, i) {
+        let b = this.button[name], c = this.custom
+        b.set_style_class_name(name + " window-button mm-" + this.mmStyle)
+        if (!c) {
+            b.set_style(null)
+            if (b.get_child()) b.get_child().destroy()
+            return
+        }
+        let dir = GLib.get_user_config_dir() + "/macmint/buttons/"
+        let file = Gio.File.new_for_path(dir + c.style + "-" + c.size + "-" + name + "-" + (b.hover ? "hover" : "normal") + ".svg")
+        if (!file.query_exists(null)) { b.set_style(null); return }
+        let after = Math.floor(c.gap / 2), before = i ? c.gap - after : 4
+        b.set_style("background-image: none; width: " + c.size + "px; padding: 0 " + after + "px 0 " + before + "px;")
+        let icon = b.get_child()
+        if (!icon) { icon = new St.Icon(); b.set_child(icon) }
+        icon.set_icon_size(c.size)
+        icon.set_gicon(new Gio.FileIcon({ file: file }))
     }
 
     // ---- build for the chosen role
@@ -121,8 +162,10 @@ class MenuBar extends Applet.TextIconApplet {
             else if (ev.get_button() == 3) this._applet_context_menu.toggle()
             return true
         })
-        this.actor.add(b)
+        b.connect("notify::hover", () => { if (this.custom) this.dress(name, Object.keys(this.button).indexOf(name)) })
+        this.actor.add(b, { y_fill: false, y_align: St.Align.MIDDLE })
         this.button[name] = b
+        this.dress(name, Object.keys(this.button).length - 1)
     }
 
     act(name) {
@@ -187,6 +230,7 @@ class MenuBar extends Applet.TextIconApplet {
     on_applet_removed_from_panel() {
         if (this.styleMon) { this.styleMon.cancel(); this.styleMon = null }
         if (this.optMon) { this.optMon.cancel(); this.optMon = null }
+        if (this.sizeMon) { this.sizeMon.cancel(); this.sizeMon = null }
         if (this.watched) { try { this.watched[0].disconnect(this.watched[1]) } catch (e) {} }
         this.signals.disconnectAllSignals()
         try { St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this.sheet()) } catch (e) {}

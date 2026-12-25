@@ -214,8 +214,6 @@ def window_set(style, size, gap):
         style = "color"
     size, gap = min(max(int(size), SIZES[0]), SIZES[1]), min(max(int(gap), GAPS[0]), GAPS[1])
     os.makedirs(MM, exist_ok=True)
-    with open(WINDOW_FILE, "w") as f:
-        json.dump({"style": style, "size": size, "gap": gap}, f)
     ssd = apps = ""
     if (style, size, gap) != ("color", SIZE, GAP):       # otherwise the theme's own buttons, untouched
         os.makedirs(PICTURE_DIR, exist_ok=True)
@@ -232,6 +230,8 @@ def window_set(style, size, gap):
         f.write(ssd)
     os.replace(tmp, WINDOW_CSS)
     _block(APPS_CSS, apps)
+    with open(WINDOW_FILE, "w") as f:       # last: whoever watches it finds the pictures in place
+        json.dump({"style": style, "size": size, "gap": gap}, f)
 
 
 def main(a):
