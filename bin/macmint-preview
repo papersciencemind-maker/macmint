@@ -8,10 +8,11 @@ Mint's nemo-preview, for this user only, with the same quick look as the Shelf.
   macmint-preview --disable   back to Mint's own previewer
   macmint-preview             the service itself (started by D-Bus when Nemo first asks)
 """
-import json, os, signal, subprocess, sys
+import ctypes, json, os, signal, subprocess, sys
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
+gi.require_version("GdkX11", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Gio, Pango
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -72,6 +73,30 @@ def enable(on):
     stop_current()
 
 
+# ---------------------------------------------------------------- arrows
+
+ARROWS = {Gdk.KEY_Left: 0xff51, Gdk.KEY_Up: 0xff52, Gdk.KEY_Right: 0xff53, Gdk.KEY_Down: 0xff54,
+          Gdk.KEY_KP_Left: 0xff51, Gdk.KEY_KP_Up: 0xff52, Gdk.KEY_KP_Right: 0xff53, Gdk.KEY_KP_Down: 0xff54}
+STEP_WAIT = 1.5     # how long Nemo has to answer a step
+
+
+def press(keysym):
+    """Press a key in whichever window has the keyboard (XTEST)."""
+    x, t = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x.XKeysymToKeycode.restype = ctypes.c_ubyte
+    x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+    d = x.XOpenDisplay(None)
+    if d:
+        code = x.XKeysymToKeycode(d, keysym)
+        t.XTestFakeKeyEvent(d, code, 1, 0)
+        t.XTestFakeKeyEvent(d, code, 0, 0)
+        x.XCloseDisplay(d)
+
+
 # ---------------------------------------------------------------- the window
 
 class Look(Gtk.Window):
@@ -79,6 +104,9 @@ class Look(Gtk.Window):
         super().__init__(title="Quick Look")
         self.uri = None
         self.gone = gone
+        self.parent = None          # the Nemo window that asked
+        self.held = None            # an arrow that is down
+        self.stepped = 0            # when an arrow was last passed to Nemo
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("system-search")
@@ -91,13 +119,46 @@ class Look(Gtk.Window):
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
         self.add(self.box)
         self.connect("key-press-event", self.on_key)
+        self.connect("key-release-event", self.on_release)
         self.connect("delete-event", lambda *_: self.close_look() or True)
 
     def on_key(self, _w, ev):
         if ev.keyval in (Gdk.KEY_Escape, Gdk.KEY_space):
             self.close_look()
             return True
+        plain = not ev.state & Gtk.accelerator_get_default_mod_mask()
+        if ev.keyval in ARROWS and plain and self.parent:
+            self.held = ev.keyval        # passed on when the key comes up, so that the two never overlap
+            return True
         return False
+
+    def on_release(self, _w, ev):
+        if ev.keyval != self.held:
+            return False
+        self.held = None
+        self.step(ARROWS[ev.keyval], ev.time)
+        return True
+
+    def step(self, keysym, time):
+        """Move Nemo's selection, then press Space there: Nemo answers with the file that is selected now."""
+        if not self.parent or GLib.get_monotonic_time() - self.stepped < 250_000:
+            return
+        self.stepped = GLib.get_monotonic_time()
+        self.parent.focus(time)
+
+        def later(n):
+            if n == 0:
+                if self.is_active():                  # Nemo does not have the keyboard: type nothing
+                    return False
+                press(keysym)
+                GLib.timeout_add(60, later, 1)
+            else:
+                press(0x20)
+            return False
+        GLib.timeout_add(70, later, 0)
+
+    def stepping(self):
+        return GLib.get_monotonic_time() - self.stepped < STEP_WAIT * 1_000_000
 
     def show_file(self, uri, xid):
         self.uri = uri
@@ -112,17 +173,30 @@ class Look(Gtk.Window):
         self.box.pack_start(foot, False, False, 0)
         self.box.show_all()
         self.realize()
+        self.parent = None
         if xid:                               # stays above the Nemo window that asked
             try:
                 gi.require_version("GdkX11", "3.0")
                 from gi.repository import GdkX11
                 parent = GdkX11.X11Window.foreign_new_for_display(self.get_display(), xid & 0xffffffff)
                 if parent:
+                    self.parent = parent
                     self.get_window().set_transient_for(parent)
             except Exception as e:            # not X11
                 print("preview:", e)
         self.show()
-        self.present_with_time(Gtk.get_current_event_time())
+        self.stepped = 0
+        self.take_keyboard()
+
+    def take_keyboard(self):
+        now = Gtk.get_current_event_time()
+        if not now:            # asked over the bus: without the server's time the window manager says no
+            try:
+                from gi.repository import GdkX11
+                now = GdkX11.x11_get_server_time(self.get_window())
+            except Exception as e:
+                print("preview:", e)
+        self.present_with_time(now)
 
     def close_look(self):
         w, h = self.get_size()
@@ -160,9 +234,14 @@ class Service:
                 self.window.close_look()
             return
         uri, xid, toggle = args.unpack()
-        if toggle and self.window and self.window.get_visible() and self.window.uri == uri:
-            self.window.close_look()
-            return
+        if self.window and self.window.get_visible() and self.window.uri == uri:
+            if self.window.stepping():         # an arrow at the end of the folder: stay on this file
+                self.window.stepped = 0
+                self.window.take_keyboard()
+                return
+            if toggle:
+                self.window.close_look()
+                return
         self.stay()
         if self.window is None:
             self.window = Look(self.wait)
