@@ -36,6 +36,35 @@ IFACE = """<node><interface name="org.nemo.Preview">
 CFG = os.path.join(GLib.get_user_config_dir(), "macmint", "preview.json")
 SERVICE = os.path.join(GLib.get_user_data_dir(), "dbus-1", "services", NAME + ".service")
 IDLE = 120          # seconds without a window before the service leaves
+THEME_FILE = os.path.join(GLib.get_user_config_dir(), "macmint", "peeky-theme")
+# Peeky's own look: the first of these that is installed; "auto" is whatever the desktop uses
+THEMES = {"light": ("WhiteSur-Light-solid", "Adwaita"), "dark": ("MacMint-Black", "WhiteSur-Dark-solid", "Adwaita")}
+
+
+def saved_theme():
+    try:
+        with open(THEME_FILE) as f:
+            choice = f.read().strip()
+    except OSError:
+        choice = ""
+    return choice if choice in THEMES else "auto"
+
+
+def installed_theme(name):
+    roots = [os.path.expanduser("~/.themes"), os.path.join(GLib.get_user_data_dir(), "themes"), "/usr/share/themes"]
+    return name == "Adwaita" or any(os.path.isfile(os.path.join(r, name, "gtk-3.0", "gtk.css")) for r in roots)
+
+
+def apply_theme(choice):
+    """For this program only; nothing about the desktop is changed."""
+    settings = Gtk.Settings.get_default()
+    if choice not in THEMES:
+        settings.reset_property("gtk-theme-name")
+        settings.reset_property("gtk-application-prefer-dark-theme")
+        return
+    name = next(n for n in THEMES[choice] if installed_theme(n))
+    settings.set_property("gtk-application-prefer-dark-theme", choice == "dark" and name == "Adwaita")
+    settings.set_property("gtk-theme-name", name)
 
 
 # ---------------------------------------------------------------- on / off
@@ -116,6 +145,22 @@ class Look(Gtk.Window):
         except (OSError, ValueError, KeyError, TypeError):
             area = Gdk.Display.get_default().get_monitor(0).get_workarea()
             self.set_default_size(min(900, int(area.width * 0.55)), int(area.height * 0.75))
+        self.xid = 0
+        # a title bar of its own, so that it takes Peeky's look too
+        self.header = Gtk.HeaderBar(show_close_button=True, title="Peeky")
+        self.set_titlebar(self.header)
+        pick = Gtk.Box(valign=Gtk.Align.CENTER)
+        pick.get_style_context().add_class("linked")
+        first, chosen = None, saved_theme()
+        for key, label in (("auto", "Auto"), ("light", "Light"), ("dark", "Dark")):
+            b = Gtk.RadioButton.new_with_label_from_widget(first, label)
+            first = first or b
+            b.set_mode(False); b.set_can_focus(False)          # Space still closes
+            b.set_active(key == chosen)
+            b.connect("toggled", self.on_theme, key)
+            pick.pack_start(b, False, False, 0)
+        self.header.pack_end(pick)
+        self.header.show_all()
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
         self.add(self.box)
         self.connect("key-press-event", self.on_key)
@@ -221,8 +266,21 @@ class Look(Gtk.Window):
     def stepping(self):
         return GLib.get_monotonic_time() - self.stepped < STEP_WAIT * 1_000_000
 
+    def on_theme(self, button, key):
+        if not button.get_active():
+            return
+        try:
+            os.makedirs(os.path.dirname(THEME_FILE), exist_ok=True)
+            with open(THEME_FILE, "w") as f:
+                f.write(key)
+        except OSError:
+            pass
+        apply_theme(key)
+        if self.uri:            # drawn again: code colours follow the look
+            self.show_file(self.uri, self.xid)
+
     def show_file(self, uri, xid):
-        self.uri = uri
+        self.uri, self.xid = uri, xid
         for child in self.box.get_children():
             child.destroy()                   # stops a video that was playing
         foot = Gtk.Label(ellipsize=Pango.EllipsizeMode.END)
@@ -230,6 +288,7 @@ class Look(Gtk.Window):
         path = Gio.File.new_for_uri(uri).get_path()
         title, body, big = mmpreview.build(foot.set_text, path=path, uri=uri)
         self.set_title(title)
+        self.header.set_title(title)
         self.box.pack_start(body, True, True, 0)
         self.box.pack_start(foot, False, False, 0)
         self.box.show_all()
@@ -323,4 +382,5 @@ if __name__ == "__main__":
         sys.exit("usage: macmint-preview [--enable|--disable]")
     else:
         Gtk.init(None)
+        apply_theme(saved_theme())
         Service().run()
