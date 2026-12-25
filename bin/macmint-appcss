@@ -48,6 +48,10 @@ mathconverter combobox button { border-radius: 9px; }
 .nemo-window .toolbar:not(.primary-toolbar) > button { min-width: 16px; min-height: 16px; padding: 1px 4px; margin: 3px 1px; border-radius: 6px; }
 .nemo-window .toolbar:not(.primary-toolbar) > button:first-child { margin-left: 8px; }
 
+/* Files (Nemo): the address bar ends at the folder that is open (Nemo keeps the deeper ones after going up) */
+.nemo-window .path-bar button:checked ~ button { opacity: 0; min-width: 0; margin: 0; padding: 0; border: none; box-shadow: none; background: none; }
+.nemo-window .path-bar button:checked ~ button * { font-size: 1px; min-width: 0; min-height: 0; margin: 0; padding: 0; color: transparent; text-shadow: none; -gtk-icon-transform: scale(0); }
+
 /* the layout follows the window at once when its mode changes */
 .math-buttons > grid, .math-buttons button, mathdisplay, mathconverter, .bit-panel, clamp > grid > :first-child { transition: none; }
 """
