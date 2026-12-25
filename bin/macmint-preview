@@ -119,8 +119,69 @@ class Look(Gtk.Window):
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
         self.add(self.box)
         self.connect("key-press-event", self.on_key)
+        # the right button is taken before the text, list or picture underneath can have it
+        self.right = Gtk.GestureMultiPress.new(self)
+        self.right.set_button(3)
+        self.right.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self.right.connect("pressed", self.on_right)
         self.connect("key-release-event", self.on_release)
         self.connect("delete-event", lambda *_: self.close_look() or True)
+
+    def on_right(self, gesture, _n, _x, _y):
+        if not self.uri:
+            return
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        event = gesture.get_last_event(gesture.get_current_sequence())
+        self.menu = self.open_menu(self.uri)
+        self.menu.popup_at_pointer(event)
+
+    def open_menu(self, uri):
+        """Open with: the programs that can open this kind of file, the usual one first."""
+        f = Gio.File.new_for_uri(uri)
+        try:
+            ctype = f.query_info("standard::content-type", 0, None).get_content_type()
+        except GLib.Error:
+            ctype = Gio.content_type_guess(uri, None)[0]
+        usual = Gio.AppInfo.get_default_for_type(ctype, False)
+        apps = [a for a in Gio.AppInfo.get_all_for_type(ctype) if a.should_show()]
+        apps.sort(key=lambda a: not (usual and a.equal(usual)))
+        menu = Gtk.Menu()
+
+        def item(label, gicon, action):
+            row = Gtk.Box(spacing=8)
+            if gicon:
+                row.pack_start(Gtk.Image.new_from_gicon(gicon, Gtk.IconSize.MENU), False, False, 0)
+            row.pack_start(Gtk.Label(label=label, xalign=0), True, True, 0)
+            entry = Gtk.MenuItem()
+            entry.add(row)
+            entry.connect("activate", lambda _e: action())
+            menu.append(entry)
+
+        for app in apps[:12]:
+            item(app.get_display_name(), app.get_icon(), lambda app=app: self.open_with(app, uri))
+        if apps:
+            menu.append(Gtk.SeparatorMenuItem())
+        item("Open with another application…", None, lambda: self.choose(ctype, uri))
+        menu.attach_to_widget(self)
+        menu.show_all()
+        return menu
+
+    def open_with(self, app, uri):
+        try:
+            app.launch_uris([uri], self.get_display().get_app_launch_context())
+        except GLib.Error as e:
+            print("preview:", e)
+            return
+        self.close_look()
+
+    def choose(self, ctype, uri):
+        dialog = Gtk.AppChooserDialog.new_for_content_type(self, Gtk.DialogFlags.MODAL, ctype)
+        dialog.get_widget().set_show_all(True)
+        answer = dialog.run()
+        app = dialog.get_app_info() if answer == Gtk.ResponseType.OK else None
+        dialog.destroy()
+        if app:
+            self.open_with(app, uri)
 
     def on_key(self, _w, ev):
         if ev.keyval in (Gdk.KEY_Escape, Gdk.KEY_space):

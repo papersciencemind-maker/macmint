@@ -123,11 +123,28 @@ class Player(Gtk.Box):
         self.clock = Gtk.Label(label="0:00")
         bar.pack_start(self.button, False, False, 0); bar.pack_start(self.scale, True, True, 0); bar.pack_start(self.clock, False, False, 0)
         self.pack_start(bar, False, False, 0)
+        hint = Gtk.Label(label="Press P to play/pause")
+        hint.get_style_context().add_class("dim-label")
+        self.pack_start(hint, False, False, 0)
+        self.button.set_can_focus(False)         # Space keeps closing the window
+        self.window = self.handler = None
+        self.connect("map", self.listen)
         self.playing = False
         self.timer = GLib.timeout_add(250, self.tick)
         self.connect("destroy", self.stop)
         # only once it is in a window: started before that, the video sink opens a window of its own
         self.connect("map", lambda *_: self.playing or self.play.set_state(Gst.State.PAUSED))   # shows the first frame
+
+    def listen(self, *_):
+        if not self.window:
+            self.window = self.get_toplevel()
+            self.handler = self.window.connect("key-press-event", self.key)
+
+    def key(self, _w, ev):
+        if ev.keyval not in (Gdk.KEY_p, Gdk.KEY_P) or ev.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
+            return False
+        self.toggle()
+        return True
 
     def toggle(self):
         self.playing = not self.playing
@@ -155,6 +172,9 @@ class Player(Gtk.Box):
         return True
 
     def stop(self, *_):
+        if self.window and self.handler:
+            self.window.disconnect(self.handler)
+        self.window = self.handler = None
         if self.timer:
             GLib.source_remove(self.timer); self.timer = 0
         self.play.set_state(self.Gst.State.NULL)
