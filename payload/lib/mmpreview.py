@@ -40,13 +40,18 @@ class Fit(Gtk.DrawingArea):
     def __init__(self, pixbuf):
         super().__init__()
         self.pixbuf = pixbuf
+        self.zoom = 1.0
         self.set_size_request(120, 90)
         self.connect("draw", self.paint)
 
     def paint(self, _w, cr):
         a = self.get_allocation()
         w, h = self.pixbuf.get_width(), self.pixbuf.get_height()
-        k = min(a.width / w, a.height / h, 4.0)
+        z = self.zoom
+        if z > 1:           # the area itself is z times the room, so fitting it is the zoom
+            k = min(a.width / w, a.height / h, 4.0 * z)
+        else:
+            k = min(a.width / w, a.height / h, 4.0) * z
         cr.translate((a.width - w * k) / 2, (a.height - h * k) / 2)
         cr.scale(k, k)
         Gdk.cairo_set_source_pixbuf(cr, self.pixbuf, 0, 0)
@@ -55,27 +60,35 @@ class Fit(Gtk.DrawingArea):
 
 
 class Pages(Gtk.DrawingArea):
-    """Pages one under the other, as wide as the window."""
+    """Pages one under the other, as wide as the window at 100%."""
     GAP = 10
 
     def __init__(self, pixbufs):
         super().__init__()
         self.pages = pixbufs
-        self.height = 0
+        self.zoom = 1.0
+        self.asked = None
         self.connect("draw", self.paint)
         self.connect("size-allocate", self.fit)
 
-    def fit(self, _w, a):
-        total = sum(int(p.get_height() * a.width / p.get_width()) + self.GAP for p in self.pages)
-        if abs(total - self.height) > 2:
-            self.height = total
-            GLib.idle_add(lambda: self.set_size_request(-1, total) and False)
+    def room(self):
+        return self.get_parent().get_allocated_width() if self.get_parent() else self.get_allocated_width()
+
+    def fit(self, *_):
+        width = int(self.room() * self.zoom)
+        total = sum(int(p.get_height() * width / p.get_width()) + self.GAP for p in self.pages)
+        want = (width if self.zoom > 1 else -1, total)
+        if self.asked is None or want[0] != self.asked[0] or abs(total - self.asked[1]) > 2:
+            self.asked = want
+            GLib.idle_add(lambda: self.set_size_request(*want) and False)
+        self.queue_draw()
 
     def paint(self, _w, cr):
-        width, y = self.get_allocated_width(), 0
+        width, y = self.room() * self.zoom, 0
+        x = max(self.get_allocated_width() - width, 0) / 2
         for p in self.pages:
             k = width / p.get_width()
-            cr.save(); cr.translate(0, y); cr.scale(k, k)
+            cr.save(); cr.translate(x, y); cr.scale(k, k)
             Gdk.cairo_set_source_pixbuf(cr, p, 0, 0); cr.paint(); cr.restore()
             y += int(p.get_height() * k) + self.GAP
         return False
@@ -154,6 +167,173 @@ def scrolled(child):
     return s
 
 
+# ---------------------------------------------------------------- zoom
+
+LEVELS = (0.5, 0.67, 0.8, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0)
+
+
+class Zoom(Gtk.Box):
+    """- 100% + : the buttons, Ctrl + wheel over what is shown, and Ctrl with + - 0."""
+
+    def __init__(self, apply):
+        super().__init__()
+        self.get_style_context().add_class("linked")
+        self.apply, self.at, self.turned = apply, LEVELS.index(1.0), 0.0
+        self.label = Gtk.Label(label="100%", width_chars=5)
+        for child, tip, step in ((Gtk.Image.new_from_icon_name("zoom-out-symbolic", Gtk.IconSize.MENU), "Zoom out", -1),
+                                 (self.label, "Actual size", 0),
+                                 (Gtk.Image.new_from_icon_name("zoom-in-symbolic", Gtk.IconSize.MENU), "Zoom in", 1)):
+            b = Gtk.Button(); b.add(child); b.set_can_focus(False); b.set_tooltip_text(tip)   # Space still closes
+            b.connect("clicked", lambda _b, step=step: self.step(step))
+            self.pack_start(b, False, False, 0)
+        self.window = self.handler = None
+        self.connect("map", self.listen)
+        self.connect("destroy", self.forget)
+
+    @property
+    def level(self):
+        return LEVELS[self.at]
+
+    def step(self, by):
+        at = LEVELS.index(1.0) if by == 0 else min(max(self.at + by, 0), len(LEVELS) - 1)
+        if at != self.at:
+            self.at = at
+            self.label.set_text(f"{round(self.level * 100)}%")
+            self.apply(self.level)
+
+    def watch(self, widget):
+        widget.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
+        widget.connect("scroll-event", self.wheel)
+
+    def wheel(self, _w, ev):
+        if not ev.state & Gdk.ModifierType.CONTROL_MASK:
+            return False
+        if ev.direction == Gdk.ScrollDirection.SMOOTH:
+            self.turned += ev.get_scroll_deltas()[2]
+            if abs(self.turned) >= 1:
+                self.step(-1 if self.turned > 0 else 1); self.turned = 0.0
+        elif ev.direction in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.DOWN):
+            self.step(1 if ev.direction == Gdk.ScrollDirection.UP else -1)
+        return True
+
+    def key(self, _w, ev):
+        if not ev.state & Gdk.ModifierType.CONTROL_MASK:
+            return False
+        by = {Gdk.KEY_plus: 1, Gdk.KEY_equal: 1, Gdk.KEY_KP_Add: 1, Gdk.KEY_minus: -1, Gdk.KEY_KP_Subtract: -1,
+              Gdk.KEY_0: 0, Gdk.KEY_KP_0: 0}.get(ev.keyval)
+        if by is None:
+            return False
+        self.step(by)
+        return True
+
+    def listen(self, *_):
+        if not self.window:
+            self.window = self.get_toplevel()
+            self.handler = self.window.connect("key-press-event", self.key)
+
+    def forget(self, *_):
+        if self.window and self.handler:
+            self.window.disconnect(self.handler)
+        self.window = self.handler = None
+
+
+def zoomed(widget):
+    """A content widget with its zoom buttons above it. widget.mm_zoom(level) resizes, widget.mm_watch gets the wheel."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    zoom = Zoom(widget.mm_zoom)
+    zoom.set_halign(Gtk.Align.END)
+    zoom.watch(widget.mm_watch)
+    box.pack_start(zoom, False, False, 0)
+    box.pack_start(widget, True, True, 0)
+    return box
+
+
+def keep_middle(scroller, resize):
+    """Resize what is inside, keeping the same spot in the middle."""
+    spots = []
+    for adj in (scroller.get_hadjustment(), scroller.get_vadjustment()):
+        spots.append((adj, (adj.get_value() + adj.get_page_size() / 2) / max(adj.get_upper(), 1)))
+    resize()
+
+    def back():
+        for adj, f in spots:
+            adj.set_value(f * adj.get_upper() - adj.get_page_size() / 2)
+        return False
+    GLib.timeout_add(30, back)
+
+
+def drag_to_move(area, scroller):
+    start = {}
+
+    def press(_w, ev):
+        if ev.button == 1:
+            start.update(x=ev.x_root, y=ev.y_root, h=scroller.get_hadjustment().get_value(), v=scroller.get_vadjustment().get_value())
+        return False
+
+    def move(_w, ev):
+        if start:
+            scroller.get_hadjustment().set_value(start["h"] - (ev.x_root - start["x"]))
+            scroller.get_vadjustment().set_value(start["v"] - (ev.y_root - start["y"]))
+        return False
+    area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK)
+    area.connect("button-press-event", press)
+    area.connect("motion-notify-event", move)
+    area.connect("button-release-event", lambda *_: start.clear())
+
+
+def picture_view(pixbuf):
+    """A picture that fills the window at 100%; larger than that it scrolls and can be dragged."""
+    area = Fit(pixbuf)
+    s = scrolled(area)
+
+    def size(*_):
+        room = s.get_child().get_allocation()
+        want = (int(room.width * area.zoom), int(room.height * area.zoom)) if area.zoom > 1 else (120, 90)
+        if want != tuple(area.get_size_request()):
+            GLib.idle_add(lambda: area.set_size_request(*want) and False)
+        area.queue_draw()
+
+    def zoom(level):
+        def resize():
+            area.zoom = level
+            size()
+        keep_middle(s, resize)
+    s.connect("size-allocate", size)
+    drag_to_move(area, s)
+    s.mm_zoom, s.mm_watch = zoom, area
+    return s
+
+
+def pages_view(pixbufs):
+    area = Pages(pixbufs)
+    s = scrolled(area)
+
+    def zoom(level):
+        def resize():
+            area.zoom = level
+            area.fit()
+        keep_middle(s, resize)
+    s.connect("size-allocate", lambda *_: area.fit())
+    drag_to_move(area, s)
+    s.mm_zoom, s.mm_watch = zoom, area
+    return s
+
+
+def letters(widget):
+    """A function that sizes the letters of this one widget."""
+    css = Gtk.CssProvider()
+    widget.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    base = []
+
+    def size(level):
+        if not base:
+            desc = widget.get_pango_context().get_font_description()
+            px = desc.get_size() / Pango.SCALE
+            base.append(px if desc.get_size_is_absolute() else px * 4 / 3)
+        css.load_from_data(f"* {{ font-size: {base[0] * level:.1f}px; }}".encode())
+    return size
+
+
 def icon(ctype):
     img = Gtk.Image.new_from_gicon(Gio.content_type_get_icon(ctype), Gtk.IconSize.DIALOG)
     img.set_pixel_size(128)
@@ -173,7 +353,14 @@ def table(rows):
     view.append_column(col)
     view.append_column(Gtk.TreeViewColumn("", Gtk.CellRendererText(xalign=1, xpad=8), text=1))
     view.get_selection().set_mode(Gtk.SelectionMode.NONE)
-    return scrolled(view)
+    s = scrolled(view)
+    size = letters(view)
+
+    def zoom(level):
+        size(level)
+        view.columns_autosize()
+    s.mm_zoom, s.mm_watch = zoom, view
+    return s
 
 
 # ---------------------------------------------------------------- what is inside: a list, or pictures
@@ -208,7 +395,7 @@ def small(data):
         loader = GdkPixbuf.PixbufLoader()
 
         def fit(l, w, h):
-            k = min(THUMB / w, THUMB / h, 1.0)
+            k = min(THUMB * 2 / w, THUMB * 2 / h, 1.0)
             l.set_size(max(int(w * k), 1), max(int(h * k), 1))
         loader.connect("size-prepared", fit)
         loader.write(data); loader.close()
@@ -231,9 +418,9 @@ def folder_thumbs(folder, wanted):
                 with open(path, "rb") as f:
                     data = f.read()
             elif ctype.startswith("video/") and shutil.which("ffmpegthumbnailer"):
-                data = run_tool(["ffmpegthumbnailer", "-i", path, "-o", "-", "-c", "png", "-s", str(THUMB)], 15).stdout
+                data = run_tool(["ffmpegthumbnailer", "-i", path, "-o", "-", "-c", "png", "-s", str(THUMB * 2)], 15).stdout
             elif ctype == "application/pdf" and shutil.which("pdftoppm"):
-                data = run_tool(["pdftoppm", "-png", "-singlefile", "-scale-to", str(THUMB), path], 15).stdout
+                data = run_tool(["pdftoppm", "-png", "-singlefile", "-scale-to", str(THUMB * 2), path], 15).stdout
         except (OSError, subprocess.SubprocessError):
             continue
         yield i, data
@@ -277,20 +464,31 @@ def pictures(entries, thumbs):
     def type_icon(name, isdir):
         ctype = "inode/directory" if isdir else Gio.content_type_guess(name, None)[0]
         if ctype not in cache:
-            found = theme.lookup_by_gicon(Gio.content_type_get_icon(ctype), 64, Gtk.IconLookupFlags.FORCE_SIZE)
+            found = theme.lookup_by_gicon(Gio.content_type_get_icon(ctype), 128, Gtk.IconLookupFlags.FORCE_SIZE)
             try:
                 cache[ctype] = found.load_icon() if found else None
             except GLib.Error:
                 cache[ctype] = None
         return cache[ctype]
 
+    level = [1.0]
+    full = {}                       # row -> the picture as read
+
+    def sized(pix, most):
+        """To fit a square of this side at 100%; a tiny picture is not blown up further than the zoom asks."""
+        side = most * level[0]
+        k = min(side / pix.get_width(), side / pix.get_height(), max(level[0], 1.0))
+        return pix.scale_simple(max(int(pix.get_width() * k), 1), max(int(pix.get_height() * k), 1), GdkPixbuf.InterpType.BILINEAR)
+
+    icons = {}                      # row -> its type icon
     shown = entries[:LIST_LIMIT]
     files = [(i, e) for i, e in enumerate(shown) if not e[2]]
     rows = {}
     for i, (name, _size, isdir) in sorted(enumerate(shown), key=lambda x: (not x[1][2], x[1][0].lower())):
         if isdir and "/" in name.rstrip("/") and files:
             continue             # inside an archive the folders only get in the way of the pictures
-        rows[i] = store.append([type_icon(name, isdir), os.path.basename(name.rstrip("/")), GLib.markup_escape_text(name)])
+        icons[i] = type_icon(name, isdir)
+        rows[i] = store.append([icons[i] and sized(icons[i], 64), os.path.basename(name.rstrip("/")), GLib.markup_escape_text(name)])
     view = Gtk.IconView(model=store, pixbuf_column=0, text_column=1, tooltip_column=2)
     view.set_item_width(THUMB + 12); view.set_selection_mode(Gtk.SelectionMode.NONE)
     gone = []
@@ -298,7 +496,8 @@ def pictures(entries, thumbs):
 
     def put(i, pix):
         if not gone and i in rows:
-            store.set_value(rows[i], 0, pix)
+            full[i] = pix
+            store.set_value(rows[i], 0, sized(pix, THUMB))
         return False
 
     def run():
@@ -310,7 +509,18 @@ def pictures(entries, thumbs):
                 GLib.idle_add(put, i, pix)
 
     threading.Thread(target=run, daemon=True).start()
-    return scrolled(view)
+    s = scrolled(view)
+
+    def zoom(new):
+        level[0] = new
+        view.set_item_width(int(THUMB * new) + 12)
+        for i, row in rows.items():
+            if i in full:
+                store.set_value(row, 0, sized(full[i], THUMB))
+            elif icons[i]:
+                store.set_value(row, 0, sized(icons[i], 64))
+    s.mm_zoom, s.mm_watch = zoom, view
+    return s
 
 
 def contents(entries, thumbs, marks=False):
@@ -319,8 +529,13 @@ def contents(entries, thumbs, marks=False):
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     stack = Gtk.Stack()
     rows = [((("📁 " if d else "📄 ") if marks else "") + n, s) for n, s, d in entries]
-    stack.add_named(table(rows or [("—", None)]), "list")
-    bar = Gtk.Box(halign=Gtk.Align.END); bar.get_style_context().add_class("linked")
+    listing = table(rows or [("—", None)])
+    stack.add_named(listing, "list")
+    views = [listing]
+    zoom = Zoom(lambda level: [v.mm_zoom(level) for v in views])
+    zoom.watch(listing.mm_watch)
+    top = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+    bar = Gtk.Box(); bar.get_style_context().add_class("linked")
     first = None
     for key, icon_name, tip in (("list", "view-list-symbolic", "Details"), ("icons", "view-grid-symbolic", "Thumbnails")):
         b = Gtk.RadioButton.new_from_widget(first); first = first or b
@@ -334,13 +549,16 @@ def contents(entries, thumbs, marks=False):
             if key == "icons" and not stack.get_child_by_name("icons"):
                 grid = pictures(entries, thumbs); grid.show_all()
                 stack.add_named(grid, "icons")
+                views.append(grid); zoom.watch(grid.mm_watch)
+                grid.mm_zoom(zoom.level)
             stack.set_visible_child_name(key)
             if save:
                 save_view(key)
         b.connect("toggled", chosen)
         if key == saved_view() and key == "icons":
             GLib.idle_add(lambda b=b: b.set_active(True) and False)
-    box.pack_start(bar, False, False, 0)
+    top.pack_start(zoom, False, False, 0); top.pack_start(bar, False, False, 0)
+    box.pack_start(top, False, False, 0)
     box.pack_start(stack, True, True, 0)
     return box
 
@@ -362,7 +580,9 @@ def text_view(text, path=None):
     view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
     view.set_left_margin(10); view.set_right_margin(10)
     view.get_buffer().set_text(text)
-    return scrolled(view)
+    s = scrolled(view)
+    s.mm_zoom, s.mm_watch = letters(view), view
+    return s
 
 
 def later(note, work, show, fallback, details):
@@ -415,7 +635,7 @@ def pdf_pages(path):
             if line.startswith("Pages:"):
                 total = int(line.split()[1])
     with tempfile.TemporaryDirectory(prefix="mm-preview-") as d:
-        r = run_tool(["pdftoppm", "-png", "-f", "1", "-l", str(PAGE_LIMIT), "-scale-to-x", "1100", "-scale-to-y", "-1",
+        r = run_tool(["pdftoppm", "-png", "-f", "1", "-l", str(PAGE_LIMIT), "-scale-to-x", "1500", "-scale-to-y", "-1",
                       path, os.path.join(d, "p")], 60)
         files = sorted(f for f in os.listdir(d) if f.endswith(".png"))
         if not files:
@@ -548,7 +768,7 @@ def locked(ctype):
 def build(note, path=None, uri=None, text=None):
     if text is not None:
         note(f"{len(text)} characters")
-        return "Text", text_view(text[:TEXT_LIMIT]), True
+        return "Text", zoomed(text_view(text[:TEXT_LIMIT])), True
     if not path:
         lab = Gtk.Label(margin=16, max_width_chars=50)
         Gtk.Label.set_text(lab, uri)
@@ -594,17 +814,17 @@ def build(note, path=None, uri=None, text=None):
                     pix = GdkPixbuf.Pixbuf.new_from_file_at_size(path, IMAGE_EDGE, IMAGE_EDGE)
                 else:
                     pix = GdkPixbuf.Pixbuf.new_from_file(path)
-                return name, Fit(pix.apply_embedded_orientation()), True
+                return name, zoomed(picture_view(pix.apply_embedded_orientation())), True
         elif ctype == "application/pdf" or (ext in OFFICE and (shutil.which("soffice") or shutil.which("libreoffice"))):
             reader = pdf_pages if ctype == "application/pdf" else office_pages
             return name, later(note, lambda: reader(path),
-                               lambda got: (scrolled(Pages(got[0])), plural(got[1], "page")), plain, details), True
+                               lambda got: (zoomed(pages_view(got[0])), plural(got[1], "page")), plain, details), True
         elif ctype.startswith(("video/", "audio/")):
             return name, Player(path, ctype.startswith("video/")), True
         elif ext in FONTS:
-            return name, later(note, lambda: font_picture(path), lambda data: (Fit(from_bytes(data)), None), plain, details), True
+            return name, later(note, lambda: font_picture(path), lambda data: (zoomed(picture_view(from_bytes(data))), None), plain, details), True
         elif ext == ".deb":
-            return name, later(note, lambda: deb_rows(path), lambda got: (table(got[0]), got[1]), plain, details), True
+            return name, later(note, lambda: deb_rows(path), lambda got: (zoomed(table(got[0])), got[1]), plain, details), True
         elif archive_reader(name):
             reader = archive_reader(name)
             def listed(found):
@@ -618,7 +838,7 @@ def build(note, path=None, uri=None, text=None):
             if b"\0" not in head:
                 try:   # a multi-byte letter may be cut in half at the end of a long file
                     body = head.decode("utf-8", "ignore" if len(head) == TEXT_LIMIT else "strict")
-                    return name, text_view(body, path), True
+                    return name, zoomed(text_view(body, path)), True
                 except UnicodeDecodeError:
                     pass
     except Exception as e:     # a damaged file still gets its name and icon

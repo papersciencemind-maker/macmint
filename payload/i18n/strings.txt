@@ -3461,3 +3461,21 @@ Hình thu nhỏ
 サムネイル
 缩略图
 썸네일
+
+Zoom in
+Phóng to
+拡大
+放大
+확대
+
+Zoom out
+Thu nhỏ
+縮小
+缩小
+축소
+
+Actual size
+Về 100%
+実際のサイズ
+实际大小
+실제 크기
