@@ -147,6 +147,15 @@ def frame(box):
         box.get_style_context().remove_class("mm-flat")
 
 
+# What a file manager offers when its own icons are dragged. With only a plain list of addresses, Nemo takes the drop for
+# something from another program and copies; with this it moves, as between two of its windows.
+ICONS = "x-special/gnome-icon-list"
+
+
+def icon_list(uris):
+    return "".join(f"{u}\r{i * 100}:0:64:64\r\n" for i, u in enumerate(uris)).encode()
+
+
 def targets():
     t = Gtk.TargetList.new([])
     t.add_uri_targets(0)
@@ -411,7 +420,9 @@ class Shelf(Gtk.Window):
                     Gtk.drag_set_icon_gicon(ctx, pix.get_gicon()[0], 10, 10)
 
         def get(w, ctx, data, info, t):
-            if info == 0:
+            if info == 2:
+                data.set(data.get_target(), 8, icon_list([i.uri for i in chosen if i.uri]))
+            elif info == 0:
                 uris = [i.uri for i in chosen if i.uri]
                 if uris:
                     data.set_uris(uris)
@@ -432,6 +443,8 @@ class Shelf(Gtk.Window):
         def listing(w, ctx):
             tl = Gtk.TargetList.new([])
             if any(i.uri for i in chosen or what()):
+                if not copy:            # first, so that a file manager picks it
+                    tl.add(Gdk.Atom.intern(ICONS, False), 0, 2)
                 tl.add_uri_targets(0)
             tl.add_text_targets(1)
             widget.drag_source_set_target_list(tl)
