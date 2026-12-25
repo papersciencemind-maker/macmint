@@ -2,6 +2,9 @@
 
 # MacMint — one-click macOS look for Linux Mint (Cinnamon)
 
+<p align="center"><a href="https://youtu.be/HP68ZbWeutE"><img src="https://img.youtube.com/vi/HP68ZbWeutE/maxresdefault.jpg" width="640" alt="Watch the MacMint video on YouTube"></a><br>
+<a href="https://youtu.be/HP68ZbWeutE">▶ Watch the video (2 min)</a></p>
+
 Bundles everything from your hand-made setup into one pack:
 
 | Piece | What it does |
