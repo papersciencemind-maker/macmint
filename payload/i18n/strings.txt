@@ -3479,3 +3479,201 @@ Trong Nemo, chọn file hoặc thư mục rồi bấm Space để xem bên trong
 Nemoでファイルやフォルダーを選び、Spaceキーで中身を表示
 在 Nemo 中选择文件或文件夹，按空格键查看内容
 Nemo에서 파일이나 폴더를 선택하고 스페이스를 누르면 내용을 봅니다
+
+File information (I)
+Thông tin file (I)
+ファイル情報 (I)
+文件信息 (I)
+파일 정보 (I)
+
+File information
+Thông tin file
+ファイル情報
+文件信息
+파일 정보
+
+Shows or hides the panel with size, dates and other details of the file.
+Hiện hoặc ẩn bảng thông tin: dung lượng, ngày giờ và các chi tiết khác của file.
+サイズや日付などファイルの詳細パネルを表示/非表示にします。
+显示或隐藏包含大小、日期等文件详情的面板。
+크기, 날짜 등 파일 정보 패널을 표시하거나 숨깁니다.
+
+Kind
+Loại
+種類
+类型
+종류
+
+Contains
+Bên trong
+内容
+包含
+내용
+
+Dimensions
+Độ phân giải
+寸法
+尺寸
+해상도
+
+Camera
+Máy ảnh
+カメラ
+相机
+카메라
+
+Lens
+Ống kính
+レンズ
+镜头
+렌즈
+
+Taken
+Ngày chụp
+撮影日時
+拍摄时间
+촬영 일시
+
+Exposure
+Phơi sáng
+露出
+曝光
+노출
+
+GPS position
+Toạ độ GPS
+GPS位置
+GPS 位置
+GPS 위치
+
+Duration
+Thời lượng
+長さ
+时长
+길이
+
+Frame rate
+Tốc độ khung hình
+フレームレート
+帧率
+프레임 속도
+
+Video
+Hình ảnh
+映像
+视频
+비디오
+
+Audio
+Âm thanh
+音声
+音频
+오디오
+
+Bit rate
+Tốc độ bit
+ビットレート
+比特率
+비트 전송률
+
+Title
+Tiêu đề
+タイトル
+标题
+제목
+
+Artist
+Nghệ sĩ
+アーティスト
+艺术家
+아티스트
+
+Pages
+Số trang
+ページ数
+页数
+페이지 수
+
+Page size
+Khổ giấy
+ページサイズ
+页面大小
+페이지 크기
+
+Author
+Tác giả
+作成者
+作者
+작성자
+
+Program
+Chương trình
+作成ソフト
+创建程序
+프로그램
+
+PDF version
+Phiên bản PDF
+PDFバージョン
+PDF 版本
+PDF 버전
+
+Last saved by
+Người lưu cuối
+最終保存者
+最后保存者
+마지막 저장한 사람
+
+Slides
+Số slide
+スライド数
+幻灯片数
+슬라이드 수
+
+Words
+Số từ
+単語数
+字数
+단어 수
+
+Where
+Vị trí
+場所
+位置
+위치
+
+Link to
+Liên kết đến
+リンク先
+链接到
+링크 대상
+
+Created
+Ngày tạo
+作成日時
+创建时间
+생성한 날짜
+
+Modified
+Ngày sửa
+更新日時
+修改时间
+수정한 날짜
+
+Accessed
+Lần mở cuối
+アクセス日時
+访问时间
+접근한 날짜
+
+Permissions
+Quyền
+アクセス権
+权限
+권한
+
+Owner
+Chủ sở hữu
+所有者
+所有者
+소유자

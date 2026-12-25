@@ -8,7 +8,7 @@ Mint's nemo-preview, for this user only, with the same quick look as the Shelf.
   macmint-preview --disable   back to Mint's own previewer
   macmint-preview             the service itself (started by D-Bus when Nemo first asks)
 """
-import ctypes, json, os, signal, subprocess, sys
+import ctypes, json, os, signal, subprocess, sys, threading
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -21,6 +21,7 @@ for _sub in ("i18n", "lib"):
         if os.path.isdir(_d):
             sys.path.insert(0, _d); break
 sys.dont_write_bytecode = True
+import mmmeta
 import mmpreview
 try:
     import i18n
@@ -139,8 +140,10 @@ class Look(Gtk.Window):
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("system-search")
+        self.wants_info = False
         try:
             saved = json.load(open(CFG))
+            self.wants_info = bool(saved.get("info"))
             self.set_default_size(int(saved["w"]), int(saved["h"]))
         except (OSError, ValueError, KeyError, TypeError):
             area = Gdk.Display.get_default().get_monitor(0).get_workarea()
@@ -160,6 +163,12 @@ class Look(Gtk.Window):
             b.connect("toggled", self.on_theme, key)
             pick.pack_start(b, False, False, 0)
         self.header.pack_end(pick)
+        self.info = Gtk.ToggleButton(valign=Gtk.Align.CENTER, active=self.wants_info, can_focus=False)
+        self.info.add(Gtk.Image.new_from_icon_name("dialog-information-symbolic", Gtk.IconSize.BUTTON))
+        self.info.set_tooltip_text("File information (I)")
+        self.info.connect("toggled", self.on_info)
+        self.header.pack_end(self.info)
+        self.panel = None
         self.header.show_all()
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
         self.add(self.box)
@@ -171,6 +180,40 @@ class Look(Gtk.Window):
         self.right.connect("pressed", self.on_right)
         self.connect("key-release-event", self.on_release)
         self.connect("delete-event", lambda *_: self.close_look() or True)
+
+    def on_info(self, button):
+        self.wants_info = button.get_active()
+        if self.panel:
+            self.fill_info()
+
+    def fill_info(self):
+        """The panel beside the file; read on the side, a large folder or video takes a moment."""
+        panel, uri = self.panel, self.uri
+        for child in panel.get_children():
+            child.destroy()
+        panel.set_visible(self.wants_info)
+        path = uri and Gio.File.new_for_uri(uri).get_path()
+        if not self.wants_info or not path:
+            return
+
+        def shown(rows):
+            if panel is not self.panel or self.uri != uri or not self.wants_info or panel.get_children():
+                return False
+            grid = Gtk.Grid(row_spacing=2, margin=8, valign=Gtk.Align.START)
+            for i, (label, value) in enumerate(rows):
+                name = Gtk.Label(label=label, xalign=0, margin_top=8 if i else 0)
+                name.get_style_context().add_class("dim-label")
+                text = Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=28,
+                                 width_chars=28, selectable=True)
+                Gtk.Label.set_text(text, str(value))       # as it is, never translated
+                grid.attach(name, 0, i * 2, 1, 1)
+                grid.attach(text, 0, i * 2 + 1, 1, 1)
+            panel.add(grid)
+            grid.show_all()         # the panel itself ignores show_all
+            self.set_focus(None)
+            return False
+
+        threading.Thread(target=lambda: GLib.idle_add(shown, mmmeta.details(path)), daemon=True).start()
 
     def on_right(self, gesture, _n, _x, _y):
         if not self.uri:
@@ -233,6 +276,9 @@ class Look(Gtk.Window):
             self.close_look()
             return True
         plain = not ev.state & Gtk.accelerator_get_default_mod_mask()
+        if ev.keyval in (Gdk.KEY_i, Gdk.KEY_I) and plain:
+            self.info.set_active(not self.info.get_active())
+            return True
         if ev.keyval in ARROWS and plain and self.parent:
             self.held = ev.keyval        # passed on when the key comes up, so that the two never overlap
             return True
@@ -289,9 +335,14 @@ class Look(Gtk.Window):
         title, body, big = mmpreview.build(foot.set_text, path=path, uri=uri)
         self.set_title(title)
         self.header.set_title(title)
-        self.box.pack_start(body, True, True, 0)
+        row = Gtk.Box(spacing=8)
+        row.pack_start(body, True, True, 0)
+        self.panel = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, no_show_all=True)
+        row.pack_end(self.panel, False, False, 0)
+        self.box.pack_start(row, True, True, 0)
         self.box.pack_start(foot, False, False, 0)
         self.box.show_all()
+        self.fill_info()
         self.realize()
         self.parent = None
         if xid:                               # stays above the Nemo window that asked
@@ -322,11 +373,12 @@ class Look(Gtk.Window):
         w, h = self.get_size()
         try:
             os.makedirs(os.path.dirname(CFG), exist_ok=True)
-            json.dump({"w": w, "h": h}, open(CFG, "w"))
+            json.dump({"w": w, "h": h, "info": self.wants_info}, open(CFG, "w"))
         except OSError:
             pass
         for child in self.box.get_children():
             child.destroy()
+        self.panel = None
         self.uri = None
         self.hide()
         self.gone()

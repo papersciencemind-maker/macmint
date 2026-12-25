@@ -35,6 +35,7 @@ IN_APP = [
     ("Peeky", "Previous / next file", ["Left", "Right"], "Moves to the file beside, and the selection in Nemo follows.", "Chuyển sang file bên cạnh, ô chọn trong Nemo đi theo."),
     ("Peeky", "File above / below", ["Up", "Down"], "Moves up or down, in the icon grid or the list.", "Chuyển lên hoặc xuống, ở dạng lưới hoặc danh sách."),
     ("Peeky", "Play / pause sound or video", ["p"], "Starts or pauses the sound or video being previewed.", "Phát hoặc tạm dừng nhạc, video đang xem."),
+    ("Peeky", "File information", ["i"], "Shows or hides the panel with size, dates and other details of the file.", "Hiện hoặc ẩn bảng thông tin: dung lượng, ngày giờ và các chi tiết khác của file."),
     ("Peeky", "Zoom in", ["<Primary>plus", "<Primary>equal"], "Makes what is shown bigger. Ctrl + mouse wheel works too.", "Phóng to nội dung. Ctrl + lăn chuột cũng được."),
     ("Peeky", "Zoom out", ["<Primary>minus"], "Makes what is shown smaller.", "Thu nhỏ nội dung."),
     ("Peeky", "Zoom back to 100%", ["<Primary>0"], "Back to the normal size.", "Về kích thước bình thường."),
