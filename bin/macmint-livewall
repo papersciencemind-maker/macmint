@@ -25,7 +25,7 @@ BG, SLIDE = "org.cinnamon.desktop.background", "org.cinnamon.desktop.background.
 TO_BOTTOM = ('(function(){let ours = a => a.meta_window && a.meta_window.get_wm_class() === "MacMintLiveWall";'
              'for (let a of global.get_window_actors()) { if (!ours(a)) continue; let p = a.get_parent(), k = p.get_children();'
              'if (k.slice(0, k.indexOf(a)).some(c => !ours(c))) p.set_child_below_sibling(a, null) }})()')
-DEFAULT = {"video": "", "pause_covered": True, "before": "", "slideshow_before": False}
+DEFAULT = {"video": "", "last": "", "pause_covered": True, "before": "", "slideshow_before": False}
 
 
 def get():
@@ -92,7 +92,7 @@ def set_video(video):
         bg.set_string("picture-uri", "")      # the same name again would not be read anew
         bg.set_string("picture-uri", GLib.filename_to_uri(FRAME))
         Gio.Settings.sync()
-    d["video"] = video
+    d["video"] = d["last"] = video
     save(d)
     os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
     with open(AUTOSTART, "w") as f:

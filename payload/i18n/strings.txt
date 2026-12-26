@@ -3899,3 +3899,15 @@ Tạm dừng khi có cửa sổ phủ kín màn hình, đỡ tốn pin
 ウィンドウが画面を覆う間は停止して省電力
 窗口铺满屏幕时暂停以省电
 창이 화면을 채우면 일시 정지해 전력 절약
+
+Choose a folder of pictures or videos
+Chọn thư mục ảnh hoặc video
+画像や動画のフォルダを選択
+选择图片或视频文件夹
+사진 또는 동영상 폴더 선택
+
+Add a folder of pictures or videos
+Thêm thư mục ảnh hoặc video
+画像や動画のフォルダを追加
+添加图片或视频文件夹
+사진 또는 동영상 폴더 추가

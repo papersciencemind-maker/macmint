@@ -19,7 +19,7 @@ Bundles everything from your hand-made setup into one pack:
 
 ## Video wallpaper
 
-**Settings → Wallpaper → Video wallpaper** (or `macmint-livewall --set film.mp4`) plays a video behind the desktop icons, without sound, over and over. It pauses while a window fills the screen or the screen is locked. The app menu's Portal style shows it moving.
+In **Settings → Wallpaper** videos sit in the album beside pictures: click one (or choose **Mode → Video**; `macmint-livewall --set film.mp4` from a terminal) and it plays a video behind the desktop icons, without sound, over and over. It pauses while a window fills the screen or the screen is locked. The app menu's Portal style shows it moving.
 
 ## App menu
 

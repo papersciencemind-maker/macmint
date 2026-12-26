@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """MacMint Settings — a macOS "System Settings"-style app: look, wallpaper and features."""
+import hashlib
 import gi, json, math, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, threading, time, zipfile, hashlib
 from urllib.parse import unquote
 gi.require_version("Gtk", "3.0")
@@ -178,6 +179,7 @@ window.mm-win .mm-sidebar { background: #e3e3e6; }
 button.mm-more {{ background: none; border: none; box-shadow: none; padding: 6px; font-size: 12px; color: {ACCENT}; }}
 .mm-row {{ padding: 10px 12px 10px 14px; }}
 .mm-sub {{ font-size: 12px; opacity: .6; }}
+.mm-play {{ background: rgba(0,0,0,.6); color: white; border-radius: 9px; padding: 0 7px; font-size: 11px; }}
 .mm-badge {{ border-radius: 7px; min-width: 28px; min-height: 28px; color: #ffffff; }}
 .mm-b0 {{ background: {ACCENT}; }} .mm-b1 {{ background: #bf5af2; }} .mm-b2 {{ background: #30b0c7; }}
 .mm-b3 {{ background: #ff9f0a; }} .mm-b4 {{ background: #8e8e93; }} .mm-b5 {{ background: #34c759; }}
@@ -1589,9 +1591,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
     def live_wall(self, path):
         target = "file://" + path
-        # with a video on, the page showing the earlier picture as selected must not put it back
-        if path == getattr(self, "wall_initial", None) and livewall_kit().get()["video"]:
-            return
         if not os.path.isfile(path) or self._gio_get(BG, "picture-uri") == target:
             return
         if self._gio_get(SS, "slideshow-enabled"):
@@ -2632,8 +2631,16 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
     # ------------------------------------------------------------------ Wallpaper
     IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".svg")
+    VIDEO_EXT = (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v", ".ogv")
     DELAYS = [("1", "1 minute"), ("5", "5 minutes"), ("10", "10 minutes"), ("15", "15 minutes"),
               ("30", "30 minutes"), ("60", "1 hour"), ("180", "3 hours"), ("720", "12 hours"), ("1440", "1 day")]
+
+    def videos_dir(self):
+        d = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS)
+        try:
+            return d if d and any(f.lower().endswith(self.VIDEO_EXT) for f in os.listdir(d)) else ""
+        except OSError:
+            return ""
 
     def page_wallpaper(self):
         s = self.saved
@@ -2650,7 +2657,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         pics = os.path.join(HOME, "Pictures")
         albums = list(s.get("albums") or [])
         for cand in (slide_dir, os.path.dirname(self.wall_initial) if self.wall_initial else "",
-                     os.path.join(pics, "Wallpaper"), pics):
+                     os.path.join(pics, "Wallpaper"), pics, self.videos_dir(),
+                     os.path.dirname(livewall_kit().get()["video"])):
             if cand and os.path.isdir(cand) and cand not in albums:
                 albums.append(cand)
         self.albums = albums; self.album_path = None
@@ -2663,13 +2671,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         pv.pack_start(self.preview, False, False, 0); pv.pack_start(self.preview_name, False, False, 0)
         self.card(box, [pv])
 
-        self.video_section(box)
         self.section(box, "Album")
         # folders on the left (like Mint's Backgrounds), pictures on the right
         self.album_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         lsw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=110)
         lsw.add(self.album_list)
-        add = Gtk.Button(image=Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.MENU), tooltip_text="Add a folder of pictures")
+        add = Gtk.Button(image=Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.MENU), tooltip_text="Add a folder of pictures or videos")
         rem = Gtk.Button(image=Gtk.Image.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.MENU), tooltip_text="Remove this folder from the list")
         for bt in (add, rem):
             bt.get_style_context().add_class("mm-soft")
@@ -2691,8 +2698,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
         self.section(box, "Display")
         slide = s.get("slideshow", {})
-        seg, self.get_wmode, btns = self.segmented([("single", "Selected picture"), ("slide", "Slideshow")],
-                                                   "slide" if slide.get("enabled", slide_on) else "single")
+        seg, self.get_wmode, btns = self.segmented([("single", "Selected picture"), ("slide", "Slideshow"), ("video", "Video")],
+                                                   "video" if livewall_kit().get()["video"] else "slide" if slide.get("enabled", slide_on) else "single")
         self.delay = Gtk.ComboBoxText()
         for k, v in self.DELAYS:
             self.delay.append(k, v)
@@ -2708,13 +2715,28 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.fit.set_active_id(cur_fit if cur_fit in ("zoom", "scaled", "stretched", "centered", "spanned", "wallpaper") else "zoom")
         self.fit.connect("changed", lambda c: self.live_set(BG, "picture-options", c.get_active_id()))
         r_delay = self.row("Change picture", self.delay, "Every…"); r_shuf = self.row("Shuffle", self.shuffle)
+        rest = Gtk.Switch(active=bool(livewall_kit().get()["pause_covered"]))
+        rest.connect("notify::active", lambda *_: livewall_kit().main(["--pause-covered", "on" if rest.get_active() else "off"]))
+        r_rest = self.row("Rest while covered", rest, "Pause while a window fills the screen, to save power")
+        r_fit = self.row("Picture fit", self.fit)
+        self.wmode_buttons = btns; self.wmode_before = self.get_wmode(); self._mode_by_code = False; self._selecting = False
+
         def sync(*_):
-            on = self.get_wmode() == "slide"
+            mode = self.get_wmode()
+            if mode != "video":
+                self.wmode_before = mode
             for r in (r_delay, r_shuf):
-                self.vis(r, on)      # slideshow options only show for the slideshow
-        btns["slide"].connect("toggled", sync)
-        self.card(box, [self.row("Mode", seg), r_delay, r_shuf, self.row("Picture fit", self.fit)])
+                self.vis(r, mode == "slide")      # each mode shows only its own options
+            self.vis(r_rest, mode == "video")
+            self.vis(r_fit, mode != "video")      # a video always fills the screen
+        for mode, button in btns.items():
+            button.connect("toggled", self.on_wmode, mode)
+            button.connect("toggled", sync)
+        self.card(box, [self.row("Mode", seg), r_delay, r_shuf, r_rest, r_fit])
         sync()
+        showing = livewall_kit().get()["video"] or self.sel_path
+        if showing and os.path.isfile(showing):
+            self.show_preview(showing)
 
         self.album_paths = []
         self.album_list.connect("row-selected", lambda lb, r: r is not None and self.load_album(r.path))
@@ -2749,7 +2771,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             self.fill_albums()
 
     def add_album(self):
-        dlg = Gtk.FileChooserDialog(title="Choose a folder of pictures", transient_for=self,
+        dlg = Gtk.FileChooserDialog(title="Choose a folder of pictures or videos", transient_for=self,
                                     action=Gtk.FileChooserAction.SELECT_FOLDER)
         dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
         d = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
@@ -2771,7 +2793,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             self.album_pending = path; return
         self.album_pending = None
         try:
-            files = sorted((f for f in os.listdir(path) if f.lower().endswith(self.IMG_EXT)), key=str.lower)[:300]
+            files = sorted((f for f in os.listdir(path) if f.lower().endswith(self.IMG_EXT + self.VIDEO_EXT)), key=str.lower)[:300]
         except OSError:
             files = []
         if not files:
@@ -2781,7 +2803,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             for f in files:
                 full = os.path.join(path, f)
                 try:
-                    pb = rounded(self.cover_thumb(full, 150, 92), 8)
+                    pb = rounded(self.cover_thumb(self.video_picture(full) if self.is_video(full) else full, 150, 92), 8)
                 except Exception:
                     continue
                 if token != self._load_token:
@@ -2819,31 +2841,55 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         img = Gtk.Image.new_from_pixbuf(pb); img.set_tooltip_text(os.path.basename(full))
         cap = Gtk.Label(label=os.path.splitext(os.path.basename(full))[0], ellipsize=Pango.EllipsizeMode.END, max_width_chars=16, width_chars=16)
         cap.get_style_context().add_class("mm-sub")
-        tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3); tile.add(img); tile.add(cap)
+        if self.is_video(full):                    # a play mark tells videos from pictures
+            over = Gtk.Overlay(); over.add(img)
+            mark = Gtk.Label(label="▶", halign=Gtk.Align.END, valign=Gtk.Align.END, margin=6)
+            mark.get_style_context().add_class("mm-play")
+            over.add_overlay(mark); img_box = over
+        else:
+            img_box = img
+        tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3); tile.add(img_box); tile.add(cap)
         child = Gtk.FlowBoxChild(valign=Gtk.Align.START); child.add(tile); child.path = full
         self.flow.add(child); child.show_all()
-        if full == self.sel_path:
+        playing = livewall_kit().get()["video"]
+        if full == (playing or self.sel_path):
+            self._selecting = True
             self.flow.select_child(child)
+            self._selecting = False
         return False
 
     def on_thumb(self, flow, child):
-        if getattr(self, "video_off", None):      # a picture picked by hand: the video makes way
-            self.video_off()
-        self.sel_path = child.path; self.show_preview(child.path); self.live_wall(child.path)
+        self.pick(child.path)
 
     def on_thumb_sel(self, flow):
         ch = flow.get_selected_children()
-        if ch:
-            self.sel_path = ch[0].path; self.show_preview(ch[0].path); self.live_wall(ch[0].path)
+        if ch and not self._selecting:
+            self.pick(ch[0].path)
+
+    def pick(self, path):
+        """A click in the album: a video switches to the Video mode, a picture back to pictures."""
+        if self.is_video(path):
+            if livewall_kit().get()["video"] != path:
+                self.play_video(path)
+            return
+        was_video = self.stop_video()
+        if was_video or self.get_wmode() == "video":
+            self.set_wmode("single")
+            self.live_set(SS, "slideshow-enabled", False)
+        self.sel_path = path; self.show_preview(path); self.live_wall(path)
+        if was_video:
+            self.keep_desktop()
 
     def show_preview(self, path):
         self.preview_name.set_text(os.path.basename(path))
+        self._preview_want = path
         def work():
             try:
-                pb = rounded(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 640, 150, True), 12)
+                pic = self.video_picture(path) if self.is_video(path) else path
+                pb = rounded(GdkPixbuf.Pixbuf.new_from_file_at_scale(pic, 640, 150, True), 12)
             except Exception:
                 return
-            GLib.idle_add(lambda: (self.preview.set_from_pixbuf(pb), False)[1] if self.sel_path == path else False)
+            GLib.idle_add(lambda: (self.preview.set_from_pixbuf(pb), False)[1] if self._preview_want == path else False)
         threading.Thread(target=work, daemon=True).start()
 
     # ------------------------------------------------------------------ Features
@@ -2936,39 +2982,97 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
     FEATURE_APP = {"dock": "wavedock", "controlcenter": "glassdeck", "spotlight": "glimmer"}
 
     # ---- a video as the wallpaper (macmint-livewall): works at once, without Apply
-    def video_section(self, box):
+    def is_video(self, path):
+        return path.lower().endswith(self.VIDEO_EXT)
+
+    def video_picture(self, path):
+        """A still of the video, for the album and the preview."""
+        cache = os.path.join(GLib.get_user_cache_dir(), "macmint", "video-thumbs")
+        out = os.path.join(cache, hashlib.md5(("%s %d" % (path, os.path.getmtime(path))).encode()).hexdigest() + ".jpg")
+        if not os.path.exists(out):
+            os.makedirs(cache, exist_ok=True)
+            for at in ("1", "0"):
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", at, "-i", path, "-frames:v", "1",
+                                "-vf", "scale=640:-2", out], capture_output=True, timeout=30)
+                if os.path.exists(out):
+                    break
+        return out
+
+    def keep_desktop(self):
+        """What the desktop shows now stays, even if the window is closed without Apply."""
+        for key in ((BG, "picture-uri"), (SS, "slideshow-enabled")):
+            now = self._gio_get(*key)
+            if now not in (None, ""):
+                self.live_initial[key] = now
+            self.live_cur.pop(key, None)
+
+    def play_video(self, path):
+        if livewall_kit().set_video(path):
+            return
+        self.sel_path = self.wall_initial      # Apply must not put a picture over the video
+        self.keep_desktop()
+        self.show_preview(path)
+        self.set_wmode("video")
+        self.mark_thumb(path)
+
+    def stop_video(self):
+        if not livewall_kit().get()["video"]:
+            return False
+        livewall_kit().off()
+        self.keep_desktop()
+        return True
+
+    def mark_thumb(self, path):
+        self._selecting = True
+        self.flow.unselect_all()
+        for child in self.flow.get_children():
+            if child.path == path:
+                self.flow.select_child(child)
+        self._selecting = False
+
+    def choose_video(self):
+        d = Gtk.FileChooserNative(title="Choose a video", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+        f = Gtk.FileFilter(); f.set_name("Videos"); f.add_mime_type("video/*"); d.add_filter(f)
+        videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS)
+        if videos:
+            d.set_current_folder(videos)
+        path = d.get_filename() if d.run() == Gtk.ResponseType.ACCEPT else None
+        d.destroy()
+        return path
+
+    def set_wmode(self, mode):
+        if self.get_wmode() != mode:
+            self._mode_by_code = True
+            self.wmode_buttons[mode].set_active(True)
+            self._mode_by_code = False
+
+    def on_wmode(self, button, mode):
+        """One of the Mode buttons pressed by hand."""
+        if not button.get_active() or self._mode_by_code:
+            return
         kit = livewall_kit()
-        now = kit.get()
-        name = Gtk.Label(); name.get_style_context().add_class("mm-sub")
-        pick = Gtk.Button(label="Choose video…"); off = Gtk.Button(label="Turn off")
-        for b in (pick, off):
-            b.get_style_context().add_class("mm-soft")
-        rest = Gtk.Switch(active=bool(now["pause_covered"]))
-
-        def show():
-            v = kit.get()["video"]
-            name.set_text(os.path.basename(v)[:40] if v else "")
-            off.set_sensitive(bool(v))
-
-        def choose(*_):
-            d = Gtk.FileChooserNative(title="Choose a video", transient_for=self, action=Gtk.FileChooserAction.OPEN)
-            f = Gtk.FileFilter(); f.set_name("Videos"); f.add_mime_type("video/*"); f.add_mime_type("image/gif"); d.add_filter(f)
-            videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS)
-            if videos:
-                d.set_current_folder(videos)
-            if d.run() == Gtk.ResponseType.ACCEPT:
-                kit.set_video(d.get_filename())
-                show()
-            d.destroy()
-        pick.connect("clicked", choose)
-        off.connect("clicked", lambda *_: (kit.off(), show()))
-        rest.connect("notify::active", lambda *_: kit.main(["--pause-covered", "on" if rest.get_active() else "off"]))
-        self.video_off = lambda: (kit.off(), show()) if kit.get()["video"] else None
-        buttons = Gtk.Box(spacing=8); buttons.add(name); buttons.add(pick); buttons.add(off)
-        self.section(box, "Video wallpaper")
-        self.card(box, [self.row("Video", buttons, "Plays behind the desktop icons, without sound · changes at once"),
-                        self.row("Rest while covered", rest, "Pause while a window fills the screen, to save power")])
-        show()
+        if mode == "video":
+            if kit.get()["video"]:
+                return
+            path = kit.get().get("last") or ""
+            if not os.path.isfile(path):
+                path = self.choose_video()
+            if path:
+                self.play_video(path)
+            else:
+                self.set_wmode(self.wmode_before)
+        elif self.stop_video():
+            if mode == "single":
+                self.live_set(SS, "slideshow-enabled", False)
+            uri = self._gio_get(BG, "picture-uri") or ""      # turning the video off brought this picture back
+            if uri.startswith("file://") and unquote(uri[7:]) != livewall_kit().FRAME:
+                self.sel_path = unquote(uri[7:])
+            elif self.sel_path:
+                self.live_wall(self.sel_path)
+            if self.sel_path:
+                self.keep_desktop()
+                self.show_preview(self.sel_path)
+                self.mark_thumb(self.sel_path)
 
     def page_features(self):
         box = self.page("Features")
