@@ -25,7 +25,7 @@ Bundles everything from your hand-made setup into one pack:
 - **Panel**: a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), style (Glass, Frosted, Matte, Clear, and Glass by itself in Dark mode) and tint can be set. Its corners follow the windows' corner radius and squircle setting.
 - **Full screen**: the same, over the whole screen.
 
-Type to search, move with the arrow keys, Enter opens, Esc closes. Right-click an app to pin or unpin it.
+Type to search, move with the arrow keys, Enter opens, Esc closes. Right-click an app for the same actions as in the Mint menu (add to panel, desktop or favorites, properties, uninstall...) and to pin or unpin it.
 
 ## Settings app
 Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Light, font, icon pack (live preview), cursor, window-button side, menu-bar height, wallpaper albums with preview, picture fit and slideshow timer, and switch Blur, Rounded corners, Transparent bar, WaveDock, GlassDeck, Glimmer and Mac-style shortcuts on or off. *Apply* saves to `~/.config/macmint/config.json` and runs `macmint-apply`; *Undo last apply* and *Back to my original setup* are one click.

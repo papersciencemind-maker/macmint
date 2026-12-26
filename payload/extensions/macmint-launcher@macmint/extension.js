@@ -11,6 +11,8 @@ const Pango = imports.gi.Pango
 const St = imports.gi.St
 const Main = imports.ui.main
 const AppletManager = imports.ui.appletManager
+const AppFavorites = imports.ui.appFavorites
+const FileUtils = imports.misc.fileUtils
 const Util = imports.misc.util
 const Mainloop = imports.mainloop
 
@@ -20,11 +22,11 @@ const DEFAULT = { mode: "mint", width: 60, height: 72, theme: "auto", style: "fr
 const LOOKS = { glass: [50, 40, 1.4, 2.0], frosted: [74, 62, 1.1, 2.6], matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6] }
 const NEW_DAYS = 7
 const TEXT = {
-    en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off"],
-    vi: ["Tìm ứng dụng", "Đã ghim", "Mới cài", "Tất cả ứng dụng", "Không tìm thấy ứng dụng", "Mở", "Ghim", "Bỏ ghim", "Cài đặt", "Khoá", "Đăng xuất", "Tắt máy"],
-    ja: ["アプリを検索", "ピン留め", "新着", "すべてのアプリ", "アプリが見つかりません", "開く", "ピン留め", "ピン留めを外す", "設定", "ロック", "ログアウト", "電源を切る"],
-    zh: ["搜索应用", "已固定", "新安装", "所有应用", "未找到应用", "打开", "固定", "取消固定", "设置", "锁定", "注销", "关机"],
-    ko: ["앱 검색", "고정됨", "새 앱", "모든 앱", "앱을 찾을 수 없습니다", "열기", "고정", "고정 해제", "설정", "잠금", "로그아웃", "전원 끄기"],
+    en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off", "Run with dedicated GPU", "Add to panel", "Add to desktop", "Add to favorites", "Remove from favorites", "Properties", "Uninstall"],
+    vi: ["Tìm ứng dụng", "Đã ghim", "Mới cài", "Tất cả ứng dụng", "Không tìm thấy ứng dụng", "Mở", "Ghim", "Bỏ ghim", "Cài đặt", "Khoá", "Đăng xuất", "Tắt máy", "Chạy bằng GPU rời", "Thêm vào thanh panel", "Thêm ra màn hình nền", "Thêm vào mục yêu thích", "Bỏ khỏi mục yêu thích", "Thuộc tính", "Gỡ cài đặt"],
+    ja: ["アプリを検索", "ピン留め", "新着", "すべてのアプリ", "アプリが見つかりません", "開く", "ピン留め", "ピン留めを外す", "設定", "ロック", "ログアウト", "電源を切る", "専用GPUで実行", "パネルに追加", "デスクトップに追加", "お気に入りに追加", "お気に入りから削除", "プロパティ", "アンインストール"],
+    zh: ["搜索应用", "已固定", "新安装", "所有应用", "未找到应用", "打开", "固定", "取消固定", "设置", "锁定", "注销", "关机", "使用独立显卡运行", "添加到面板", "添加到桌面", "添加到收藏", "从收藏中移除", "属性", "卸载"],
+    ko: ["앱 검색", "고정됨", "새 앱", "모든 앱", "앱을 찾을 수 없습니다", "열기", "고정", "고정 해제", "설정", "잠금", "로그아웃", "전원 끄기", "전용 GPU로 실행", "패널에 추가", "바탕 화면에 추가", "즐겨찾기에 추가", "즐겨찾기에서 제거", "속성", "제거"],
 }
 
 function readJson(path, fallback) {
@@ -163,6 +165,22 @@ function allApps() {
     }
     walk(system.get_tree().get_root_directory())
     return [...found.entries()].sort((a, b) => a[1].get_name().localeCompare(b[1].get_name(), undefined, { sensitivity: "base" }))
+}
+
+// as the Mint menu does it: add the panel launchers applet if there is none, then hand it the app
+function addToPanel(app) {
+    let am = imports.ui.appletManager
+    if (!am.get_role_provider_exists(am.Roles.PANEL_LAUNCHER)) {
+        let id = global.settings.get_int("next-applet-id")
+        global.settings.set_int("next-applet-id", id + 1)
+        global.settings.set_strv("enabled-applets", global.settings.get_strv("enabled-applets").concat("panel1:right:0:panel-launchers@cinnamon.org:" + id))
+    }
+    let tries = 10
+    Mainloop.timeout_add(100, () => {
+        let launchers = am.get_role_provider(am.Roles.PANEL_LAUNCHER)
+        if (launchers) launchers.acceptNewLauncher(app.get_id())
+        return !launchers && --tries > 0
+    })
 }
 
 // ---- pinned and new apps
@@ -466,16 +484,46 @@ class Launcher {
         let c = this.c, t = this.t
         let menu = new St.BoxLayout({ vertical: true, reactive: true,
             style: `padding: 5px; min-width: 150px; ${this.shape(c.solid, 12)}` })
-        let item = (text, action) => {
+        let item = (text, icon, action) => {
             let b = new St.Button({ reactive: true, x_align: St.Align.START, style: "padding: 7px 14px;" })
-            b.set_child(new St.Label({ text: text, style: `color: ${c.text};` }))
+            let line = new St.BoxLayout({ style: "spacing: 9px;" })
+            line.add(new St.Icon({ icon_name: icon, icon_size: 14, icon_type: St.IconType.SYMBOLIC, style: `color: ${c.text};` }),
+                { y_fill: false, y_align: St.Align.MIDDLE })
+            line.add(new St.Label({ text: text, style: `color: ${c.text};` }))
+            b.set_child(line)
             b.connect("notify::hover", () => b.set_style(`padding: 7px 14px; ${b.hover ? this.shape(c.hover, 8) : ""}`))
             b.connect("clicked", action)
             menu.add(b, { x_fill: true })
         }
-        item(t[5], () => this.launch(id, app))
+        // the same actions as a right-click in the Mint menu, plus pinning to this menu
+        let info = app.get_app_info(), file = info ? info.get_filename() : null
+        let leave = action => () => { this.close(); try { action() } catch (e) { global.logError(e) } }
+        item(t[5], "xsi-media-playback-start", () => this.launch(id, app))
+        if (Main.gpu_offload_supported)
+            item(t[12], "xsi-cpu", leave(() => app.launch_offloaded(0, [], -1)))
         let pinned = this.state.pinned.includes(id)
-        item(pinned ? t[7] : t[6], () => { this.state.pin(id, !pinned); this.fill(this.entry.get_text()) })
+        item(pinned ? t[7] : t[6], "xsi-view-pin", () => { this.state.pin(id, !pinned); this.fill(this.entry.get_text()) })
+        item(t[13], "xsi-list-add", leave(() => addToPanel(app)))
+        let desktop = FileUtils.getUserDesktopDir()
+        if (desktop && file)
+            item(t[14], "xsi-computer", leave(() => {
+                let from = Gio.File.new_for_path(file), to = Gio.File.new_for_path(desktop + "/" + from.get_basename())
+                from.copy(to, 0, null, null)
+                FileUtils.changeModeGFile(to, 755)
+            }))
+        let favorites = AppFavorites.getAppFavorites(), favorite = favorites.isFavorite(app.get_id())
+        item(favorite ? t[16] : t[15], favorite ? "xsi-starred" : "xsi-non-starred", () => {
+            favorite ? favorites.removeFavorite(app.get_id()) : favorites.addFavorite(app.get_id())
+            this.popup.destroy(); this.popup = null
+        })
+        if (file)
+            item(t[17], "xsi-document-properties", leave(() => Util.spawnCommandLine("cinnamon-desktop-editor -mlauncher -o" + GLib.shell_quote(file))))
+        if (file && GLib.file_test("/usr/bin/cinnamon-remove-application", GLib.FileTest.EXISTS))
+            item(t[18], "xsi-edit-delete", leave(() => Util.spawn(["/usr/bin/cinnamon-remove-application", file])))
+        // the app's own extras ("New window", "New private window"...)
+        for (let name of info && info.list_actions ? info.list_actions() : [])
+            item(info.get_action_name(name), Util.getDesktopActionIcon ? Util.getDesktopActionIcon(name) : "xsi-window-new",
+                leave(() => info.launch_action(name, global.create_app_launch_context())))
         let [x, y] = global.get_pointer()
         this.overlay.add_child(menu)
         let [, w] = menu.get_preferred_width(-1), [, h] = menu.get_preferred_height(-1)
