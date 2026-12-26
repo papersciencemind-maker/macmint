@@ -15,7 +15,7 @@ UUID = "macmint-launcher@macmint"
 MM = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "macmint")
 FILE, SHOW = os.path.join(MM, "launcher.json"), os.path.join(MM, "launcher-show")
 TARGET = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", UUID)
-DEFAULT = {"layout": "default", "mode": "mint", "width": 60, "height": 72, "theme": "auto", "style": "clear", "clear_dark": True, "tint": -1, "icon": 64, "search": 100, "ready": False}
+DEFAULT = {"layout": "default", "mode": "mint", "width": 60, "height": 72, "theme": "auto", "style": "clear", "clear_dark": True, "tint": -1, "icon": 64, "search": 100, "ready": False, "animation": True}
 LIMITS = {"width": (35, 95), "height": (40, 95), "tint": (-1, 100), "icon": (40, 96), "search": (70, 200)}
 STYLES = ("matte", "clear", "portal")     # Glass and Frosted of 1.103.3-5 count as Clear
 
@@ -34,6 +34,7 @@ def clean(d):
         if "clear_dark" in d or "glass_dark" in d:
             out["clear_dark"] = bool(d.get("clear_dark", d.get("glass_dark")))
         out["ready"] = bool(d.get("ready", False))
+        out["animation"] = bool(d.get("animation", True))
         for k, (low, high) in LIMITS.items():
             try:
                 out[k] = min(max(int(d[k]), low), high)

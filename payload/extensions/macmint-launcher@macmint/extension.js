@@ -18,7 +18,7 @@ const Util = imports.misc.util
 const Mainloop = imports.mainloop
 
 const DIR = GLib.get_user_config_dir() + "/macmint"
-const DEFAULT = { layout: "default", mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false }
+const DEFAULT = { layout: "default", mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false, animation: true }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
 // portal: a way through the windows - the wallpaper itself, sharp, and live if it ever moves
 const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0] }
@@ -470,6 +470,7 @@ class Launcher {
         let [list, scroll] = parts
 
         overlay.add_child(panel)
+        this.panelHeight = box.height
         // The right-click menu goes into a layer of its own. Put beside the panel, it made the desktop work out the
         // look of every app cell again (the panel stops being the last child), a jerk each time it came or went
         this.layer = new St.Widget()
@@ -513,7 +514,7 @@ class Launcher {
         let shown = 0
         this.folded = []
         for (let row of this.list.get_children()) {
-            if (shown >= this.columns * 3) { row.hide(); this.folded.push(row) }
+            if (shown >= this.firstCells()) { row.hide(); this.folded.push(row) }
             else shown += this.cells.filter(x => x.button.get_parent() === row).length
         }
     }
@@ -542,6 +543,7 @@ class Launcher {
                 this.close()
         })
 
+        if (!this.cfg.animation) return
         overlay.opacity = 0
         panel.set_pivot_point(0.5, 0.5)
         panel.set_scale(0.97, 0.97)
@@ -910,9 +912,16 @@ class Launcher {
     // Building a hundred cells at once holds the whole desktop still (a video wallpaper stops for a moment).
     // What fits on screen is built at once, the rest a row at a time between frames - in the same order
     add(build) {
-        if (!this.later.length && this.cells.length < this.columns * 3) return build()
+        if (!this.later.length && this.cells.length < this.firstCells()) return build()
         this.later.push(build)
         if (!this.laterTimer) this.laterTimer = Mainloop.timeout_add(this.overlay && this.modal ? 30 : 220, () => this.buildLater())
+    }
+
+    // how many cells are made (or shown) in one go; the rest follow a row at a time
+    firstCells() {
+        if (this.cfg.animation) return this.columns * 3
+        let cell = (this.cfg.icon + 60) * (global.ui_scale || 1)
+        return this.columns * Math.ceil(this.panelHeight / cell)
     }
 
     buildLater() {

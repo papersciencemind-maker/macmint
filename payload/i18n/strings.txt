@@ -3989,3 +3989,15 @@ Kéo để tăng giảm chiều cao album · bấm đúp để tự động
 ドラッグでアルバムの高さを調整・ダブルクリックで自動
 拖动调整相册高度 · 双击恢复自动
 드래그하여 앨범 높이 조절 · 두 번 클릭하면 자동
+
+Opening animation
+Hiệu ứng khi mở
+開くときのアニメーション
+打开动画
+열기 애니메이션
+
+The menu fades and grows in, and apps further down follow · off: everything is there at once
+Menu mờ dần và phóng nhẹ, các app phía dưới hiện nối tiếp · tắt: hiện ngay tất cả
+メニューがフェードして拡大し、下のアプリが続いて表示・オフ：すべて一度に表示
+菜单淡入并放大，下方应用依次出现 · 关闭：一次全部显示
+메뉴가 서서히 커지며 나타나고 아래 앱이 이어서 표시 · 끄면: 한 번에 모두 표시

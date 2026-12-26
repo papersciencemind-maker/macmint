@@ -1917,6 +1917,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         layout, self.get_llayout, ybtns = self.segmented([("default", "Default"), ("detailed", "Detailed")], now["layout"])
         self.l_clear = Gtk.Switch(active=now["clear_dark"])
         self.l_ready = Gtk.Switch(active=now["ready"])
+        self.l_anim = Gtk.Switch(active=now["animation"])
 
         def slider(key, unit):
             s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, *kit.LIMITS[key], 1)
@@ -1941,6 +1942,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.row("Width", self.l_width), self.row("Height", self.l_height),
                 self.row("Icon size", self.l_icon), self.row("Search box size", self.l_search),
                 self.row("Keep the menu ready", self.l_ready, "Built once, then only shown: appears a little sooner, and a video wallpaper stops for less time · uses a little more memory, and is built anew after a change"),
+                self.row("Opening animation", self.l_anim, "The menu fades and grows in, and apps further down follow · off: everything is there at once"),
                 self.row("Try it", show, "Right-click an app in it to pin or unpin")]
         self.section(box, "App menu")
         fold, self._fold = getattr(self, "_fold", False), False
@@ -1960,12 +1962,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_launcher()))
         self.l_clear.connect("notify::active", lambda *_: self.preview_launcher())
         self.l_ready.connect("notify::active", lambda *_: self.preview_launcher())
+        self.l_anim.connect("notify::active", lambda *_: self.preview_launcher())
         GLib.idle_add(lambda: sync() and False)
 
     def launcher_value(self):
         return {"mode": self.get_lmode(), "layout": self.get_llayout(), "theme": self.get_ltheme(), "style": self.get_llook(),
                 "clear_dark": self.l_clear.get_active(), "search": int(self.l_search.get_value()), "tint": int(self.l_tint.get_value()), "width": int(self.l_width.get_value()),
-                "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value()), "ready": self.l_ready.get_active()}
+                "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value()), "ready": self.l_ready.get_active(), "animation": self.l_anim.get_active()}
 
     def write_launcher(self):
         if getattr(self, "launcher_orig", None) is None:
