@@ -3983,3 +3983,9 @@ Mẹo: dùng video 30 fps, độ phân giải không lớn hơn màn hình
 ヒント：30fpsで画面以下の解像度の動画が最適です
 提示：30帧、分辨率不超过屏幕的视频效果最好
 팁: 초당 30프레임, 화면 이하 해상도의 동영상이 가장 좋습니다
+
+Drag to make the album taller or shorter · double-click for automatic
+Kéo để tăng giảm chiều cao album · bấm đúp để tự động
+ドラッグでアルバムの高さを調整・ダブルクリックで自動
+拖动调整相册高度 · 双击恢复自动
+드래그하여 앨범 높이 조절 · 두 번 클릭하면 자동

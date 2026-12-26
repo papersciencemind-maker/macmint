@@ -539,6 +539,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             pass
         self.set_default_size(w0, h0)
         self._win_size = (w0, h0)
+        try:
+            self.album_height = max(0, min(int(json.load(open(WINCFG)).get("album", 0)), 1600))
+        except (OSError, ValueError, TypeError, AttributeError):
+            self.album_height = 0
         self.connect("configure-event", self._on_configure)
         self.connect("destroy", lambda *_: self._save_size())
         self.css_prov = Gtk.CssProvider(); self.css_prov.load_from_data(make_css(DEFAULT_ACCENT).encode())
@@ -635,7 +639,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         """Remember the size you left the window at (overwrites the previous one), so it opens the same next time."""
         try:
             os.makedirs(os.path.dirname(WINCFG), exist_ok=True)
-            json.dump({"w": self._win_size[0], "h": self._win_size[1]}, open(WINCFG, "w"))
+            json.dump({"w": self._win_size[0], "h": self._win_size[1], "album": self.album_height}, open(WINCFG, "w"))
         except OSError:
             pass
 
@@ -685,6 +689,41 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         t = Gtk.Label(label=title, xalign=0); t.get_style_context().add_class("mm-title")
         box.pack_start(t, False, False, 4)
         return box
+
+    def album_grip(self, box, card, content):
+        """A handle under the album: drag it to set how tall the album is, double-click to let it size itself."""
+        grip = Gtk.DrawingArea(tooltip_text="Drag to make the album taller or shorter · double-click for automatic")
+        grip.set_size_request(-1, 14)
+        grip.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK)
+        def paint(w, cr):
+            x, y = w.get_allocated_width() / 2, w.get_allocated_height() / 2
+            cr.set_source_rgba(0.5, 0.5, 0.55, 0.6); cr.set_line_width(4); cr.set_line_cap(1)      # a small round bar
+            cr.move_to(x - 22, y); cr.line_to(x + 22, y); cr.stroke()
+        def set_height(h):
+            self.album_height = h
+            content.set_size_request(-1, h if h else -1)
+            box.set_child_packing(card, not h, True, 0, Gtk.PackType.START)    # a chosen height is kept as it is
+        start = []
+        def press(w, e):
+            if e.button != 1:
+                return False
+            if e.type == Gdk.EventType._2BUTTON_PRESS:
+                del start[:]
+                set_height(0)
+            elif e.type == Gdk.EventType.BUTTON_PRESS:
+                start[:] = [e.y_root, content.get_allocated_height()]
+            return True
+        def motion(w, e):
+            if start and abs(e.y_root - start[0]) > 2:
+                set_height(int(max(150, min(start[1] + e.y_root - start[0], 1600))))
+            return True
+        grip.connect("draw", paint)
+        grip.connect("button-press-event", press)
+        grip.connect("motion-notify-event", motion)
+        grip.connect("button-release-event", lambda *_: (start.clear(), True)[1])
+        grip.connect("realize", lambda w: w.get_window().set_cursor(Gdk.Cursor.new_from_name(w.get_display(), "ns-resize")))
+        set_height(self.album_height)
+        return grip
 
     def section(self, box, text):
         l = Gtk.Label(label=text.upper(), xalign=0); l.get_style_context().add_class("mm-section")
@@ -2699,6 +2738,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         acard = self.card(box, [thumbs_row])
         acard.set_child_packing(thumbs_row, True, True, 0, Gtk.PackType.START)
         box.set_child_packing(acard, True, True, 0, Gtk.PackType.START)
+        box.pack_start(self.album_grip(box, acard, thumbs_row), False, False, 0)
 
         self.section(box, "Display")
         slide = s.get("slideshow", {})

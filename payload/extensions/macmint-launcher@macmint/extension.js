@@ -978,7 +978,11 @@ class Launcher {
         b.set_child(box)
         let index = this.cells.length
         this.cells.push({ button: b, id: id, app: app, tile: tile })
-        b.connect("notify::hover", () => { if (b.hover && !this.popup) this.select(index, true) })
+        b.connect("notify::hover", () => {
+            if (this.popup) return
+            if (b.hover) this.select(index, true)
+            else this.unlight(index, b)
+        })
         b.connect("clicked", (actor, button) => {
             if (button === 3) this.context(id, app)
             else this.launch(id, app)
@@ -1002,6 +1006,15 @@ class Launcher {
                 else if (alloc.y2 > adj.value + adj.page_size) adj.set_value(alloc.y2 - adj.page_size)
             }
         }
+    }
+
+    // the pointer left: nothing stays lit; while searching, Enter goes back to the first hit
+    unlight(index, button) {
+        let cell = this.cells[index]
+        if (!this.overlay || this.selected !== index || !cell || cell.button !== button) return
+        if (this.entry.get_text().trim()) return this.select(0, true)
+        button.set_style(this.cellStyle(false, cell.tile))
+        this.selected = -1
     }
 
     // up and down go to the cell below or above, whatever section it is in
@@ -1083,6 +1096,11 @@ class Launcher {
         let [, w] = menu.get_preferred_width(-1), [, h] = menu.get_preferred_height(-1)
         menu.set_position(Math.min(x - this.overlay.x, this.overlay.width - w - 8), Math.min(y - this.overlay.y, this.overlay.height - h - 8))
         this.popup = menu
+        let index = this.selected, cell = this.cells[index]
+        menu.connect("destroy", () => Mainloop.idle_add(() => {
+            if (cell && !this.popup && this.overlay && this.cells[index] === cell && !cell.button.hover) this.unlight(index, cell.button)
+            return false
+        }))
     }
 
     // ---- keys and clicks
