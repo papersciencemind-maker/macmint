@@ -15,7 +15,7 @@
 The video plays in a window below the desktop icons, without sound, over and over. A frame of it becomes the
 ordinary wallpaper, so that blurred panels, the lock screen and the first seconds after login match.
 """
-import fcntl, json, math, os, signal, subprocess, sys
+import fcntl, json, math, mmap, os, signal, struct, subprocess, sys
 import gi
 from gi.repository import Gio, GLib
 
@@ -282,30 +282,121 @@ def screen_off():
         return False
 
 
-def daemon(plug=None):
-    """The player: a window under the icons on every monitor, or - given plug = (window id, width, height, dim) -
-    one picture inside another program's window (the lock screen)."""
-    os.makedirs(MM, exist_ok=True)
-    if plug is None:
-        lock = open(LOCK, "w")
-        for _ in range(30):         # the one being replaced may still be closing
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError:
-                GLib.usleep(100000)
-        else:
-            return 0
+def frames(path, width, height):
+    """For the lock screen: the video's pictures written one after another into a file in memory, at the video's
+    own size (smaller if the monitor is). The lock screen draws them itself, stretched over the monitor; no
+    window is involved. Stretching is left to it because every byte copied here costs processor time.
+
+    The file: "MMF1", width, height, number of the newest picture (four bytes each), then room for two pictures
+    of width x height x 4 bytes (BGRx). Picture n is in place n % 2, so the one being read is not written over."""
     d = get()
     if not os.path.isfile(d["video"]):
         return 1
-    second = None
-    if plug is None:
-        with open(PID, "w") as f:
-            f.write(str(os.getpid()))
-        # (set by back_to_first_card: the other card was tried in this session and could not play)
-        if d["card"] == "second" and not os.environ.get("MACMINT_LIVEWALL_CARD_FAILED"):
-            second = use_second_card()
+    gi.require_version("Gst", "1.0")
+    from gi.repository import Gst
+    Gst.init(None)
+    choose_decoder(Gst, None)
+    size = video_size(d["video"]) or (width, height)
+    zoom = min(1, max(width / size[0], height / size[1]))
+    w, h = int(math.ceil(size[0] * zoom / 2)) * 2, int(math.ceil(size[1] * zoom / 2)) * 2
+    rate = min(d["fps"] or 30, 30)
+    step = w * h * 4
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+    os.ftruncate(fd, 16 + 2 * step)
+    memory = mmap.mmap(fd, 16 + 2 * step)
+    os.close(fd)
+    memory[:16] = struct.pack("<4sIII", b"MMF1", w, h, 0)
+    count = [0]
+
+    def sample(sink):
+        buffer = sink.emit("pull-sample").get_buffer()
+        ok, data = buffer.map(Gst.MapFlags.READ)
+        if ok:
+            if data.size >= step:
+                n = count[0] + 1
+                at = 16 + (n % 2) * step
+                memory[at:at + step] = data.data[:step]
+                memory[12:16] = struct.pack("<I", n)
+                count[0] = n
+            buffer.unmap(data)
+        return Gst.FlowReturn.OK
+
+    out = "video/x-raw,format=BGRx,width=%d,height=%d,pixel-aspect-ratio=1/1" % (w, h)
+    tail = " ! appsink name=out emit-signals=true max-buffers=1 drop=true sync=true"
+    # scaled and turned into BGRx by the graphics card where it can, on the processor otherwise
+    ways = ["videorate drop-only=true max-rate=%d ! vapostproc ! %s%s" % (rate, out, tail),
+            "videorate drop-only=true max-rate=%d ! videoconvert ! videoscale ! %s%s" % (rate, out, tail)]
+    if not Gst.ElementFactory.find("vapostproc") or os.environ.get("MACMINT_LIVEWALL_NO_GL"):
+        del ways[0]
+    loop = GLib.MainLoop()
+    parent = os.getppid()
+    play, resting = [None], [False]
+
+    def begin():
+        if not ways:
+            loop.quit()
+            return
+        p = Gst.ElementFactory.make("playbin", None)
+        sink = Gst.parse_bin_from_description(ways.pop(0), True)
+        sink.get_by_name("out").connect("new-sample", sample)
+        p.set_property("uri", GLib.filename_to_uri(d["video"]))
+        p.set_property("flags", 0x1)
+        p.set_property("video-sink", sink)
+        p.connect("about-to-finish", lambda b: b.set_property("uri", GLib.filename_to_uri(d["video"])))
+
+        def message(bus, m):
+            if m.type == Gst.MessageType.EOS:
+                p.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0)
+            elif m.type == Gst.MessageType.ERROR:
+                print(m.parse_error()[0].message, file=sys.stderr, flush=True)
+                p.set_state(Gst.State.NULL)
+                begin()                          # the next way of doing it
+        bus = p.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message", message)
+        play[0] = p
+        p.set_state(Gst.State.PLAYING)
+
+    def watch():        # rest on battery or with the screen off; leave when the lock screen has gone
+        if os.getppid() != parent or not os.path.exists(path):
+            loop.quit()
+        rest = (get()["pause_battery"] and on_battery()) or screen_off()
+        if rest != resting[0] and play[0] is not None:
+            resting[0] = rest
+            play[0].set_state(Gst.State.PAUSED if rest else Gst.State.PLAYING)
+        return True
+
+    begin()
+    GLib.timeout_add(2000, watch)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: loop.quit())
+    loop.run()
+    if play[0] is not None:
+        play[0].set_state(Gst.State.NULL)
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return 0
+
+
+def daemon():
+    os.makedirs(MM, exist_ok=True)
+    lock = open(LOCK, "w")
+    for _ in range(30):         # the one being replaced may still be closing
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            GLib.usleep(100000)
+    else:
+        return 0
+    d = get()
+    if not os.path.isfile(d["video"]):
+        return 1
+    with open(PID, "w") as f:
+        f.write(str(os.getpid()))
+    # (set by back_to_first_card: the other card was tried in this session and could not play)
+    second = use_second_card() if d["card"] == "second" and not os.environ.get("MACMINT_LIVEWALL_CARD_FAILED") else None
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
@@ -349,14 +440,13 @@ def daemon(plug=None):
             sink.set_property("throttle-time", int(Gst.SECOND / (d["fps"] + 0.5)))
         play.connect("about-to-finish", lambda p: p.set_property("uri", uri))     # round again without a gap
 
-        win = Gtk.Window(title="MacMint video wallpaper") if plug is None else Gtk.Plug.new(plug[0])
-        if plug is None:
-            win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
-            win.set_decorated(False)
-            win.set_accept_focus(False)
-            win.set_skip_taskbar_hint(True)
-            win.set_skip_pager_hint(True)
-            win.stick()
+        win = Gtk.Window(title="MacMint video wallpaper")
+        win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        win.set_decorated(False)
+        win.set_accept_focus(False)
+        win.set_skip_taskbar_hint(True)
+        win.set_skip_pager_hint(True)
+        win.stick()
         view = sink.get_property("widget")
         # fill the screen, cutting what sticks out: a picture larger than the window, placed in its middle. The
         # frames go straight to the graphics card - nothing is copied or cut on the processor
@@ -367,22 +457,11 @@ def daemon(plug=None):
         view.set_size_request(width, height)
         frame_ = Gtk.Layout()
         frame_.put(view, (geo.width - width) // 2, (geo.height - height) // 2)
-        if plug is None:
-            win.add(frame_)
-            win.move(geo.x, geo.y)
-            win.set_size_request(geo.width, geo.height)
-            win.show_all()
-            win.get_window().lower()             # under the desktop icons (see TO_BOTTOM too)
-        else:
-            over, shade = Gtk.Overlay(), Gtk.DrawingArea()      # darkened as much as the lock screen's picture
-            shade.connect("draw", lambda w, cr: (cr.set_source_rgba(0, 0, 0, plug[3] / 100), cr.paint(), False)[2])
-            over.add(frame_)
-            over.add_overlay(shade)
-            win.add(over)
-            win.set_size_request(geo.width, geo.height)
-            win.connect("delete-event", lambda *_: Gtk.main_quit())
-            win.connect("destroy", lambda *_: Gtk.main_quit())      # unlocked: the window we are in is gone
-            win.show_all()
+        win.add(frame_)
+        win.move(geo.x, geo.y)
+        win.set_size_request(geo.width, geo.height)
+        win.show_all()
+        win.get_window().lower()                 # under the desktop icons (see TO_BOTTOM too)
 
         def message(bus, m):
             if m.type == Gst.MessageType.EOS:
@@ -403,11 +482,6 @@ def daemon(plug=None):
             play.set_state(Gst.State.NULL)
             win.destroy()
         del players[:]
-        if plug is not None:
-            geo = Gdk.Rectangle()
-            geo.x, geo.y, geo.width, geo.height = 0, 0, plug[1], plug[2]
-            make(geo)
-            return
         for i in range(display.get_n_monitors()):
             make(display.get_monitor(i).get_geometry())
 
@@ -424,8 +498,6 @@ def daemon(plug=None):
 
     resting = [False]                            # a player is paused because a window covers it
 
-    dark = [False]
-
     def apply():
         settings = get()
         unplugged = settings["pause_battery"] and on_battery()
@@ -434,17 +506,12 @@ def daemon(plug=None):
             scale = display.get_monitor(0).get_scale_factor() or 1
             hidden = settings["pause_covered"] and (p[2].x * scale, p[2].y * scale) in covered
             resting[0] = resting[0] or hidden
-            want = not (locked[0] or unplugged or hidden or dark[0])
+            want = not (locked[0] or unplugged or hidden)
             if want != p[3]:
                 p[3] = want
                 p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
 
     def watch():
-        if plug is not None:                    # on the lock screen: rest only on battery, or with the screen off
-            dark[0] = screen_off()
-            apply()
-            GLib.timeout_add(2000, watch)
-            return False
         if session is not None:
             session.call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", (LOOK,)),
                          None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, looked)
@@ -455,12 +522,9 @@ def daemon(plug=None):
         return False
 
     build()
-    if plug is None:
-        screen.connect("monitors-changed", build)
-        screen.connect("size-changed", build)
+    screen.connect("monitors-changed", build)
+    screen.connect("size-changed", build)
     try:
-        if plug is not None:
-            raise GLib.Error("not needed")
         session = bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         bus.signal_subscribe(None, "org.cinnamon.ScreenSaver", "ActiveChanged", None, None, Gio.DBusSignalFlags.NONE,
                              lambda *a: locked.__setitem__(0, bool(a[5].unpack()[0])))
@@ -504,8 +568,8 @@ def main(a):
         d["lock"] = a[1] == "on"
         save(d)
         return lockscreen()
-    if a[:1] == ["--plug"] and len(a) == 5:
-        return daemon(tuple(int(x) for x in a[1:]))
+    if a[:1] == ["--frames"] and len(a) == 4:
+        return frames(a[1], int(a[2]), int(a[3]))
     if a == ["--restart"]:
         return restart()
     if a == ["--status"]:

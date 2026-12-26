@@ -134,7 +134,7 @@ def patch():
     gi.require_version("Gdk", "3.0")
     gi.require_version("GdkX11", "3.0")
     gi.require_version("CScreensaver", "1.0")
-    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+    from gi.repository import GdkPixbuf, GLib, Gtk
     import monitorView, singletons
 
     settings = get()
@@ -169,44 +169,87 @@ def patch():
 
     film = video()
     if film:
-        player = os.path.join(os.path.dirname(os.path.realpath(__file__)), "macmint-livewall")
-        env = {k: v for k, v in os.environ.items() if k not in ("LD_LIBRARY_PATH", "GI_TYPELIB_PATH")}
-        made = monitorView.MonitorView.__init__
+        play_behind(monitorView, settings)
 
-        def with_video(self, index):
-            made(self, index)
+
+def play_behind(monitorView, settings):
+    """A player process writes the video's pictures into memory; each monitor's view draws the newest one over
+    its wallpaper. Everything on the lock screen is then drawn in one go, see-through parts included."""
+    import cairo, mmap, struct
+    from gi.repository import GLib
+    player = os.path.join(os.path.dirname(os.path.realpath(__file__)), "macmint-livewall")
+    env = {k: v for k, v in os.environ.items() if k not in ("LD_LIBRARY_PATH", "GI_TYPELIB_PATH")}
+    folder = os.environ.get("XDG_RUNTIME_DIR") or "/dev/shm"
+    made = monitorView.MonitorView.__init__
+
+    def with_video(self, index):
+        made(self, index)
+        try:
+            view, stack = self, self.wallpaper_stack
+            path = os.path.join(folder, "macmint-lock-%d-%d" % (os.getpid(), index))
             try:
-                stack = self.wallpaper_stack
-                socket = Gtk.Socket()
-                over = Gtk.Overlay()
-                self.remove(stack)
-                over.add(stack)
-                over.add_overlay(socket)
-                self.add(over)
-                running = []
+                os.remove(path)
+            except OSError:
+                pass
+            proc = subprocess.Popen([sys.executable, player, "--frames", path, str(view.rect.width), str(view.rect.height)],
+                                    env=env, stdin=subprocess.DEVNULL)
+            GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, lambda *_: None)
+            state = {"memory": None, "shown": 0, "alive": True}
 
-                def start(*_):
-                    if running:
-                        return
-                    rect = self.rect
-                    running.append(subprocess.Popen(
-                        [sys.executable, player, "--plug", str(socket.get_id()), str(rect.width), str(rect.height),
-                         str(settings["dim"])], env=env, stdin=subprocess.DEVNULL))
-                    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, running[0].pid, lambda *_: None)
+            def newest():
+                if state["memory"] is None:
+                    try:
+                        with open(path, "r+b") as f:
+                            memory = mmap.mmap(f.fileno(), 0)
+                    except (OSError, ValueError):
+                        return 0
+                    magic, w, h, _ = struct.unpack("<4sIII", memory[:16])
+                    if magic != b"MMF1" or len(memory) < 16 + 2 * w * h * 4:
+                        memory.close()
+                        return 0
+                    state.update(memory=memory, w=w, h=h, view=memoryview(memory))
+                return struct.unpack("<I", state["memory"][12:16])[0]
 
-                def stop(*_):
-                    for p in running:
-                        try:
-                            p.terminate()
-                        except OSError:
-                            pass
-                socket.connect("realize", start)
-                socket.connect("destroy", stop)
-                socket.connect("plug-removed", lambda s: (s.hide(), True)[1])   # the player died: the picture again
-                over.show_all()
-            except Exception as e:
-                print("MacMint: no video on the lock screen: %s" % e, flush=True)
-        monitorView.MonitorView.__init__ = with_video
+            def paint(widget, cr):
+                n = newest()
+                if n:
+                    w, h = state["w"], state["h"]
+                    at = 16 + (n % 2) * w * h * 4
+                    surface = cairo.ImageSurface.create_for_data(state["view"][at:at + w * h * 4], cairo.FORMAT_RGB24, w, h, w * 4)
+                    width, height = widget.get_allocated_width(), widget.get_allocated_height()
+                    zoom = max(width / w, height / h)           # fill the monitor, cutting what sticks out
+                    cr.save()
+                    cr.translate((width - w * zoom) / 2, (height - h * zoom) / 2)
+                    cr.scale(zoom, zoom)
+                    cr.set_source_surface(surface, 0, 0)
+                    cr.paint()
+                    cr.restore()
+                    cr.set_source_rgba(0, 0, 0, settings["dim"] / 100)
+                    cr.paint()
+                return False
+
+            def tick():
+                if not state["alive"]:
+                    return False
+                n = newest()
+                if n != state["shown"]:
+                    state["shown"] = n
+                    stack.queue_draw()
+                return True
+
+            def stop(*_):
+                state["alive"] = False
+                try:
+                    proc.terminate()
+                    os.remove(path)
+                except OSError:
+                    pass
+            stack.connect_after("draw", paint)
+            stack.connect("destroy", stop)
+            GLib.timeout_add(16, tick)
+        except Exception as e:
+            print("MacMint: no video on the lock screen: %s" % e, flush=True)
+    monitorView.MonitorView.__init__ = with_video
 
 
 def run(args):
