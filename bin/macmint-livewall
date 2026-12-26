@@ -4,6 +4,7 @@
   macmint-livewall --set VIDEO    use a video (it starts now and again at every login)
   macmint-livewall --off          stop, and put the previous picture back
   macmint-livewall --pause-covered on|off   rest while a window covers the screen (default on)
+  macmint-livewall --restart      start the player again (after an update)
   macmint-livewall --status       print the settings
   macmint-livewall --daemon       the player itself (started by --set and at login)
 
@@ -20,11 +21,30 @@ MM = os.path.join(CONF, "macmint")
 FILE, PID, LOCK, FRAME = (os.path.join(MM, n) for n in ("livewall.json", "livewall.pid", "livewall.lock", "livewall-frame.jpg"))
 AUTOSTART = os.path.join(CONF, "autostart", "macmint-livewall.desktop")
 BG, SLIDE = "org.cinnamon.desktop.background", "org.cinnamon.desktop.background.slideshow"
-# Cinnamon can draw a newer desktop window over the icons although the window order says otherwise:
-# it is asked to put our picture at the bottom of its layer
-TO_BOTTOM = ('(function(){let ours = a => a.meta_window && a.meta_window.get_wm_class() === "MacMintLiveWall";'
-             'for (let a of global.get_window_actors()) { if (!ours(a)) continue; let p = a.get_parent(), k = p.get_children();'
-             'if (k.slice(0, k.indexOf(a)).some(c => !ours(c))) p.set_child_below_sibling(a, null) }})()')
+# Asked of Cinnamon itself, once a second. It puts our picture at the bottom of its layer (a newer desktop
+# window can be drawn over the icons although the window order says otherwise) and answers with the
+# corners of the monitors that a window fills.
+LOOK = """(function () {
+    let ours = a => a.meta_window && a.meta_window.get_wm_class() === "MacMintLiveWall"
+    let actors = global.get_window_actors(), covered = []
+    let workspace = global.workspace_manager.get_active_workspace()
+    for (let a of actors) {
+        let w = a.meta_window
+        if (ours(a)) {
+            let p = a.get_parent(), k = p.get_children()
+            if (k.slice(0, k.indexOf(a)).some(c => !ours(c))) p.set_child_below_sibling(a, null)
+            continue
+        }
+        // 1 is the desktop, 2 a panel
+        if (!w || w.minimized || w.get_window_type() === 1 || w.get_window_type() === 2 || !w.located_on_workspace(workspace)) continue
+        let r = w.get_frame_rect(), area = w.get_work_area_current_monitor()
+        if (w.is_fullscreen() || w.get_maximized() === 3 || r.width * r.height >= 0.92 * area.width * area.height) {
+            let g = global.display.get_monitor_geometry(w.get_monitor())
+            covered.push([g.x, g.y])
+        }
+    }
+    return covered
+})()"""
 DEFAULT = {"video": "", "last": "", "pause_covered": True, "before": "", "slideshow_before": False}
 
 
@@ -119,6 +139,26 @@ def off():
     return 0
 
 
+def spare_the_second_card(Gst):
+    """With a second (NVIDIA) card beside the processor's own, decode on the latter: it is the one that draws
+    the screen already, and the other may sleep."""
+    registry = Gst.Registry.get()
+    for codec in ("h264", "h265", "vp8", "vp9", "av1", "mpeg2", "jpeg"):
+        own = registry.lookup_feature("va%sdec" % codec)
+        second = registry.lookup_feature("nv%sdec" % codec)
+        if own and second:
+            second.set_rank(Gst.Rank.NONE)
+            own.set_rank(Gst.Rank.PRIMARY + 20)
+
+
+def restart():
+    """After an update: the running player is still the old one."""
+    if get()["video"]:
+        stop()
+        start()
+    return 0
+
+
 def daemon():
     os.makedirs(MM, exist_ok=True)
     lock = open(LOCK, "w")
@@ -140,14 +180,10 @@ def daemon():
     gi.require_version("Gdk", "3.0")
     gi.require_version("Gst", "1.0")
     from gi.repository import Gdk, Gst, Gtk
-    try:
-        gi.require_version("Wnck", "3.0")
-        from gi.repository import Wnck
-    except (ValueError, ImportError):
-        Wnck = None
     GLib.set_prgname("MacMintLiveWall")
     Gdk.set_program_class("MacMintLiveWall")     # the app menu's Portal looks for this name
     Gst.init(None)
+    spare_the_second_card(Gst)
     uri = GLib.filename_to_uri(d["video"])
     display = Gdk.Display.get_default()
     screen = display.get_default_screen()
@@ -217,40 +253,30 @@ def daemon():
         for i in range(display.get_n_monitors()):
             make(display.get_monitor(i).get_geometry())
 
-    def covered(geo):
-        if Wnck is None:
-            return False
-        ws = wnck.get_active_workspace()
-        for w in wnck.get_windows():
-            if w.is_minimized() or w.get_window_type() == Wnck.WindowType.DESKTOP or (ws and not w.is_visible_on_workspace(ws)):
-                continue
-            if w.is_fullscreen() or w.is_maximized():
-                x, y, width, height = w.get_geometry()
-                scale = display.get_monitor(0).get_scale_factor() or 1
-                cx, cy = (x + width / 2) / scale, (y + height / 2) / scale
-                if geo.x <= cx < geo.x + geo.width and geo.y <= cy < geo.y + geo.height:
-                    return True
-        return False
-
     session = None
+    covered = []                                 # monitor corners, as Cinnamon last said
 
-    def to_bottom():
-        if session is not None:
-            session.call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", (TO_BOTTOM,)),
-                         None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, None)
+    def looked(bus, result):
+        try:
+            ok, answer = bus.call_finish(result).unpack()
+            covered[:] = [tuple(c) for c in json.loads(answer)] if ok else []
+        except (GLib.Error, ValueError, TypeError):
+            covered[:] = []
 
     def watch():
-        to_bottom()
+        if session is not None:
+            session.call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", (LOOK,)),
+                         None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, looked)
         pause_covered = get()["pause_covered"]
         for p in players:
-            want = not (locked[0] or (pause_covered and covered(p[2])))
+            scale = display.get_monitor(0).get_scale_factor() or 1
+            hidden = (p[2].x * scale, p[2].y * scale) in covered
+            want = not (locked[0] or (pause_covered and hidden))
             if want != p[3]:
                 p[3] = want
                 p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
         return True
 
-    if Wnck is not None:
-        wnck = Wnck.Screen.get_default()
     build()
     screen.connect("monitors-changed", build)
     screen.connect("size-changed", build)
@@ -260,7 +286,7 @@ def daemon():
                              lambda *a: locked.__setitem__(0, bool(a[5].unpack()[0])))
     except GLib.Error:
         pass
-    GLib.timeout_add(700, watch)
+    GLib.timeout_add(1000, watch)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: Gtk.main_quit())
     Gtk.main()
     for _win, play, _geo, _on in players:
@@ -278,6 +304,8 @@ def main(a):
         d["pause_covered"] = a[1] == "on"
         save(d)
         return 0
+    if a == ["--restart"]:
+        return restart()
     if a == ["--status"]:
         print(json.dumps(get()))
         return 0
