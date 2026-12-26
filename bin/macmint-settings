@@ -58,6 +58,13 @@ except Exception as e:   # no translations is no reason not to open
     print("translations not loaded:", e, file=sys.stderr); i18n = None
 
 
+def round_box(cr, x, y, w, h, r):
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -1.5708, 0); cr.arc(x + w - r, y + h - r, r, 0, 1.5708)
+    cr.arc(x + r, y + h - r, r, 1.5708, 3.1416); cr.arc(x + r, y + r, r, 3.1416, 4.7124)
+    cr.close_path()
+
+
 def squircle(cr, x, y, w, h, r, n=3.0, k=1.5):
     """The same superellipse corners as the dock, GlassDeck and Glimmer."""
     s = min(r * k, w / 2.0, h / 2.0)
@@ -1872,6 +1879,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         show = Gtk.Button(label="Open it")
         show.connect("clicked", lambda *_: (self.write_launcher(), kit.show()))
         rows = [self.row("Style", mode, "What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps"),
+                self.row("Preview", self.launcher_picture(), "Follows the settings below as you change them"),
                 self.row("Theme", theme, "Auto follows Dark / Light on the Appearance page"),
                 self.row("Style of the panel", look, "Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through"),
                 self.row("Glass in Dark mode", self.l_glass, "Switch to Glass by itself whenever the desktop is dark"),
@@ -1887,8 +1895,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             own = self.get_lmode() != "mint"
             for r in rows[1:]:
                 self.vis(r, own)
-            self.vis(rows[4], own and self.get_llook() != "matte")
-            for r in rows[5:7]:
+            self.vis(rows[5], own and self.get_llook() != "matte")
+            for r in rows[6:8]:
                 self.vis(r, self.get_lmode() == "grid")
         for b in [*lbtns.values(), *tbtns.values(), *kbtns.values()]:
             b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_launcher()))
@@ -1905,7 +1913,101 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             self.launcher_orig = launcher_kit().get()
         launcher_kit().put(self.launcher_value())
 
+    # a small drawing of the screen with the menu on it, redrawn at every change
+    def launcher_picture(self):
+        screen = Gdk.Display.get_default()
+        mon = (screen.get_primary_monitor() or screen.get_monitor(0)).get_geometry()
+        wide = 380; high = round(wide * mon.height / mon.width)
+        area = Gtk.DrawingArea(); area.set_size_request(wide, high); area.set_valign(Gtk.Align.CENTER)
+        wall = soft = None
+        try:
+            uri = Gio.Settings.new("org.cinnamon.desktop.background").get_string("picture-uri")
+            wall = GdkPixbuf.Pixbuf.new_from_file_at_scale(Gio.File.new_for_uri(uri).get_path(), wide, high, False)
+            soft = wall.scale_simple(24, max(1, round(24 * high / wide)), GdkPixbuf.InterpType.BILINEAR).scale_simple(wide, high, GdkPixbuf.InterpType.BILINEAR)
+        except (GLib.Error, TypeError):
+            pass
+        icons = []
+        theme = Gtk.IconTheme.get_default()
+        for app in sorted(Gio.AppInfo.get_all(), key=lambda a: a.get_display_name().lower()):
+            if app.should_show() and app.get_icon():
+                info = theme.lookup_by_gicon(app.get_icon(), 48, Gtk.IconLookupFlags.FORCE_SIZE)
+                if info:
+                    try:
+                        icons.append(info.load_icon())
+                    except GLib.Error:
+                        pass
+            if len(icons) == 60:
+                break
+
+        def draw(w, cr):
+            v = self.launcher_value() if hasattr(self, "l_icon") else None
+            if not v:
+                return
+            k = wide / mon.width
+            dark = v["theme"] == "dark" or (v["theme"] == "auto" and self.desktop_is_dark())
+            look = "glass" if dark and v["glass_dark"] else v["style"]
+            tint = {"glass": (50, 40), "frosted": (74, 62), "matte": (100, 100), "clear": (35, 30)}[look][1 if dark else 0]
+            if look != "matte" and v["tint"] >= 0:
+                tint = v["tint"]
+            full = v["mode"] == "full"
+            bw, bh = (wide, high) if full else (round(wide * v["width"] / 100), round(high * v["height"] / 100))
+            bx, by = (wide - bw) // 2, (high - bh) // 2
+
+            def backdrop(pix):
+                if pix:
+                    Gdk.cairo_set_source_pixbuf(cr, pix, 0, 0)
+                else:
+                    cr.set_source_rgb(0.25, 0.3, 0.4)
+                cr.paint()
+            round_box(cr, 0, 0, wide, high, 8); cr.clip()
+            backdrop(wall)
+            radius = 0 if full else 20 * k * 1.6
+            cr.save()
+            if full:
+                cr.rectangle(bx, by, bw, bh)
+            else:
+                squircle(cr, bx, by, bw, bh, radius)
+            cr.clip()
+            backdrop(soft if look in ("glass", "frosted") else wall)
+            base = (0.11, 0.11, 0.12) if dark else (0.96, 0.96, 0.97)
+            cr.set_source_rgba(*base, max(15, tint) / 100); cr.paint()
+            ink = (1, 1, 1) if dark else (0, 0, 0)
+            # search field, then the apps in the same number of columns as the real menu
+            top = by + (56 if full else 22) * k
+            fw, fh = 380 * k, max(9, 40 * k)
+            squircle(cr, bx + (bw - fw) / 2, top, fw, fh, 4); cr.set_source_rgba(*ink, 0.1); cr.fill()
+            inner = bw / k - (mon.width * 0.16 if full else 44)
+            cell = v["icon"] + 52
+            cols = max(3, int(inner // cell))
+            x0 = bx + (bw - cols * cell * k) / 2
+            y = top + fh + 16 * k
+            size = v["icon"] * k
+            n = 0
+            while y + size < by + bh - 40 * k and n < len(icons):
+                for c in range(cols):
+                    if n >= len(icons):
+                        break
+                    x = x0 + c * cell * k + (cell * k - size) / 2
+                    cr.save(); cr.translate(x, y); cr.scale(size / icons[n].get_width(), size / icons[n].get_height())
+                    Gdk.cairo_set_source_pixbuf(cr, icons[n], 0, 0); cr.paint(); cr.restore()
+                    cr.rectangle(x + size * 0.1, y + size + 8 * k, size * 0.8, max(1, 6 * k)); cr.set_source_rgba(*ink, 0.45); cr.fill()
+                    n += 1
+                y += (v["icon"] + 66) * k
+            cr.restore()
+            if not full:
+                squircle(cr, bx + 0.5, by + 0.5, bw - 1, bh - 1, radius); cr.close_path()
+                cr.set_source_rgba(1, 1, 1, 0.7 if look == "glass" and not dark else 0.3); cr.set_line_width(1); cr.stroke()
+        area.connect("draw", draw)
+        self.l_show = area
+        return area
+
+    def desktop_is_dark(self):
+        name = Gio.Settings.new("org.cinnamon.desktop.interface").get_string("gtk-theme").lower()
+        return any(w in name for w in ("dark", "black", "matte"))
+
     def preview_launcher(self):
+        if getattr(self, "l_show", None):
+            self.l_show.queue_draw()
         if not self.live_ready:
             return
         if getattr(self, "_launcher_timer", 0):

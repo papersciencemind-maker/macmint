@@ -3785,3 +3785,9 @@ Kiểu nền
 パネルのスタイル
 面板样式
 패널 스타일
+
+Follows the settings below as you change them
+Đổi theo các cài đặt bên dưới ngay khi bạn chỉnh
+下の設定を変えるとすぐ反映されます
+随下方设置即时变化
+아래 설정을 바꾸면 바로 반영됩니다

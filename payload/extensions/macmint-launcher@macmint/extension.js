@@ -6,6 +6,7 @@ const Clutter = imports.gi.Clutter
 const CMenu = imports.gi.CMenu
 const Gio = imports.gi.Gio
 const GLib = imports.gi.GLib
+const Meta = imports.gi.Meta
 const Pango = imports.gi.Pango
 const St = imports.gi.St
 const Main = imports.ui.main
@@ -289,6 +290,7 @@ class Launcher {
         let holder = new St.BoxLayout({ x_align: Clutter.ActorAlign.CENTER })
         holder.add(list, { expand: true, x_fill: false, x_align: St.Align.MIDDLE })
         let scroll = new St.ScrollView({ hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC })
+        scroll.set_clip_to_allocation(true)       // what is scrolled out of sight takes no clicks either
         scroll.add_actor(holder)
         column.add(scroll, { expand: true, x_fill: true, y_fill: true })
         column.add(this.bottom(), { x_fill: true })
@@ -309,6 +311,13 @@ class Launcher {
         entry.clutter_text.grab_key_focus()
         entry.clutter_text.connect("text-changed", () => this.fill(entry.get_text()))
         overlay.connect("captured-event", (a, e) => this.captured(e))
+
+        // a window that opens (a screenshot tool's too, which already has its picture of the menu) must be usable
+        this.windowId = global.display.connect("window-created", (display, window) => {
+            let T = Meta.WindowType
+            if (![T.TOOLTIP, T.NOTIFICATION, T.DND, T.POPUP_MENU, T.DROPDOWN_MENU, T.COMBO].includes(window.get_window_type()))
+                this.close()
+        })
 
         overlay.opacity = 0
         panel.set_pivot_point(0.5, 0.5)
@@ -494,6 +503,8 @@ class Launcher {
             return Clutter.EVENT_STOP
         }
         if (type !== Clutter.EventType.KEY_PRESS) return Clutter.EVENT_PROPAGATE
+        this.superDown = false      // Super was part of a shortcut
+        if (this.shortcut(event)) return Clutter.EVENT_STOP
         let typed = this.entry.get_text().length > 0
         if (key === Clutter.KEY_Escape) {
             if (this.popup) { this.popup.destroy(); this.popup = null }
@@ -511,8 +522,21 @@ class Launcher {
         return Clutter.EVENT_STOP
     }
 
+    // Shortcuts keep working while the menu is open. Cinnamon runs custom ones itself, but holds back the
+    // system's (screenshots, volume...) while a menu has the keyboard, so those are passed on here.
+    shortcut(event) {
+        let action = global.display.get_keybinding_action(event.get_key_code(), Cinnamon.get_event_state(event))
+        if (action <= 0) return false
+        let binding = Main.keybindingManager.bindings.get(action)
+        if (!binding) return false
+        let media = /^media-keys-(\d+)$/.exec(binding.name)
+        if (media) Main.keybindingManager._proxy.HandleKeybindingRemote(parseInt(media[1]))
+        return true
+    }
+
     close() {
         if (!this.overlay) return
+        if (this.windowId) { global.display.disconnect(this.windowId); this.windowId = 0 }
         if (this.modal) { Main.popModal(this.overlay); this.modal = false }
         this.destroyActors()
     }
