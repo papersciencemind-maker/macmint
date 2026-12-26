@@ -2719,6 +2719,20 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         rest.connect("notify::active", lambda *_: livewall_kit().main(["--pause-covered", "on" if rest.get_active() else "off"]))
         r_rest = self.row("Rest while covered", rest, "Pause while a window fills the screen, to save power")
         r_fit = self.row("Picture fit", self.fit)
+        kit = livewall_kit()
+        fps = Gtk.ComboBoxText()
+        for k, v in (("0", "As the video"), ("30", "30"), ("24", "24"), ("15", "15")):
+            fps.append(k, v)
+        fps.set_active_id(str(kit.get()["fps"]))
+        fps.connect("changed", lambda c: kit.main(["--fps", c.get_active_id()]))
+        r_fps = self.row("Frames a second", fps, "Fewer: cooler and longer on battery")
+        r_card = None
+        if kit.second_card():                     # only where there is a second card to choose
+            card = Gtk.ComboBoxText()
+            card.append("auto", "Integrated (recommended)"); card.append("second", "Separate card")
+            card.set_active_id(kit.get()["card"])
+            card.connect("changed", lambda c: kit.main(["--card", c.get_active_id()]))
+            r_card = self.row("Graphics card", card, "The separate card takes the load off the processor, but is often warmer and uses more power")
         self.wmode_buttons = btns; self.wmode_before = self.get_wmode(); self._mode_by_code = False; self._selecting = False
 
         def sync(*_):
@@ -2727,12 +2741,16 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.wmode_before = mode
             for r in (r_delay, r_shuf):
                 self.vis(r, mode == "slide")      # each mode shows only its own options
-            self.vis(r_rest, mode == "video")
+            for r in (r_rest, r_fps, r_card):
+                if r is not None:
+                    self.vis(r, mode == "video")
             self.vis(r_fit, mode != "video")      # a video always fills the screen
         for mode, button in btns.items():
             button.connect("toggled", self.on_wmode, mode)
             button.connect("toggled", sync)
-        self.card(box, [self.row("Mode", seg), r_delay, r_shuf, r_rest, r_fit])
+        self._fold = False
+        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_rest, r_fps, r_card, r_fit) if r is not None])
+        self._fold = True
         sync()
         showing = livewall_kit().get()["video"] or self.sel_path
         if showing and os.path.isfile(showing):

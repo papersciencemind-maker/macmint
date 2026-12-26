@@ -3911,3 +3911,45 @@ Thêm thư mục ảnh hoặc video
 画像や動画のフォルダを追加
 添加图片或视频文件夹
 사진 또는 동영상 폴더 추가
+
+Frames a second
+Số khung hình mỗi giây
+毎秒のフレーム数
+每秒帧数
+초당 프레임 수
+
+As the video
+Theo video
+動画のまま
+与视频相同
+동영상 그대로
+
+Fewer: cooler and longer on battery
+Ít hơn: máy mát hơn, pin lâu hơn
+少ないほど発熱が減り電池が長持ち
+帧数越少，发热越低、续航越长
+적을수록 덜 뜨겁고 배터리가 오래감
+
+Graphics card
+Card đồ họa
+グラフィックカード
+显卡
+그래픽 카드
+
+Integrated (recommended)
+Card tích hợp (khuyên dùng)
+内蔵（推奨）
+集成显卡（推荐）
+내장 (권장)
+
+Separate card
+Card rời
+外付けカード
+独立显卡
+외장 카드
+
+The separate card takes the load off the processor, but is often warmer and uses more power
+Card rời đỡ việc cho chip chính, nhưng thường nóng và tốn điện hơn
+外付けカードは内蔵側の負荷を減らしますが、発熱と消費電力が増えがちです
+独立显卡可减轻处理器负担，但通常更热、更耗电
+외장 카드는 프로세서 부담을 덜지만 보통 더 뜨겁고 전력을 더 씁니다

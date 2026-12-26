@@ -4,6 +4,8 @@
   macmint-livewall --set VIDEO    use a video (it starts now and again at every login)
   macmint-livewall --off          stop, and put the previous picture back
   macmint-livewall --pause-covered on|off   rest while a window covers the screen (default on)
+  macmint-livewall --fps 0|15|24|30         at most that many pictures a second (0: as the video has; default 30)
+  macmint-livewall --card auto|second       which graphics card does the work, where there are two
   macmint-livewall --restart      start the player again (after an update)
   macmint-livewall --status       print the settings
   macmint-livewall --daemon       the player itself (started by --set and at login)
@@ -11,7 +13,7 @@
 The video plays in a window below the desktop icons, without sound, over and over. A frame of it becomes the
 ordinary wallpaper, so that blurred panels, the lock screen and the first seconds after login match.
 """
-import fcntl, json, os, signal, subprocess, sys
+import fcntl, json, math, os, signal, subprocess, sys
 import gi
 from gi.repository import Gio, GLib
 
@@ -45,7 +47,7 @@ LOOK = """(function () {
     }
     return covered
 })()"""
-DEFAULT = {"video": "", "last": "", "pause_covered": True, "before": "", "slideshow_before": False}
+DEFAULT = {"video": "", "last": "", "pause_covered": True, "fps": 30, "card": "auto", "before": "", "slideshow_before": False}
 
 
 def get():
@@ -139,16 +141,87 @@ def off():
     return 0
 
 
-def spare_the_second_card(Gst):
-    """With a second (NVIDIA) card beside the processor's own, decode on the latter: it is the one that draws
-    the screen already, and the other may sleep."""
+def video_size(video):
+    """(width, height) as shown, or None."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height:stream_side_data=rotation", "-of", "json", video],
+                           capture_output=True, text=True, timeout=15)
+        stream = json.loads(r.stdout)["streams"][0]
+        w, h = int(stream["width"]), int(stream["height"])
+        turned = any(abs(int(x.get("rotation", 0))) % 180 == 90 for x in stream.get("side_data_list", []))
+        return (h, w) if turned else (w, h)
+    except (OSError, ValueError, KeyError, IndexError, subprocess.TimeoutExpired):
+        return None
+
+
+def cards():
+    """The graphics cards, the one the screen hangs on first."""
+    found = []
+    base = "/sys/class/drm"
+    def read(path):
+        try:
+            with open(path) as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+    for name in sorted(os.listdir(base) if os.path.isdir(base) else []):
+        dev = os.path.join(base, name, "device")
+        if not (name.startswith("card") and name[4:].isdigit()) or not read(dev + "/vendor"):
+            continue
+        nodes = os.listdir(dev + "/drm") if os.path.isdir(dev + "/drm") else []
+        found.append({"name": name, "vendor": read(dev + "/vendor"), "first": read(dev + "/boot_vga") == "1",
+                      "driver": os.path.basename(os.path.realpath(dev + "/driver")),
+                      "render": next((n for n in nodes if n.startswith("renderD")), "")})
+    return sorted(found, key=lambda c: not c["first"])
+
+
+def second_card():
+    all_ = cards()
+    return all_[1] if len(all_) > 1 else None
+
+
+def use_second_card():
+    """Before GTK starts: draw on the other card (NVIDIA's own switch, or Mesa's)."""
+    card = second_card()
+    if card is None:
+        return None
+    if card["driver"] == "nvidia":
+        os.environ["__NV_PRIME_RENDER_OFFLOAD"] = "1"
+        os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
+    else:
+        os.environ["DRI_PRIME"] = "1"
+    return card
+
+
+def choose_decoder(Gst, second):
+    """Decode where the drawing happens. In the usual case that is the card the screen hangs on, so that a
+    second card can sleep."""
     registry = Gst.Registry.get()
+    all_ = cards()
     for codec in ("h264", "h265", "vp8", "vp9", "av1", "mpeg2", "jpeg"):
+        if second is not None:
+            name = "nv%sdec" % codec if second["driver"] == "nvidia" else "va%s%sdec" % (second["render"], codec)
+            feature = registry.lookup_feature(name)
+            if feature:
+                feature.set_rank(Gst.Rank.PRIMARY + 40)
+            continue
+        if all_ and all_[0]["driver"] == "nvidia":
+            continue
         own = registry.lookup_feature("va%sdec" % codec)
-        second = registry.lookup_feature("nv%sdec" % codec)
-        if own and second:
-            second.set_rank(Gst.Rank.NONE)
+        other = registry.lookup_feature("nv%sdec" % codec)
+        if own and other:
+            other.set_rank(Gst.Rank.NONE)
             own.set_rank(Gst.Rank.PRIMARY + 20)
+
+
+def back_to_first_card():
+    """The other card cannot play it: start over on the usual one, rather than leave no wallpaper."""
+    print("the separate card failed; using the integrated one", file=sys.stderr, flush=True)
+    for name in ("__NV_PRIME_RENDER_OFFLOAD", "__GLX_VENDOR_LIBRARY_NAME", "DRI_PRIME"):
+        os.environ.pop(name, None)
+    os.environ["MACMINT_LIVEWALL_CARD_FAILED"] = "1"
+    os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), "--daemon"])
 
 
 def restart():
@@ -175,6 +248,8 @@ def daemon():
         return 1
     with open(PID, "w") as f:
         f.write(str(os.getpid()))
+    # (set by back_to_first_card: the other card was tried in this session and could not play)
+    second = use_second_card() if d["card"] == "second" and not os.environ.get("MACMINT_LIVEWALL_CARD_FAILED") else None
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
@@ -183,12 +258,13 @@ def daemon():
     GLib.set_prgname("MacMintLiveWall")
     Gdk.set_program_class("MacMintLiveWall")     # the app menu's Portal looks for this name
     Gst.init(None)
-    spare_the_second_card(Gst)
+    choose_decoder(Gst, second)
     uri = GLib.filename_to_uri(d["video"])
     display = Gdk.Display.get_default()
     screen = display.get_default_screen()
     players = []                                 # (window, playbin, geometry)
     locked = [False]
+    menu = [False]                               # the app menu is open and hides the video
 
     def video_sink():
         """The element with the picture, and what playbin is given: drawn by the GPU where that works."""
@@ -202,6 +278,8 @@ def daemon():
         plain = Gst.ElementFactory.make("gtksink", None)
         return plain, plain
 
+    size = video_size(d["video"])
+
     def make(geo):
         play = Gst.ElementFactory.make("playbin", None)
         sink, out = video_sink()
@@ -210,13 +288,9 @@ def daemon():
             sys.exit(1)
         play.set_property("uri", uri)
         play.set_property("flags", 0x1)          # picture only: no sound, no subtitles
-        try:                                     # fill the screen, cutting what sticks out
-            fill = Gst.parse_bin_from_description("videoconvert ! video/x-raw,format=I420 ! aspectratiocrop name=crop ! video/x-raw ! videoconvert", True)
-            Gst.util_set_object_arg(fill.get_by_name("crop"), "aspect-ratio", "%d/%d" % (geo.width, geo.height))
-            play.set_property("video-filter", fill)
-        except GLib.Error as e:
-            print("not cropped: " + e.message, file=sys.stderr)
         play.set_property("video-sink", out)
+        if d["fps"]:                             # frames above the limit are dropped before they are drawn
+            sink.set_property("throttle-time", int(Gst.SECOND / (d["fps"] + 0.5)))
         play.connect("about-to-finish", lambda p: p.set_property("uri", uri))     # round again without a gap
 
         win = Gtk.Window(title="MacMint video wallpaper")
@@ -227,7 +301,16 @@ def daemon():
         win.set_skip_pager_hint(True)
         win.stick()
         view = sink.get_property("widget")
-        win.add(view)
+        # fill the screen, cutting what sticks out: a picture larger than the window, placed in its middle. The
+        # frames go straight to the graphics card - nothing is copied or cut on the processor
+        width, height = geo.width, geo.height
+        if size:
+            zoom = max(geo.width / size[0], geo.height / size[1])
+            width, height = math.ceil(size[0] * zoom), math.ceil(size[1] * zoom)
+        view.set_size_request(width, height)
+        frame_ = Gtk.Layout()
+        frame_.put(view, (geo.width - width) // 2, (geo.height - height) // 2)
+        win.add(frame_)
         win.move(geo.x, geo.y)
         win.set_size_request(geo.width, geo.height)
         win.show_all()
@@ -237,7 +320,9 @@ def daemon():
             if m.type == Gst.MessageType.EOS:
                 play.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0)
             elif m.type == Gst.MessageType.ERROR:
-                print(m.parse_error()[0].message, file=sys.stderr)
+                print(m.parse_error()[0].message, file=sys.stderr, flush=True)
+                if second is not None:
+                    back_to_first_card()
                 Gtk.main_quit()
         bus = play.get_bus()
         bus.add_signal_watch()
@@ -271,7 +356,7 @@ def daemon():
         for p in players:
             scale = display.get_monitor(0).get_scale_factor() or 1
             hidden = (p[2].x * scale, p[2].y * scale) in covered
-            want = not (locked[0] or (pause_covered and hidden))
+            want = not (locked[0] or menu[0] or (pause_covered and hidden))
             if want != p[3]:
                 p[3] = want
                 p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
@@ -284,6 +369,10 @@ def daemon():
         session = bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         bus.signal_subscribe(None, "org.cinnamon.ScreenSaver", "ActiveChanged", None, None, Gio.DBusSignalFlags.NONE,
                              lambda *a: locked.__setitem__(0, bool(a[5].unpack()[0])))
+        def rest(*a):
+            menu[0] = bool(a[5].unpack()[0])
+            watch()                              # at once, not at the next tick
+        bus.signal_subscribe(None, "org.macmint.Launcher", "Rest", None, None, Gio.DBusSignalFlags.NONE, rest)
     except GLib.Error:
         pass
     GLib.timeout_add(1000, watch)
@@ -304,6 +393,16 @@ def main(a):
         d["pause_covered"] = a[1] == "on"
         save(d)
         return 0
+    if a[:1] == ["--fps"] and a[1:] and a[1] in ("0", "15", "24", "30"):
+        d = get()
+        d["fps"] = int(a[1])
+        save(d)
+        return restart()
+    if a[:1] == ["--card"] and a[1:] in (["auto"], ["second"]):
+        d = get()
+        d["card"] = a[1]
+        save(d)
+        return restart()
     if a == ["--restart"]:
         return restart()
     if a == ["--status"]:

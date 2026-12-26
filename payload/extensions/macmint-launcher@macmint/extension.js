@@ -143,10 +143,11 @@ function glassBehind(monitor, box, step, saturation, radius, squircle, withWindo
         inner.add_child(clone)
     }
     if (global.background_actor) copy(global.background_actor, 0, 0)
-    // Portal shows no windows - except MacMint's video wallpaper, which is one
+    // MacMint's video wallpaper is a window too: Portal shows it moving (and no other window); the blurred
+    // styles leave it out and use the still picture behind it - blurring 30 frames a second is heavy work
     let video = w => String(w.meta_window && w.meta_window.get_wm_class()).toLowerCase() === "macmintlivewall"
     for (let w of global.get_window_actors())
-        if ((withWindows || video(w)) && w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
+        if ((video(w) ? !withWindows : withWindows) && w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
     outer.add_child(inner)
     effect(inner, "mm-across", blurShader(step, 0, ""))
     effect(outer, "mm-down", blurShader(0, step,
@@ -452,6 +453,7 @@ class Launcher {
         this.fill("")
 
         if (!Main.pushModal(overlay)) { this.destroyActors(); return }
+        if (this.c.style !== "portal") this.restVideo(true)     // nothing of it shows through: let it pause
         this.modal = true
         this.wasFocus = global.stage.get_key_focus()
         entry.clutter_text.grab_key_focus()
@@ -1034,7 +1036,17 @@ class Launcher {
         this.destroyActors()
     }
 
+    restVideo(on) {
+        if (!on && !this.videoResting) return
+        this.videoResting = on
+        try {
+            Gio.DBus.session.emit_signal(null, "/org/macmint/launcher", "org.macmint.Launcher", "Rest",
+                                         new GLib.Variant("(b)", [on]))
+        } catch (e) { global.logError(e) }
+    }
+
     destroyActors() {
+        this.restVideo(false)
         let overlay = this.overlay
         if (this.meter) { Mainloop.source_remove(this.meter); this.meter = 0 }
         this.overlay = null; this.popup = null; this.cells = []; this.sideRecent = null
