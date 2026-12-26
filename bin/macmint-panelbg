@@ -177,6 +177,9 @@ def ensure():
                 shutil.copy2(a, b)
                 if kind == "extensions": reload_e = True
                 else: reload_a = True
+    launcher = shutil.which("macmint-launcher") or os.path.join(os.path.dirname(os.path.realpath(__file__)), "macmint-launcher")
+    if os.path.exists(launcher):
+        subprocess.run([launcher, "--refresh"], capture_output=True)
     # Tile Gaps (and Q in Alt+Tab) is MacMint's own extension too: keep the running copy current
     src, dst = os.path.join(pl, "extensions", TILEGAP), os.path.join(home, "extensions", TILEGAP)
     stale = False

@@ -1,0 +1,7 @@
+{
+  "uuid": "macmint-launcher@macmint",
+  "name": "MacMint App Menu",
+  "description": "A large app menu (a panel in the middle of the screen, or full screen) in place of the Mint menu. Set up in MacMint Settings.",
+  "version": "1.0",
+  "cinnamon-version": ["5.8", "6.0", "6.2", "6.4", "6.6", "6.8"]
+}

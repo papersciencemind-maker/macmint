@@ -28,7 +28,7 @@ SPICES="$HOME/.config/cinnamon/spices"
 MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; PANEL_HIDE=false; ICON_RIGHT=16; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; FONT_SET=""; FONT_DESKTOP=""; FONT_TITLE=""; FONT_DOC=""; FONT_MONO=""; TEXT_SCALE=""; FR_HINT=""; FR_AA=""; FR_RGBA=""; ICON_PICK=""; CURSOR_PICK=""; CURSOR_SIZE=""
-F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_spotlight=1; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; OUTLINE_W=1; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; RC_EXCLUDE=""; SQUIRCLE=1; BTN_STYLE=color; BTN_SIZE=14; BTN_GAP=8; PANEL_JSON='{"style":"auto"}'; MENUBAR_JSON=''; TILEGAP_JSON=''; POPUPS_JSON=''
+F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_spotlight=1; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; OUTLINE_W=1; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; RC_EXCLUDE=""; SQUIRCLE=1; LAUNCHER_JSON=''; BTN_STYLE=color; BTN_SIZE=14; BTN_GAP=8; PANEL_JSON='{"style":"auto"}'; MENUBAR_JSON=''; TILEGAP_JSON=''; POPUPS_JSON=''
 # saved choices (written by macmint-settings); command-line flags below override them
 if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
 import json,sys,shlex,re
@@ -51,6 +51,7 @@ if c.get("button_style") in ("color","glossy","symbols","grey","outline"): o("BT
 for k,v in (("button_size","BTN_SIZE"),("button_gap","BTN_GAP")):
     if c.get(k) is not None: o(v,int(c[k]))
 if isinstance(c.get("popups"),dict) and c["popups"]: o("POPUPS_JSON",json.dumps(c["popups"]))
+if isinstance(c.get("launcher"),dict) and c["launcher"]: o("LAUNCHER_JSON",json.dumps(c["launcher"]))
 if isinstance(c.get("menubar"),dict) and c["menubar"]: o("MENUBAR_JSON",json.dumps(c["menubar"]))
 if isinstance(c.get("tilegap"),dict) and c["tilegap"]: o("TILEGAP_JSON",json.dumps(c["tilegap"]))
 if isinstance(c.get("panel"),dict) and c["panel"]: o("PANEL_JSON",json.dumps(c["panel"]))
@@ -117,7 +118,7 @@ snap_save(){  # snap_save <name>  — everything MacMint touches, so it can be p
   dconf dump /org/x/apps/portal/ > "$d/portal.ini"
   dconf dump /org/nemo/desktop/ > "$d/nemo-desktop.ini"; dconf dump /org/gnome/desktop/wm/preferences/ > "$d/gnome-wm.ini"
   local list=()
-  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons .config/macmint/menubar.json .config/macmint/tilegap.json .config/macmint/popups.json .config/macmint/window-buttons.json .config/macmint/window-buttons.css .config/gtk-3.0/gtk.css .config/gtk-3.0/settings.ini .config/gtk-4.0/settings.ini; do [ -e "$HOME/$f" ] && list+=("$f"); done
+  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons .config/macmint/menubar.json .config/macmint/tilegap.json .config/macmint/popups.json .config/macmint/launcher.json .config/macmint/window-buttons.json .config/macmint/window-buttons.css .config/gtk-3.0/gtk.css .config/gtk-3.0/settings.ini .config/gtk-4.0/settings.ini; do [ -e "$HOME/$f" ] && list+=("$f"); done
   tar -C "$HOME" -czf "$d/files.tar.gz" "${list[@]}" 2>/dev/null || true
   date -Is > "$d/created"
 }
@@ -397,6 +398,8 @@ print(repr(cur))
 PY
 )
 gs org.cinnamon enabled-extensions "$new"
+ML="$SELF_DIR/macmint-launcher"; [ -x "$ML" ] || ML="$(command -v macmint-launcher || true)"
+[ "$DRY" = 1 ] || [ -z "$ML" ] || [ -z "$LAUNCHER_JSON" ] || "$ML" --set "$LAUNCHER_JSON" || true   # the app menu
 # menu bar when nothing is maximized: shadow / transparent / tinted
 PB="$SELF_DIR/macmint-panelbg"; [ -x "$PB" ] || PB="$(command -v macmint-panelbg || true)"
 if [ "$F_transparent" = 1 ] && [ "$DRY" = 0 ] && [ -n "$PB" ]; then

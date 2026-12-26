@@ -3707,3 +3707,75 @@ Cửa sổ đang mở đổi ngay. App tự vẽ thanh tiêu đề sẽ đổi �
 開いているウインドウはすぐ変わります。独自のタイトルバーを持つアプリは次回起動時に変わります
 已打开的窗口立即改变。自绘标题栏的应用下次启动时改变
 열린 창은 바로 바뀝니다. 제목 표시줄을 직접 그리는 앱은 다음에 실행할 때 바뀝니다
+
+App menu
+Menu ứng dụng
+アプリメニュー
+应用菜单
+앱 메뉴
+
+Panel
+Bảng
+パネル
+面板
+패널
+
+Full screen
+Toàn màn hình
+全画面
+全屏
+전체 화면
+
+What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps
+Nút logo và phím Super sẽ mở gì · Bảng: nằm giữa màn hình, có tìm kiếm, app đã ghim và app mới
+ロゴボタンとSuperキーで開くもの · パネル: 画面中央に検索、ピン留め、新着アプリ
+徽标按钮和 Super 键打开什么 · 面板：屏幕中央，含搜索、固定和新应用
+로고 버튼과 Super 키로 여는 것 · 패널: 화면 가운데에 검색, 고정, 새 앱
+
+Auto follows Dark / Light on the Appearance page
+Tự động theo Dark / Light ở trang Giao diện
+自動は外観ページのダーク/ライトに従います
+自动跟随外观页的深色/浅色
+자동은 모양 페이지의 다크/라이트를 따릅니다
+
+The wallpaper, blurred, shows through
+Hình nền làm mờ hiện xuyên qua
+ぼかした壁紙が透けて見えます
+透出模糊的壁纸
+흐린 배경화면이 비칩니다
+
+Width
+Chiều rộng
+幅
+宽度
+너비
+
+Height
+Chiều cao
+高さ
+高度
+높이
+
+Icon size
+Cỡ biểu tượng
+アイコンサイズ
+图标大小
+아이콘 크기
+
+Try it
+Xem thử
+試す
+试用
+미리 해보기
+
+Open it
+Mở
+開く
+打开
+열기
+
+Right-click an app in it to pin or unpin
+Chuột phải vào app để ghim hoặc bỏ ghim
+アプリを右クリックしてピン留め/解除
+右键点击应用以固定或取消固定
+앱을 오른쪽 클릭해 고정/해제

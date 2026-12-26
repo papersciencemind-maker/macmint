@@ -72,6 +72,24 @@ def squircle(cr, x, y, w, h, r, n=3.0, k=1.5):
 _kit = []
 
 
+def _script(path, name):
+    from importlib.machinery import SourceFileLoader
+    from importlib.util import module_from_spec, spec_from_loader
+    loader = SourceFileLoader(name, path)
+    module = module_from_spec(spec_from_loader(name, loader))
+    loader.exec_module(module)
+    return module
+
+
+_launcher = []
+
+
+def launcher_kit():
+    if not _launcher:
+        _launcher.append(_script(os.path.join(HERE, "macmint-launcher"), "macmint_launcher"))
+    return _launcher[0]
+
+
 def button_kit():
     """macmint-buttons, as a module: the same pictures and settings as the command."""
     if not _kit:
@@ -1540,6 +1558,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
     def panel_restore(self, reload=True):
         self.buttons_restore()
+        self.launcher_restore()
         orig = getattr(self, "panel_orig", None)
         if orig:
             subprocess.run([BUTTONS, "--panel-theme", orig] + ([] if reload else ["--no-reload"]), capture_output=True)
@@ -1724,6 +1743,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.section(box, "Visibility")
         self.card(box, [self.row("Show the menu bar", hseg, "Auto-hide: it slides away and comes back when the pointer touches the top of the screen · Smart hide: only while a window is in its way")])
         self.logo_section(box)
+        self.launcher_section(box)
         self.section(box, "Size")
         r_shape = self.row("Shape", self.pb_shape_row, "Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons")
         r_border = self.row("Accent border", self.pb_border, "Experimental · a frame in your accent color around the islands and the screen edges")
@@ -1828,6 +1848,75 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         for w_ in (self.pop_tint, self.pop_radius, self.pop_bop):
             w_.connect("value-changed", lambda *_: self.preview_popups())
         sync()
+
+    # ---- the app menu: Mint's own, a panel in the middle of the screen, or full screen (macmint-launcher)
+    def launcher_section(self, box):
+        kit = launcher_kit()
+        now = self.saved.get("launcher") or kit.get()
+        now = kit.clean(now)
+        mode, self.get_lmode, lbtns = self.segmented([("mint", "Mint"), ("grid", "Panel"), ("full", "Full screen")], now["mode"])
+        theme, self.get_ltheme, tbtns = self.segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], now["theme"])
+        self.l_glass = Gtk.Switch(active=now["glass"])
+
+        def slider(key, unit):
+            s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, *kit.LIMITS[key], 1)
+            s.set_value(now[key]); s.set_size_request(180, -1); s.set_value_pos(Gtk.PositionType.RIGHT)
+            s.connect("format-value", lambda sc, v: f"{int(v)}{unit}")
+            s.connect("value-changed", lambda *_: self.preview_launcher())
+            return s
+        self.l_width, self.l_height = slider("width", "%"), slider("height", "%")
+        self.l_opacity, self.l_icon = slider("opacity", "%"), slider("icon", " px")
+        show = Gtk.Button(label="Open it")
+        show.connect("clicked", lambda *_: (self.write_launcher(), kit.show()))
+        rows = [self.row("Style", mode, "What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps"),
+                self.row("Theme", theme, "Auto follows Dark / Light on the Appearance page"),
+                self.row("Glass", self.l_glass, "The wallpaper, blurred, shows through"),
+                self.row("Opacity", self.l_opacity), self.row("Width", self.l_width), self.row("Height", self.l_height),
+                self.row("Icon size", self.l_icon), self.row("Try it", show, "Right-click an app in it to pin or unpin")]
+        self.section(box, "App menu")
+        fold, self._fold = getattr(self, "_fold", False), False
+        self.card(box, rows)
+        self._fold = fold
+
+        def sync():
+            own = self.get_lmode() != "mint"
+            for r in rows[1:]:
+                self.vis(r, own)
+            for r in rows[4:6]:
+                self.vis(r, self.get_lmode() == "grid")
+        for b in [*lbtns.values(), *tbtns.values()]:
+            b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_launcher()))
+        self.l_glass.connect("notify::active", lambda *_: self.preview_launcher())
+        GLib.idle_add(lambda: sync() and False)
+
+    def launcher_value(self):
+        return {"mode": self.get_lmode(), "theme": self.get_ltheme(), "glass": self.l_glass.get_active(),
+                "opacity": int(self.l_opacity.get_value()), "width": int(self.l_width.get_value()),
+                "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value())}
+
+    def write_launcher(self):
+        if getattr(self, "launcher_orig", None) is None:
+            self.launcher_orig = launcher_kit().get()
+        launcher_kit().put(self.launcher_value())
+
+    def preview_launcher(self):
+        if not self.live_ready:
+            return
+        if getattr(self, "_launcher_timer", 0):
+            GLib.source_remove(self._launcher_timer)
+
+        def now():
+            self._launcher_timer = 0
+            self.write_launcher()
+            return False
+        self._launcher_timer = GLib.timeout_add(150, now)
+
+    def launcher_restore(self):
+        if getattr(self, "_launcher_timer", 0):
+            GLib.source_remove(self._launcher_timer); self._launcher_timer = 0
+        if getattr(self, "launcher_orig", None) is not None:
+            launcher_kit().put(self.launcher_orig)
+        self.launcher_orig = None
 
     def popup_value(self):
         return {"style": self.get_popstyle(), "glass_dark": self.pop_glass.get_active(), "autoclose": self.pop_close.get_active(), "size": self.get_popsize(),
@@ -3339,6 +3428,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             "button_style": self.get_bstyle(),
             "button_size": int(self.btn_size.get_value()),
             "button_gap": int(self.btn_gap.get_value()),
+            "launcher": self.launcher_value(),
             "panel": self.panelbg_value(), "menubar": self.menubar_value(), "popups": self.popup_value(), "tilegap": self.tilegap_value(),
             "wallpaper": self.sel_path if (self.sel_path and self.sel_path != self.wall_initial) else "",
             "albums": self.albums,

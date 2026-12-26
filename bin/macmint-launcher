@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""macmint-launcher — MacMint's app menu (a panel in the middle of the screen, or full screen) instead of the Mint menu.
+
+  macmint-launcher --set JSON    store the settings; a style other than "mint" installs and switches on the extension
+  macmint-launcher --get         print them
+  macmint-launcher --show        open the menu now
+  macmint-launcher --refresh     copy a newer extension over the installed one and reload it
+"""
+import json, os, shutil, subprocess, sys
+import gi
+from gi.repository import Gio, GLib
+
+UUID = "macmint-launcher@macmint"
+MM = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "macmint")
+FILE, SHOW = os.path.join(MM, "launcher.json"), os.path.join(MM, "launcher-show")
+TARGET = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", UUID)
+DEFAULT = {"mode": "mint", "width": 60, "height": 72, "theme": "auto", "glass": True, "opacity": 72, "icon": 64}
+LIMITS = {"width": (35, 95), "height": (40, 95), "opacity": (20, 100), "icon": (40, 96)}
+
+
+def clean(d):
+    out = dict(DEFAULT)
+    if isinstance(d, dict):
+        if d.get("mode") in ("mint", "grid", "full"):
+            out["mode"] = d["mode"]
+        if d.get("theme") in ("auto", "light", "dark"):
+            out["theme"] = d["theme"]
+        if "glass" in d:
+            out["glass"] = bool(d["glass"])
+        for k, (low, high) in LIMITS.items():
+            try:
+                out[k] = min(max(int(d[k]), low), high)
+            except (KeyError, TypeError, ValueError):
+                pass
+    return out
+
+
+def get():
+    try:
+        with open(FILE) as f:
+            return clean(json.load(f))
+    except (OSError, ValueError):
+        return dict(DEFAULT)
+
+
+def source():
+    here = os.path.dirname(os.path.realpath(__file__))
+    for base in (os.path.join(here, "..", "payload"), "/usr/share/macmint/payload"):
+        d = os.path.join(base, "extensions", UUID)
+        if os.path.isdir(d):
+            return os.path.realpath(d)
+    return None
+
+
+def copy():
+    """True when the installed extension changed."""
+    src = source()
+    if not src:
+        return False
+    changed = False
+    os.makedirs(TARGET, exist_ok=True)
+    for name in os.listdir(src):
+        a, b = os.path.join(src, name), os.path.join(TARGET, name)
+        with open(a, "rb") as f:
+            new = f.read()
+        try:
+            with open(b, "rb") as f:
+                same = f.read() == new
+        except OSError:
+            same = False
+        if not same:
+            shutil.copyfile(a, b)
+            changed = True
+    return changed
+
+
+def enabled():
+    return UUID in Gio.Settings.new("org.cinnamon").get_strv("enabled-extensions")
+
+
+def reload():
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
+                    "--method", "org.Cinnamon.ReloadXlet", UUID, "EXTENSION"], capture_output=True)
+
+
+def ensure():
+    changed = copy()
+    cinnamon = Gio.Settings.new("org.cinnamon")
+    on = cinnamon.get_strv("enabled-extensions")
+    if UUID not in on:
+        cinnamon.set_strv("enabled-extensions", list(on) + [UUID])
+        Gio.Settings.sync()
+    elif changed:
+        reload()
+
+
+def put(data):
+    os.makedirs(MM, exist_ok=True)
+    tmp = FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(clean(data), f)
+    os.replace(tmp, FILE)
+    if clean(data)["mode"] != "mint":
+        ensure()
+
+
+def show():
+    ensure()
+    os.makedirs(MM, exist_ok=True)
+    with open(SHOW, "w") as f:
+        f.write(str(GLib.get_monotonic_time()))
+
+
+def main(a):
+    if a[:1] == ["--set"] and len(a) == 2:
+        try:
+            put(json.loads(a[1]))
+        except ValueError:
+            return 2
+    elif a == ["--get"]:
+        print(json.dumps(get()))
+    elif a == ["--show"]:
+        show()
+    elif a == ["--refresh"]:
+        if copy() and enabled():
+            reload()
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

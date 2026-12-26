@@ -17,6 +17,16 @@ Bundles everything from your hand-made setup into one pack:
 | **GlassDeck** config | Control Center from the top-right hot corner |
 | Inter font, Papirus icons (WhiteSur optional with `--icons`) | closest free match to SF Pro / macOS icons |
 
+## App menu
+
+**Settings → Menu bar → App menu** chooses what the logo button and the Super key open:
+
+- **Mint**: the usual Mint menu (default).
+- **Panel**: a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), glass and opacity can be set.
+- **Full screen**: the same, over the whole screen.
+
+Type to search, move with the arrow keys, Enter opens, Esc closes. Right-click an app to pin or unpin it.
+
 ## Settings app
 Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Light, font, icon pack (live preview), cursor, window-button side, menu-bar height, wallpaper albums with preview, picture fit and slideshow timer, and switch Blur, Rounded corners, Transparent bar, WaveDock, GlassDeck, Glimmer and Mac-style shortcuts on or off. *Apply* saves to `~/.config/macmint/config.json` and runs `macmint-apply`; *Undo last apply* and *Back to my original setup* are one click.
 
