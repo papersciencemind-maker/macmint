@@ -404,6 +404,8 @@ PY
 gs org.cinnamon enabled-extensions "$new"
 ML="$SELF_DIR/macmint-launcher"; [ -x "$ML" ] || ML="$(command -v macmint-launcher || true)"
 [ "$DRY" = 1 ] || [ -z "$ML" ] || [ -z "$LAUNCHER_JSON" ] || "$ML" --set "$LAUNCHER_JSON" || true   # the app menu
+# nothing chosen yet (a first run): the default app menu, the panel
+[ "$DRY" = 1 ] || [ -z "$ML" ] || [ -n "$LAUNCHER_JSON" ] || [ -e "$HOME/.config/macmint/launcher.json" ] || "$ML" --set '{}' || true
 # menu bar when nothing is maximized: shadow / transparent / tinted
 PB="$SELF_DIR/macmint-panelbg"; [ -x "$PB" ] || PB="$(command -v macmint-panelbg || true)"
 if [ "$F_transparent" = 1 ] && [ "$DRY" = 0 ] && [ -n "$PB" ]; then

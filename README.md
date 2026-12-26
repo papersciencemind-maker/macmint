@@ -33,8 +33,8 @@ It can also rest on battery. A video of 30 frames a second, no larger than the s
 
 **Settings → Menu bar → App menu** chooses what the logo button and the Super key open:
 
-- **Mint**: the usual Mint menu (default).
-- **Panel**: a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), style (Matte, Clear, or Portal, which shows the wallpaper through the windows), tint and search box size can be set. Its corners follow the windows' corner radius and squircle setting.
+- **Mint**: the usual Mint menu.
+- **Panel** (default): a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), style (Matte, Clear, or Portal, which shows the wallpaper through the windows), tint and search box size can be set. Its corners follow the windows' corner radius and squircle setting.
 - **Full screen**: the same, over the whole screen.
 
 **Layout** can be Default, or Detailed: categories and places on the left, pinned and often used apps in the middle, and on the right the processor / memory / disk load, a calendar and recently opened files (the broom empties that list; the files stay). Every style works with both.

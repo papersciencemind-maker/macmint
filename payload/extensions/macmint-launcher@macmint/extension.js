@@ -18,7 +18,7 @@ const Util = imports.misc.util
 const Mainloop = imports.mainloop
 
 const DIR = GLib.get_user_config_dir() + "/macmint"
-const DEFAULT = { layout: "default", mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false, animation: true }
+const DEFAULT = { layout: "default", mode: "grid", width: 60, height: 72, theme: "auto", style: "matte", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false, animation: true }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
 // portal: a way through the windows - the wallpaper itself, sharp, and live if it ever moves
 const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0] }
