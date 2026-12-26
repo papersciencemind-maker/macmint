@@ -104,9 +104,10 @@ void main() {
     vec2 px = vec2(dFdx(uv.x), dFdy(uv.y));
     vec4 sum = vec4(0.0);
     float total = 0.0;
-    for (int i = -14; i <= 14; i++) {
-        float w = exp(-float(i * i) / 90.0);
-        sum += texture2D(tex, uv + vec2(${dx.toFixed(2)}, ${dy.toFixed(2)}) * px * float(i)) * w;
+    for (int i = -4; i <= 4; i++) {
+        float at = float(i) * 3.5;
+        float w = exp(-at * at / 90.0);
+        sum += texture2D(tex, uv + vec2(${dx.toFixed(2)}, ${dy.toFixed(2)}) * px * at) * w;
         total += w;
     }
     vec4 c = sum / total;
@@ -143,11 +144,10 @@ function glassBehind(monitor, box, step, saturation, radius, squircle, withWindo
         inner.add_child(clone)
     }
     if (global.background_actor) copy(global.background_actor, 0, 0)
-    // MacMint's video wallpaper is a window too: Portal shows it moving (and no other window); the blurred
-    // styles leave it out and use the still picture behind it - blurring 30 frames a second is heavy work
+    // Portal shows no windows - except MacMint's video wallpaper, which is one and keeps moving behind the menu
     let video = w => String(w.meta_window && w.meta_window.get_wm_class()).toLowerCase() === "macmintlivewall"
     for (let w of global.get_window_actors())
-        if ((video(w) ? !withWindows : withWindows) && w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
+        if ((withWindows || video(w)) && w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
     // nothing to blur (Portal, Matte): the two passes would still read every pixel 58 times, and behind a video
     // they would do so for every frame. One read for the rounded corners, or nothing at all
     if (!(step > 0)) {
@@ -410,7 +410,7 @@ class Launcher {
         this.round = round
         let radius = full ? 0 : round.r * scale
 
-        let overlay = new St.Widget({ reactive: true, style: full ? "" : "background-color: rgba(0,0,0,0.25);" })
+        let overlay = new St.Widget({ reactive: true, style: full || readJson(DIR + "/livewall.json", {}).video ? "" : "background-color: rgba(0,0,0,0.25);" })
         overlay.set_position(monitor.x, monitor.y)
         overlay.set_size(monitor.width, monitor.height)
         let panel = new St.Widget({ reactive: true, layout_manager: new Clutter.BinLayout() })
@@ -467,7 +467,6 @@ class Launcher {
         this.fill("")
 
         if (!Main.pushModal(overlay)) { this.destroyActors(); return }
-        if (this.c.style !== "portal") this.restVideo(true)     // nothing of it shows through: let it pause
         this.modal = true
         this.wasFocus = global.stage.get_key_focus()
         entry.clutter_text.grab_key_focus()
@@ -1050,17 +1049,7 @@ class Launcher {
         this.destroyActors()
     }
 
-    restVideo(on) {
-        if (!on && !this.videoResting) return
-        this.videoResting = on
-        try {
-            Gio.DBus.session.emit_signal(null, "/org/macmint/launcher", "org.macmint.Launcher", "Rest",
-                                         new GLib.Variant("(b)", [on]))
-        } catch (e) { global.logError(e) }
-    }
-
     destroyActors() {
-        this.restVideo(false)
         let overlay = this.overlay
         if (this.meter) { Mainloop.source_remove(this.meter); this.meter = 0 }
         this.overlay = null; this.popup = null; this.cells = []; this.sideRecent = null
