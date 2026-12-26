@@ -11,8 +11,11 @@ Nothing of the system is changed. A file in your home folder tells the session t
 here; this runs Mint's own lock screen, which alone asks for and checks the password, and only changes what is
 behind it. A video plays in a separate process, so a fault in the player cannot touch the lock. Anything that
 goes wrong here ends in Mint's lock screen as it was.
+
+Cinnamon 6.8 (Mint 27) has its lock screen built in instead. There an extension of MacMint's puts the picture,
+or a copy of the video wallpaper's window, behind it; this only writes what it is to show.
 """
-import json, os, subprocess, sys
+import hashlib, json, math, os, shutil, subprocess, sys
 
 HOME = os.path.expanduser("~")
 CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
@@ -25,6 +28,8 @@ ORIGINAL = "/usr/bin/cinnamon-screensaver"
 LIBS = "/usr/libexec/cinnamon-screensaver"
 DEFAULT = {"picture": "", "dim": 70, "blur": 0}     # 70% is how dark Mint's lock screen makes the wallpaper
 MARK = "# MacMint: lock screen"
+EXTENSION = "macmint-lockshield@macmint"
+SHIELD = os.path.join(MM, "lockshield.json")         # what the extension reads
 
 
 def read(path, fallback):
@@ -69,8 +74,127 @@ def needed():
     return bool(video()) or get() != DEFAULT
 
 
+def builtin():
+    """Is the lock screen part of Cinnamon itself?"""
+    try:
+        from gi.repository import Gio
+        schema = Gio.SettingsSchemaSource.get_default().lookup("org.cinnamon", True)
+        if not schema or not schema.has_key("internal-screensaver-enabled"):
+            return False
+        return os.environ.get("XDG_SESSION_TYPE") == "wayland" or Gio.Settings.new("org.cinnamon").get_boolean("internal-screensaver-enabled")
+    except Exception:
+        return False
+
+
+def desktop_picture():
+    from gi.repository import Gio, GLib
+    s = Gio.Settings.new("org.cinnamon.desktop.background")
+    uri = s.get_string("picture-uri")
+    if not uri and s.props.settings_schema.has_key("picture-uri-list"):
+        entries = s.get_value("picture-uri-list").unpack()
+        uri = entries[0].get("picture-uri", "") if entries else ""
+    return GLib.filename_from_uri(uri)[0] if uri.startswith("file://") else ""
+
+
+def cut_to(path, width, height, blur):
+    """The picture filling width x height, softened by that much."""
+    from gi.repository import GdkPixbuf
+    _, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
+    zoom = max(width / w, height / h)
+    # both sizes given and rounded up: kept in proportion it can come out a pixel short of what is cut from it
+    big = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, math.ceil(w * zoom), math.ceil(h * zoom), False)
+    cut = big.new_subpixbuf((big.get_width() - width) // 2, (big.get_height() - height) // 2, width, height)
+    return soften(cut, blur, GdkPixbuf.InterpType.BILINEAR) if blur else cut
+
+
+def screen_size():
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("Gdk", "3.0")
+        from gi.repository import Gtk, Gdk          # Gtk opens the display
+        d = Gdk.Display.get_default()
+        sizes = [d.get_monitor(i).get_geometry() for i in range(d.get_n_monitors())]
+        return max(g.width for g in sizes), max(g.height for g in sizes)
+    except Exception:
+        return 1920, 1080
+
+
+def switch_extension(on):
+    """MacMint's extension for the built-in lock screen: copied and switched on, or off."""
+    from gi.repository import Gio
+    target = os.path.join(DATA, "cinnamon", "extensions", EXTENSION)
+    here = os.path.dirname(os.path.realpath(__file__))
+    source = next((d for d in (os.path.join(here, "..", "payload", "extensions", EXTENSION),
+                               "/usr/share/macmint/payload/extensions/" + EXTENSION) if os.path.isdir(d)), "")
+    changed = False
+    if on and source:
+        os.makedirs(target, exist_ok=True)
+        for name in os.listdir(source):
+            a, b = os.path.join(source, name), os.path.join(target, name)
+            if not os.path.exists(b) or open(a, "rb").read() != open(b, "rb").read():
+                shutil.copyfile(a, b)
+                changed = True
+    cinnamon = Gio.Settings.new("org.cinnamon")
+    enabled = list(cinnamon.get_strv("enabled-extensions"))
+    if on and EXTENSION not in enabled:
+        cinnamon.set_strv("enabled-extensions", enabled + [EXTENSION])
+        Gio.Settings.sync()
+    elif not on and EXTENSION in enabled:
+        cinnamon.set_strv("enabled-extensions", [e for e in enabled if e != EXTENSION])
+        Gio.Settings.sync()
+    elif changed:
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.Cinnamon", "--object-path", "/org/Cinnamon",
+                        "--method", "org.Cinnamon.ReloadXlet", EXTENSION, "EXTENSION"], capture_output=True)
+
+
+def apply_builtin():
+    """Write what the extension is to show, or take everything out again."""
+    old = [n for n in (os.listdir(MM) if os.path.isdir(MM) else []) if n.startswith("lockshield-")]
+    keep = ""
+    if needed():
+        d = get()
+        picture, desktop = d["picture"], False
+        if d["blur"] and not picture:
+            picture, desktop = desktop_picture(), True
+        if picture and os.path.isfile(picture):
+            try:
+                width, height = screen_size()
+                stamp = hashlib.sha1(repr((picture, os.path.getmtime(picture), d["blur"], width, height)).encode()).hexdigest()[:12]
+                keep = "lockshield-%s.jpg" % stamp
+                os.makedirs(MM, exist_ok=True)
+                if keep not in old:
+                    cut_to(picture, width, height, d["blur"]).savev(os.path.join(MM, keep), "jpeg", ["quality"], ["92"])
+            except Exception as e:
+                print("the picture could not be used: %s" % e, file=sys.stderr)
+                keep = ""
+        os.makedirs(MM, exist_ok=True)
+        with open(SHIELD + ".tmp", "w") as f:
+            json.dump({"dim": d["dim"], "picture": os.path.join(MM, keep) if keep else "",
+                       "desktop": desktop, "video": bool(video())}, f)
+        os.replace(SHIELD + ".tmp", SHIELD)
+        switch_extension(True)
+    else:
+        switch_extension(False)
+        if os.path.exists(SHIELD):
+            os.remove(SHIELD)
+    for name in old:
+        if name != keep:
+            os.remove(os.path.join(MM, name))
+    return 0
+
+
 def apply():
-    """Write or remove the line that makes the session start the lock screen through here."""
+    """Hook in whichever lock screen this Cinnamon uses."""
+    if builtin():
+        try:
+            with open(SERVICE) as f:
+                if MARK in f.read():
+                    os.remove(SERVICE)
+        except OSError:
+            pass
+        return apply_builtin()
+    # a lock screen program of its own: the session is told to start it through here
     mine = False
     try:
         with open(SERVICE) as f:
@@ -134,7 +258,7 @@ def patch():
     gi.require_version("Gdk", "3.0")
     gi.require_version("GdkX11", "3.0")
     gi.require_version("CScreensaver", "1.0")
-    from gi.repository import GdkPixbuf, GLib, Gtk
+    from gi.repository import GLib, Gtk
     import monitorView, singletons
 
     settings = get()
@@ -156,13 +280,7 @@ def patch():
                 uri = Gio.Settings.new("org.cinnamon.desktop.background").get_string("picture-uri")
                 path = GLib.filename_from_uri(uri)[0] if uri.startswith("file://") else ""
             try:
-                _, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
-                zoom = max(width / w, height / h)
-                big = GdkPixbuf.Pixbuf.new_from_file_at_size(path, round(w * zoom), round(h * zoom))
-                cut = big.new_subpixbuf((big.get_width() - width) // 2, (big.get_height() - height) // 2, width, height)
-                if settings["blur"]:
-                    cut = soften(cut, settings["blur"], GdkPixbuf.InterpType.BILINEAR)
-                image.set_from_pixbuf(cut)
+                image.set_from_pixbuf(cut_to(path, width, height, settings["blur"]))
             except Exception:
                 theirs(image, width, height)
         backgrounds.create_and_set_gtk_image = picture
@@ -297,7 +415,8 @@ def main(a):
         put(d)
         return apply()
     if a == ["--status"]:
-        print(json.dumps(dict(get(), video=video(), hooked=os.path.exists(SERVICE))))
+        print(json.dumps(dict(get(), video=video(), builtin=builtin(),
+                              hooked=os.path.exists(SHIELD if builtin() else SERVICE))))
         return 0
     if a[:1] and a[0] in ("-h", "--help"):
         print(__doc__)

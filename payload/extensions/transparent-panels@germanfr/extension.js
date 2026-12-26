@@ -631,7 +631,7 @@ MyExtension.prototype = {
 	_mm_wallpaper: function () {
 		try {
 			this._mm_bg = new Gio.Settings({ schema_id: "org.cinnamon.desktop.background" });
-			this._mm_bgid = this._mm_bg.connect("changed::picture-uri", () => this._mm_bg_changed());
+			this._mm_bgid = this._mm_bg.connect("changed", () => this._mm_bg_changed());     // Cinnamon 6.8 changes picture-uri-list
 			this._mm_bg_changed();
 		} catch (e) { global.logError(e); }
 	},

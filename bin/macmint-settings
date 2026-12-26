@@ -220,7 +220,22 @@ flowboxchild:selected {{ background: {ACCENT}; }}
 """ + light
 
 
+def wallpaper_uri():
+    """The desktop's picture. Cinnamon 6.8 takes what is written to picture-uri into a list and empties it again."""
+    try:
+        bg = Gio.Settings.new("org.cinnamon.desktop.background")
+        uri = bg.get_string("picture-uri")
+        if not uri and bg.props.settings_schema.has_key("picture-uri-list"):
+            entries = bg.get_value("picture-uri-list").unpack()
+            uri = entries[0].get("picture-uri", "") if entries else ""
+        return uri
+    except GLib.Error:
+        return ""
+
+
 def gget(schema, key, default=""):
+    if (schema, key) == ("org.cinnamon.desktop.background", "picture-uri"):
+        return wallpaper_uri() or default
     try:
         out = subprocess.run(["gsettings", "get", schema, key], capture_output=True, text=True, timeout=5).stdout.strip()
         return out.strip("'") if out else default
@@ -1351,6 +1366,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         return bool(src and src.lookup(schema, True))
 
     def _gio_get(self, schema, key):
+        if (schema, key) == (BG, "picture-uri") and self._has(schema):
+            return wallpaper_uri()
         return Gio.Settings.new(schema).get_value(key).unpack() if self._has(schema) else None
 
     def _gio_set(self, schema, key, val):
@@ -2167,7 +2184,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         area = Gtk.DrawingArea(); area.set_size_request(wide, high); area.set_valign(Gtk.Align.CENTER)
         wall = soft = None
         try:
-            uri = Gio.Settings.new("org.cinnamon.desktop.background").get_string("picture-uri")
+            uri = wallpaper_uri()
             wall = GdkPixbuf.Pixbuf.new_from_file_at_scale(Gio.File.new_for_uri(uri).get_path(), wide, high, False)
             soft = wall.scale_simple(150, max(1, round(150 * high / wide)), GdkPixbuf.InterpType.BILINEAR).scale_simple(wide, high, GdkPixbuf.InterpType.BILINEAR)
         except (GLib.Error, TypeError):

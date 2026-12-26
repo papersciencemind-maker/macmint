@@ -63,6 +63,10 @@ def wallpaper_luma():
     """Average brightness 0..1 of the strip of wallpaper behind the menu bar (None if it cannot be read)."""
     try:
         uri = subprocess.run(["gsettings", "get", "org.cinnamon.desktop.background", "picture-uri"], capture_output=True, text=True).stdout.strip().strip("'")
+        if not uri:     # Cinnamon 6.8 keeps it in a list, and empties the old key
+            listed = subprocess.run(["gsettings", "get", "org.cinnamon.desktop.background", "picture-uri-list"], capture_output=True, text=True).stdout
+            found = re.search(r"'picture-uri': <'(.*?)'>", listed)
+            uri = found.group(1) if found else ""
         from urllib.parse import unquote
         path = unquote(uri[7:]) if uri.startswith("file://") else uri
         from PIL import Image
@@ -180,6 +184,10 @@ def ensure():
     launcher = shutil.which("macmint-launcher") or os.path.join(os.path.dirname(os.path.realpath(__file__)), "macmint-launcher")
     if os.path.exists(launcher):
         subprocess.run([launcher, "--refresh"], capture_output=True)
+    # the lock screen's hook, after an update
+    helper = shutil.which("macmint-lockscreen") or os.path.join(os.path.dirname(os.path.realpath(__file__)), "macmint-lockscreen")
+    if os.path.exists(helper):
+        subprocess.run([helper, "--apply"], capture_output=True)
     # Tile Gaps (and Q in Alt+Tab) is MacMint's own extension too: keep the running copy current
     src, dst = os.path.join(pl, "extensions", TILEGAP), os.path.join(home, "extensions", TILEGAP)
     stale = False

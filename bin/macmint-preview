@@ -164,7 +164,7 @@ class Look(Gtk.Window):
             pick.pack_start(b, False, False, 0)
         self.header.pack_end(pick)
         self.info = Gtk.ToggleButton(valign=Gtk.Align.CENTER, active=self.wants_info, can_focus=False)
-        self.info.add(Gtk.Image.new_from_icon_name("dialog-information-symbolic", Gtk.IconSize.BUTTON))
+        self.info.add(Gtk.Label(label="ⓘ"))           # a letter, not an icon: some themes draw "information" as a bulb
         self.info.set_tooltip_text("File information (I)")
         self.info.connect("toggled", self.on_info)
         self.header.pack_end(self.info)

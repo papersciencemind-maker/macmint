@@ -27,7 +27,7 @@ It can also rest on battery. A video of 30 frames a second, no larger than the s
 
 ## Lock screen
 
-**Login window** in MacMint Settings changes Mint's lock screen: a picture of its own, how dark and how soft it is, the video wallpaper behind it (also **Use as lock screen** on the Wallpaper page), when it locks, the clock, fonts, message and what is shown. No system file is changed and Mint's own lock screen still asks for and checks the password. A video on the lock screen uses noticeably more processor than a picture (it rests with the screen off, and on battery if you choose that). (The screen you log in on after starting the computer is a different one; the page opens Mint's settings for it.)
+**Login window** in MacMint Settings changes Mint's lock screen: a picture of its own, how dark and how soft it is, the video wallpaper behind it (also **Use as lock screen** on the Wallpaper page), when it locks, the clock, fonts, message and what is shown. No system file is changed and Mint's own lock screen still asks for and checks the password. On Cinnamon 6.8 (Mint 27), where the lock screen is part of Cinnamon, a small MacMint extension puts the picture or the video wallpaper behind it; the video is not decoded a second time there. A video on the lock screen uses noticeably more processor than a picture (it rests with the screen off, and on battery if you choose that). (The screen you log in on after starting the computer is a different one; the page opens Mint's settings for it.)
 
 ## App menu
 

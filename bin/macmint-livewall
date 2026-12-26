@@ -47,6 +47,7 @@ LOOK = """(function () {
             covered.push([g.x, g.y])
         }
     }
+    if (global.macmint_video_on_shield) return []          // the lock screen is showing the video
     return covered
 })()"""
 DEFAULT = {"video": "", "last": "", "pause_covered": True, "pause_battery": False, "lock": False, "fps": 30, "card": "auto", "before": "", "slideshow_before": False}
@@ -108,7 +109,7 @@ def set_video(video):
     os.makedirs(MM, exist_ok=True)
     bg, slide = Gio.Settings.new(BG), Gio.Settings.new(SLIDE)
     if not d["video"]:          # remember what was there
-        d["before"], d["slideshow_before"] = bg.get_string("picture-uri"), slide.get_boolean("slideshow-enabled")
+        d["before"], d["slideshow_before"] = wallpaper(bg), slide.get_boolean("slideshow-enabled")
     if os.path.exists(FRAME):
         os.remove(FRAME)
     if frame(video):
@@ -135,7 +136,7 @@ def off():
     if not d["video"]:
         return 0
     bg = Gio.Settings.new(BG)
-    if bg.get_string("picture-uri") == GLib.filename_to_uri(FRAME) and d["before"]:   # not if another was picked since
+    if wallpaper(bg) == GLib.filename_to_uri(FRAME) and d["before"]:   # not if another was picked since
         bg.set_string("picture-uri", d["before"])
         Gio.Settings.new(SLIDE).set_boolean("slideshow-enabled", d["slideshow_before"])
         Gio.Settings.sync()
@@ -272,6 +273,28 @@ def restart():
         stop()
         start()
     return 0
+
+
+def wallpaper(bg):
+    """The desktop's picture. Cinnamon 6.8 takes what is written to picture-uri into a list and empties it again."""
+    uri = bg.get_string("picture-uri")
+    if not uri and bg.props.settings_schema.has_key("picture-uri-list"):
+        entries = bg.get_value("picture-uri-list").unpack()
+        uri = entries[0].get("picture-uri", "") if entries else ""
+    return uri
+
+
+def on_builtin_lock():
+    """Is the video wanted on a lock screen built into Cinnamon (6.8 on)? Then it has to go on playing while locked."""
+    helper = os.path.join(os.path.dirname(os.path.realpath(__file__)), "macmint-lockscreen")
+    if not get()["lock"] or not os.path.exists(helper):
+        return False
+    try:
+        schema = Gio.SettingsSchemaSource.get_default().lookup("org.cinnamon", True)
+        return bool(schema and schema.has_key("internal-screensaver-enabled")
+                    and (os.environ.get("XDG_SESSION_TYPE") == "wayland" or Gio.Settings.new("org.cinnamon").get_boolean("internal-screensaver-enabled")))
+    except GLib.Error:
+        return False
 
 
 def screen_off():
@@ -507,6 +530,8 @@ def daemon():
             hidden = settings["pause_covered"] and (p[2].x * scale, p[2].y * scale) in covered
             resting[0] = resting[0] or hidden
             want = not (locked[0] or unplugged or hidden)
+            if locked[0] and on_builtin_lock():          # it is what the lock screen shows
+                want = not (unplugged or screen_off())
             if want != p[3]:
                 p[3] = want
                 p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)

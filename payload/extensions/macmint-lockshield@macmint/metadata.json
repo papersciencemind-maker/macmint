@@ -1,0 +1,8 @@
+{
+  "uuid": "macmint-lockshield@macmint",
+  "name": "MacMint Lock Screen",
+  "description": "A picture or the video wallpaper behind Cinnamon's own lock screen. Set up in MacMint Settings, Login window.",
+  "version": "1.0",
+  "url": "https://github.com/papersciencemind-maker/macmint",
+  "cinnamon-version": ["6.8"]
+}

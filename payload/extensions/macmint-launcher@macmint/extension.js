@@ -143,7 +143,10 @@ function glassBehind(monitor, box, step, saturation, radius, squircle, withWindo
         clone.set_position(x - monitor.x - box.x, y - monitor.y - box.y)
         inner.add_child(clone)
     }
-    if (global.background_actor) copy(global.background_actor, 0, 0)
+    // Cinnamon 6.8 names them in the plural (one a monitor on Wayland); before it there is one for the whole screen
+    let desktops = global.get_background_actors ? global.get_background_actors() : [global.background_actor]
+    for (let b of desktops)
+        if (b) copy(b, b.x, b.y)
     // Portal shows no windows - except MacMint's video wallpaper, which is one and keeps moving behind the menu
     let video = w => String(w.meta_window && w.meta_window.get_wm_class()).toLowerCase() === "macmintlivewall"
     for (let w of global.get_window_actors())
