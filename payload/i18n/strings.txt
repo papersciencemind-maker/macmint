@@ -3791,3 +3791,27 @@ Follows the settings below as you change them
 下の設定を変えるとすぐ反映されます
 随下方设置即时变化
 아래 설정을 바꾸면 바로 반영됩니다
+
+Clear in Dark mode
+Dùng Clear khi ở Dark mode
+ダークモードではクリア
+深色模式使用通透
+다크 모드에서 투명
+
+Switch to Clear by itself whenever the desktop is dark
+Tự chuyển sang Clear khi giao diện tối
+暗い画面では自動でクリアに切り替え
+桌面为深色时自动切换为通透
+화면이 어두우면 자동으로 투명으로 전환
+
+Matte: solid · Clear: see-through, with light on the edges
+Matte: đặc · Clear: nhìn xuyên, viền bắt sáng
+Matte: 不透明 · Clear: 透けて縁が光る
+Matte：实心 · Clear：通透，边缘带光
+Matte: 불투명 · Clear: 비치며 가장자리가 빛남
+
+Search box size
+Cỡ ô tìm kiếm
+検索欄の大きさ
+搜索框大小
+검색창 크기

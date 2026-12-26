@@ -1,6 +1,7 @@
 // MacMint App Menu: a large launcher (a panel in the middle of the screen, or full screen) that takes the place of the
 // Mint menu, for the logo button and the Super key alike. "mint" mode leaves the Mint menu exactly as it is.
 // Settings: ~/.config/macmint/launcher.json (MacMint Settings > Menu bar). Pinned and new apps: launcher-state.json.
+const Cairo = imports.cairo
 const Cinnamon = imports.gi.Cinnamon
 const Clutter = imports.gi.Clutter
 const CMenu = imports.gi.CMenu
@@ -17,9 +18,11 @@ const Util = imports.misc.util
 const Mainloop = imports.mainloop
 
 const DIR = GLib.get_user_config_dir() + "/macmint"
-const DEFAULT = { mode: "mint", width: 60, height: 72, theme: "auto", style: "frosted", glass_dark: true, tint: -1, icon: 64 }
+const DEFAULT = { mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100 }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
-const LOOKS = { glass: [50, 40, 1.4, 2.0], frosted: [74, 62, 1.1, 2.6], matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6] }
+const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6] }
+// the rim of Clear: light catching the edge - bright at the top left and bottom right corners, faint between
+const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]]
 const NEW_DAYS = 7
 const TEXT = {
     en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off", "Run with dedicated GPU", "Add to panel", "Add to desktop", "Add to favorites", "Remove from favorites", "Properties", "Uninstall"],
@@ -73,13 +76,19 @@ function outline(w, h, r, squircle, inset) {
 
 // CSS for a filled box with those corners. Cinnamon's CSS only has plain arcs, so a squircle is a small picture
 // stretched as a nine-part border.
-function shaped(fill, r, squircle) {
-    if (!squircle) return `background-color: ${fill}; border-radius: ${r}px;`
+function shaped(fill, r, squircle, rim) {
+    if (!squircle && !rim) return `background-color: ${fill}; border-radius: ${r}px;`
     let s = Math.max(2, Math.round(r * 1.5)), size = 2 * s + 8
-    let d = outline(size, size, r, true, 0.5).map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join(" L")
+    let d = outline(size, size, r, squircle, 0.5).map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join(" L")
     let v = /rgba?\(([^)]*)\)/.exec(fill), paint = `fill="${fill}"`
     if (v) { let c = v[1].split(","); paint = `fill="rgb(${c[0]},${c[1]},${c[2]})" fill-opacity="${c.length > 3 ? c[3].trim() : 1}"` }
-    let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><path d="M${d} Z" ${paint}/></svg>`
+    let defs = ""
+    if (rim) {
+        let stops = RIM.map(x => `<stop offset="${x[0]}" stop-color="#fff" stop-opacity="${(x[1] * 0.75).toFixed(2)}"/>`).join("")
+        defs = `<defs><linearGradient id="r" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient></defs>`
+        paint += ` stroke="url(#r)" stroke-width="1"`
+    }
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">${defs}<path d="M${d} Z" ${paint}/></svg>`
     let path = DIR + "/launcher-shape-" + GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, svg, -1).slice(0, 12) + ".svg"
     if (!GLib.file_test(path, GLib.FileTest.EXISTS)) GLib.file_set_contents(path, svg)
     return `background-color: transparent; border: 0px solid transparent; border-image: url("${path}") ${s + 2};`
@@ -236,30 +245,59 @@ class Launcher {
             theme = scheme === "prefer-dark" || /dark|black|matte/i.test(name) ? "dark" : "light"
         }
         let dark = theme === "dark"
-        let style = dark && this.cfg.glass_dark ? "glass" : LOOKS[this.cfg.style] ? this.cfg.style : "frosted"
+        let style = dark && this.cfg.clear_dark ? "clear" : LOOKS[this.cfg.style] ? this.cfg.style : "clear"
         let look = LOOKS[style]
         let tint = style !== "matte" && this.cfg.tint >= 0 ? this.cfg.tint : look[dark ? 1 : 0]
         let c = dark
             ? { base: [0.11, 0.11, 0.12], text: "#f2f2f4", dim: "rgba(242,242,244,0.6)", field: "rgba(255,255,255,0.11)", hover: "rgba(255,255,255,0.13)", solid: "#2a2a2d" }
             : { base: [0.96, 0.96, 0.97], text: "#1c1c1e", dim: "rgba(28,28,30,0.6)", field: "rgba(0,0,0,0.07)", hover: "rgba(0,0,0,0.08)", solid: "#ffffff" }
-        // glass has a bright rim, the others a hairline
-        c.line = style === "glass" ? [1, 1, 1, dark ? 0.32 : 0.8] : dark ? [1, 1, 1, 0.14] : [0, 0, 0, 0.12]
+        c.line = dark ? [1, 1, 1, 0.14] : [0, 0, 0, 0.12]     // the hairline of Matte
         return Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
     }
 
     paint(area, c, radius, squircle) {
         let cr = area.get_context(), [w, h] = area.get_surface_size()
-        if (radius) {
-            outline(w, h, radius, squircle, 0.5).forEach((p, i) => i ? cr.lineTo(p[0], p[1]) : cr.moveTo(p[0], p[1]))
+        let path = inset => {
+            outline(w, h, radius, squircle, inset).forEach((p, i) => i ? cr.lineTo(p[0], p[1]) : cr.moveTo(p[0], p[1]))
             cr.closePath()
-        } else cr.rectangle(0, 0, w, h)
+        }
+        if (radius) path(0.5)
+        else cr.rectangle(0, 0, w, h)
         cr.setSourceRGBA(c.base[0], c.base[1], c.base[2], c.alpha)
-        if (radius) {
-            cr.fillPreserve()
+        cr.fill()
+        if (radius && c.style === "clear") {
+            let light = strength => {
+                let g = new Cairo.LinearGradient(0, 0, w, h)
+                for (let [at, a] of RIM) g.addColorStopRGBA(at, 1, 1, 1, a * strength)
+                cr.setSource(g)
+            }
+            // a soft glow just inside the edge, then the edge itself
+            cr.save()
+            path(0.5)
+            cr.clip()
+            for (let [width, strength] of [[16, 0.05], [9, 0.08], [4, 0.16]]) {
+                path(0.5)
+                light(strength)
+                cr.setLineWidth(width)
+                cr.stroke()
+            }
+            cr.restore()
+            if (c.base[0] > 0.5) {      // on a light panel a white edge alone disappears
+                path(0.5)
+                cr.setSourceRGBA(0, 0, 0, 0.14)
+                cr.setLineWidth(1)
+                cr.stroke()
+            }
+            path(c.base[0] > 0.5 ? 1.5 : 0.75)
+            light(1)
+            cr.setLineWidth(1.3)
+            cr.stroke()
+        } else if (radius) {
+            path(0.5)
             cr.setSourceRGBA(c.line[0], c.line[1], c.line[2], c.line[3])
             cr.setLineWidth(1)
             cr.stroke()
-        } else cr.fill()
+        }
         cr.$dispose()
     }
 
@@ -295,9 +333,10 @@ class Launcher {
         column.set_size(box.width, box.height)
         panel.add_child(column)
 
+        let big = Math.min(200, Math.max(70, this.cfg.search)) / 100
         let entry = new St.Entry({ hint_text: t[0], can_focus: true,
-            style: `width: 380px; padding: 9px 14px; box-shadow: none; background-image: none; background-gradient-direction: none; font-size: 1.1em; color: ${c.text}; caret-color: ${c.text}; ${this.shape(c.field, 10)}` })
-        entry.set_primary_icon(new St.Icon({ icon_name: "xsi-edit-find-symbolic", icon_size: 16, style: `color: ${c.dim}; padding-right: 6px;` }))
+            style: `width: ${Math.round(380 * big)}px; padding: ${Math.round(9 * big)}px ${Math.round(14 * big)}px; box-shadow: none; background-image: none; background-gradient-direction: none; font-size: ${(1.1 * big).toFixed(2)}em; color: ${c.text}; caret-color: ${c.text}; ${this.shape(c.field, Math.round(10 * big))}` })
+        entry.set_primary_icon(new St.Icon({ icon_name: "xsi-edit-find-symbolic", icon_size: Math.round(16 * big), style: `color: ${c.dim}; padding-right: 6px;` }))
         let top = new St.Bin({ x_align: St.Align.MIDDLE, child: entry, style: "padding-bottom: 14px;" })
         column.add(top, { x_fill: true })
 
@@ -346,7 +385,7 @@ class Launcher {
 
     // an inner box: the windows' corner shape, never rounder than `most`
     shape(fill, most) {
-        return shaped(fill, Math.min(this.round.r, most), this.round.squircle)
+        return shaped(fill, Math.min(this.round.r, most), this.round.squircle, this.c.style === "clear")
     }
 
     bottom() {
@@ -356,10 +395,11 @@ class Launcher {
             style: `color: ${c.text}; font-weight: bold;`, y_align: Clutter.ActorAlign.CENTER }), { expand: true, y_fill: false })
         let button = (icon, tip, action) => {
             let b = new St.Button({ reactive: true, can_focus: true, accessible_name: tip })
-            let base = `padding: 8px; border-radius: 99px; background-color: ${c.field};`
+            let edge = c.style === "clear" ? " border: 1px solid rgba(255,255,255,0.24);" : ""
+            let base = `padding: 8px; border-radius: 99px; background-color: ${c.field};${edge}`
             b.set_style(base)
             b.set_child(new St.Icon({ icon_name: icon, icon_size: 18, style: `color: ${c.text};` }))
-            b.connect("notify::hover", () => b.set_style(b.hover ? `padding: 8px; border-radius: 99px; background-color: ${c.hover};` : base))
+            b.connect("notify::hover", () => b.set_style(b.hover ? `padding: 8px; border-radius: 99px; background-color: ${c.hover};${edge}` : base))
             b.connect("clicked", () => { this.close(); action() })
             bar.add(b)
         }

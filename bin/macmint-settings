@@ -1863,8 +1863,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         now = kit.clean(now)
         mode, self.get_lmode, lbtns = self.segmented([("mint", "Mint"), ("grid", "Panel"), ("full", "Full screen")], now["mode"])
         theme, self.get_ltheme, tbtns = self.segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], now["theme"])
-        look, self.get_llook, kbtns = self.segmented([("glass", "Glass"), ("frosted", "Frosted"), ("matte", "Matte"), ("clear", "Clear")], now["style"])
-        self.l_glass = Gtk.Switch(active=now["glass_dark"])
+        look, self.get_llook, kbtns = self.segmented([("matte", "Matte"), ("clear", "Clear")], now["style"])
+        self.l_clear = Gtk.Switch(active=now["clear_dark"])
 
         def slider(key, unit):
             s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, *kit.LIMITS[key], 1)
@@ -1875,17 +1875,18 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             return s
         self.l_width, self.l_height = slider("width", "%"), slider("height", "%")
         self.l_tint, self.l_icon = slider("tint", "%"), slider("icon", " px")
+        self.l_search = slider("search", "%")
         self.l_tint.connect("format-value", lambda sc, v: "Auto" if v < 0 else f"{int(v)}%")
         show = Gtk.Button(label="Open it")
         show.connect("clicked", lambda *_: (self.write_launcher(), kit.show()))
         rows = [self.row("Style", mode, "What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps"),
                 self.row("Preview", self.launcher_picture(), "Follows the settings below as you change them"),
                 self.row("Theme", theme, "Auto follows Dark / Light on the Appearance page"),
-                self.row("Style of the panel", look, "Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through"),
-                self.row("Glass in Dark mode", self.l_glass, "Switch to Glass by itself whenever the desktop is dark"),
+                self.row("Style of the panel", look, "Matte: solid · Clear: see-through, with light on the edges"),
+                self.row("Clear in Dark mode", self.l_clear, "Switch to Clear by itself whenever the desktop is dark"),
                 self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
                 self.row("Width", self.l_width), self.row("Height", self.l_height),
-                self.row("Icon size", self.l_icon), self.row("Try it", show, "Right-click an app in it to pin or unpin")]
+                self.row("Icon size", self.l_icon), self.row("Search box size", self.l_search), self.row("Try it", show, "Right-click an app in it to pin or unpin")]
         self.section(box, "App menu")
         fold, self._fold = getattr(self, "_fold", False), False
         self.card(box, rows)
@@ -1900,12 +1901,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.vis(r, self.get_lmode() == "grid")
         for b in [*lbtns.values(), *tbtns.values(), *kbtns.values()]:
             b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_launcher()))
-        self.l_glass.connect("notify::active", lambda *_: self.preview_launcher())
+        self.l_clear.connect("notify::active", lambda *_: self.preview_launcher())
         GLib.idle_add(lambda: sync() and False)
 
     def launcher_value(self):
         return {"mode": self.get_lmode(), "theme": self.get_ltheme(), "style": self.get_llook(),
-                "glass_dark": self.l_glass.get_active(), "tint": int(self.l_tint.get_value()), "width": int(self.l_width.get_value()),
+                "clear_dark": self.l_clear.get_active(), "search": int(self.l_search.get_value()), "tint": int(self.l_tint.get_value()), "width": int(self.l_width.get_value()),
                 "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value())}
 
     def write_launcher(self):
@@ -1923,7 +1924,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         try:
             uri = Gio.Settings.new("org.cinnamon.desktop.background").get_string("picture-uri")
             wall = GdkPixbuf.Pixbuf.new_from_file_at_scale(Gio.File.new_for_uri(uri).get_path(), wide, high, False)
-            soft = wall.scale_simple(24, max(1, round(24 * high / wide)), GdkPixbuf.InterpType.BILINEAR).scale_simple(wide, high, GdkPixbuf.InterpType.BILINEAR)
+            soft = wall.scale_simple(150, max(1, round(150 * high / wide)), GdkPixbuf.InterpType.BILINEAR).scale_simple(wide, high, GdkPixbuf.InterpType.BILINEAR)
         except (GLib.Error, TypeError):
             pass
         icons = []
@@ -1940,13 +1941,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 break
 
         def draw(w, cr):
-            v = self.launcher_value() if hasattr(self, "l_icon") else None
+            v = self.launcher_value() if hasattr(self, "l_search") else None
             if not v:
                 return
             k = wide / mon.width
             dark = v["theme"] == "dark" or (v["theme"] == "auto" and self.desktop_is_dark())
-            look = "glass" if dark and v["glass_dark"] else v["style"]
-            tint = {"glass": (50, 40), "frosted": (74, 62), "matte": (100, 100), "clear": (35, 30)}[look][1 if dark else 0]
+            look = "clear" if dark and v["clear_dark"] else v["style"]
+            tint = {"matte": (100, 100), "clear": (35, 30)}[look][1 if dark else 0]
             if look != "matte" and v["tint"] >= 0:
                 tint = v["tint"]
             full = v["mode"] == "full"
@@ -1968,13 +1969,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             else:
                 squircle(cr, bx, by, bw, bh, radius)
             cr.clip()
-            backdrop(soft if look in ("glass", "frosted") else wall)
+            backdrop(soft if look == "clear" else wall)
             base = (0.11, 0.11, 0.12) if dark else (0.96, 0.96, 0.97)
             cr.set_source_rgba(*base, max(15, tint) / 100); cr.paint()
             ink = (1, 1, 1) if dark else (0, 0, 0)
             # search field, then the apps in the same number of columns as the real menu
             top = by + (56 if full else 22) * k
-            fw, fh = 380 * k, max(9, 40 * k)
+            big = v["search"] / 100
+            fw, fh = 380 * big * k, max(9, 40 * k) * big
             squircle(cr, bx + (bw - fw) / 2, top, fw, fh, 4); cr.set_source_rgba(*ink, 0.1); cr.fill()
             inner = bw / k - (mon.width * 0.16 if full else 44)
             cell = v["icon"] + 52
@@ -1996,7 +1998,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             cr.restore()
             if not full:
                 squircle(cr, bx + 0.5, by + 0.5, bw - 1, bh - 1, radius); cr.close_path()
-                cr.set_source_rgba(1, 1, 1, 0.7 if look == "glass" and not dark else 0.3); cr.set_line_width(1); cr.stroke()
+                if look == "clear":
+                    edge = cairo.LinearGradient(bx, by, bx + bw, by + bh)
+                    for at, a in ((0, 0.8), (0.22, 0.24), (0.5, 0.1), (0.78, 0.22), (1, 0.62)):
+                        edge.add_color_stop_rgba(at, 1, 1, 1, a)
+                    cr.set_source(edge)
+                else:
+                    cr.set_source_rgba(*ink, 0.14)
+                cr.set_line_width(1); cr.stroke()
         area.connect("draw", draw)
         self.l_show = area
         return area
