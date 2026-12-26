@@ -1,0 +1,14 @@
+[Nemo Action]
+Name=Pin to the app menu
+Name[vi]=Ghim vào menu ứng dụng
+Name[ja]=アプリメニューにピン留め
+Name[zh_CN]=固定到应用菜单
+Name[ko]=앱 메뉴에 고정
+Comment=Show this folder in the Pinned part of MacMint's app menu
+Comment[vi]=Hiện thư mục này ở mục Đã ghim của menu MacMint
+Exec=macmint-launcher --pin %F
+Icon-Name=xsi-view-pin
+Selection=notnone
+Extensions=dir;
+Dependencies=macmint-launcher;
+Quote=double

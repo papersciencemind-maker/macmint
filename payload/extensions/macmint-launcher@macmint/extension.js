@@ -25,11 +25,11 @@ const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6] }
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]]
 const NEW_DAYS = 7
 const TEXT = {
-    en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off", "Run with dedicated GPU", "Add to panel", "Add to desktop", "Add to favorites", "Remove from favorites", "Properties", "Uninstall"],
-    vi: ["Tìm ứng dụng", "Đã ghim", "Mới cài", "Tất cả ứng dụng", "Không tìm thấy ứng dụng", "Mở", "Ghim", "Bỏ ghim", "Cài đặt", "Khoá", "Đăng xuất", "Tắt máy", "Chạy bằng GPU rời", "Thêm vào thanh panel", "Thêm ra màn hình nền", "Thêm vào mục yêu thích", "Bỏ khỏi mục yêu thích", "Thuộc tính", "Gỡ cài đặt"],
-    ja: ["アプリを検索", "ピン留め", "新着", "すべてのアプリ", "アプリが見つかりません", "開く", "ピン留め", "ピン留めを外す", "設定", "ロック", "ログアウト", "電源を切る", "専用GPUで実行", "パネルに追加", "デスクトップに追加", "お気に入りに追加", "お気に入りから削除", "プロパティ", "アンインストール"],
-    zh: ["搜索应用", "已固定", "新安装", "所有应用", "未找到应用", "打开", "固定", "取消固定", "设置", "锁定", "注销", "关机", "使用独立显卡运行", "添加到面板", "添加到桌面", "添加到收藏", "从收藏中移除", "属性", "卸载"],
-    ko: ["앱 검색", "고정됨", "새 앱", "모든 앱", "앱을 찾을 수 없습니다", "열기", "고정", "고정 해제", "설정", "잠금", "로그아웃", "전원 끄기", "전용 GPU로 실행", "패널에 추가", "바탕 화면에 추가", "즐겨찾기에 추가", "즐겨찾기에서 제거", "속성", "제거"],
+    en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off", "Run with dedicated GPU", "Add to panel", "Add to desktop", "Add to favorites", "Remove from favorites", "Properties", "Uninstall", "Add folder", "Choose a folder to pin"],
+    vi: ["Tìm ứng dụng", "Đã ghim", "Mới cài", "Tất cả ứng dụng", "Không tìm thấy ứng dụng", "Mở", "Ghim", "Bỏ ghim", "Cài đặt", "Khoá", "Đăng xuất", "Tắt máy", "Chạy bằng GPU rời", "Thêm vào thanh panel", "Thêm ra màn hình nền", "Thêm vào mục yêu thích", "Bỏ khỏi mục yêu thích", "Thuộc tính", "Gỡ cài đặt", "Thêm thư mục", "Chọn thư mục để ghim"],
+    ja: ["アプリを検索", "ピン留め", "新着", "すべてのアプリ", "アプリが見つかりません", "開く", "ピン留め", "ピン留めを外す", "設定", "ロック", "ログアウト", "電源を切る", "専用GPUで実行", "パネルに追加", "デスクトップに追加", "お気に入りに追加", "お気に入りから削除", "プロパティ", "アンインストール", "フォルダーを追加", "ピン留めするフォルダーを選択"],
+    zh: ["搜索应用", "已固定", "新安装", "所有应用", "未找到应用", "打开", "固定", "取消固定", "设置", "锁定", "注销", "关机", "使用独立显卡运行", "添加到面板", "添加到桌面", "添加到收藏", "从收藏中移除", "属性", "卸载", "添加文件夹", "选择要固定的文件夹"],
+    ko: ["앱 검색", "고정됨", "새 앱", "모든 앱", "앱을 찾을 수 없습니다", "열기", "고정", "고정 해제", "설정", "잠금", "로그아웃", "전원 끄기", "전용 GPU로 실행", "패널에 추가", "바탕 화면에 추가", "즐겨찾기에 추가", "즐겨찾기에서 제거", "속성", "제거", "폴더 추가", "고정할 폴더 선택"],
 }
 
 function readJson(path, fallback) {
@@ -190,6 +190,21 @@ function addToPanel(app) {
         if (launchers) launchers.acceptNewLauncher(app.get_id())
         return !launchers && --tries > 0
     })
+}
+
+// a pinned folder is stored as "dir:/path" and shown like an app
+function folder(id) {
+    if (!id.startsWith("dir:")) return null
+    let file = Gio.File.new_for_path(id.slice(4))
+    if (file.query_file_type(Gio.FileQueryInfoFlags.NONE, null) !== Gio.FileType.DIRECTORY) return null
+    let icon = null
+    try { icon = file.query_info("standard::icon", Gio.FileQueryInfoFlags.NONE, null).get_icon() } catch (e) {}
+    let name = file.get_path() === GLib.get_home_dir() ? GLib.get_user_name() : file.get_basename()
+    return {
+        path: file.get_path(), get_name: () => name, get_description: () => file.get_path(), get_id: () => id, get_app_info: () => null,
+        create_icon_texture: size => new St.Icon({ gicon: icon || new Gio.ThemedIcon({ name: "folder" }), icon_size: size, icon_type: St.IconType.FULLCOLOR }),
+        open_new_window: () => Util.spawn(["xdg-open", file.get_path()]),
+    }
 }
 
 // ---- pinned and new apps
@@ -426,15 +441,16 @@ class Launcher {
                 let more = plain([app.get_description(), app.get_id(), ...((info && info.get_keywords && info.get_keywords()) || [])].join(" "))
                 return more.includes(q) ? 3 : 9
             }
-            let hits = this.apps.map(a => [rank(a[1]), a]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1])
+            let dirs = this.state.pinned.map(id => [id, folder(id)]).filter(x => x[1])
+            let hits = dirs.concat(this.apps).map(a => [rank(a[1]), a]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1])
             if (hits.length) this.section(null, hits)
             else this.list.add(new St.Label({ text: this.t[4], style: `color: ${this.c.dim}; padding: 30px;` }))
             this.select(0)
         } else {
             let byId = new Map(this.apps)
-            let pinned = this.state.pinned.filter(id => byId.has(id)).map(id => [id, byId.get(id)])
+            let pinned = this.state.pinned.map(id => [id, byId.get(id) || folder(id)]).filter(x => x[1])
             let fresh = this.apps.filter(a => this.state.isNew(a[0]))
-            if (pinned.length) this.section(this.t[1], pinned)
+            this.section(this.t[1], pinned, this.addFolderButton())
             if (fresh.length) this.section(this.t[2], fresh)
             this.section(this.t[3], this.apps)
             this.selected = -1
@@ -442,14 +458,43 @@ class Launcher {
         this.scroll.get_vscroll_bar().get_adjustment().set_value(0)
     }
 
-    section(title, apps) {
-        if (title) this.list.add(new St.Label({ text: title,
-            style: `color: ${this.c.dim}; font-weight: bold; padding: 8px 6px 6px 6px;` }))
+    section(title, apps, extra) {
+        if (title) {
+            let head = new St.BoxLayout({ style: "padding: 8px 6px 6px 6px; spacing: 10px;" })
+            head.add(new St.Label({ text: title, style: `color: ${this.c.dim}; font-weight: bold;` }), { y_fill: false, y_align: St.Align.MIDDLE })
+            if (extra) head.add(extra, { y_fill: false, y_align: St.Align.MIDDLE })
+            this.list.add(head)
+        }
         for (let i = 0; i < apps.length; i += this.columns) {
             let row = new St.BoxLayout()
             for (let [id, app] of apps.slice(i, i + this.columns)) row.add(this.cell(id, app))
             this.list.add(row, { x_fill: false, x_align: St.Align.START })
         }
+    }
+
+    addFolderButton() {
+        let c = this.c, style = on => `padding: 2px 10px; border-radius: 99px; background-color: ${on ? c.hover : c.field};`
+        let b = new St.Button({ reactive: true, can_focus: true, style: style(false), accessible_name: this.t[19] })
+        let line = new St.BoxLayout({ style: "spacing: 6px;" })
+        line.add(new St.Icon({ icon_name: "xsi-list-add", icon_type: St.IconType.SYMBOLIC, icon_size: 11, style: `color: ${c.dim};` }),
+            { y_fill: false, y_align: St.Align.MIDDLE })
+        line.add(new St.Label({ text: this.t[19], style: `color: ${c.dim}; font-size: 0.9em;` }))
+        b.set_child(line)
+        b.connect("notify::hover", () => b.set_style(style(b.hover)))
+        b.connect("clicked", () => this.chooseFolder())
+        return b
+    }
+
+    // the system's folder chooser; the menu comes back with the folder pinned
+    chooseFolder() {
+        let title = this.t[20]
+        this.close()
+        Util.spawn_async(["zenity", "--file-selection", "--directory", "--title=" + title, "--filename=" + GLib.get_home_dir() + "/"], out => {
+            let path = String(out || "").replace(/\n+$/, "")
+            if (!path.startsWith("/") || !GLib.file_test(path, GLib.FileTest.IS_DIR)) return
+            new State().pin("dir:" + path, true)
+            if (!this.overlay) this.open()
+        })
     }
 
     cellStyle(on) {
@@ -536,6 +581,11 @@ class Launcher {
             menu.add(b, { x_fill: true })
         }
         // the same actions as a right-click in the Mint menu, plus pinning to this menu
+        if (app.path) {     // a pinned folder: open it, or take it off the menu
+            item(t[5], "xsi-folder-open", () => this.launch(id, app))
+            item(t[7], "xsi-view-pin", () => { this.state.pin(id, false); this.fill(this.entry.get_text()) })
+            return this.showPopup(menu)
+        }
         let info = app.get_app_info(), file = info ? info.get_filename() : null
         let leave = action => () => { this.close(); try { action() } catch (e) { global.logError(e) } }
         item(t[5], "xsi-media-playback-start", () => this.launch(id, app))
@@ -564,6 +614,10 @@ class Launcher {
         for (let name of info && info.list_actions ? info.list_actions() : [])
             item(info.get_action_name(name), Util.getDesktopActionIcon ? Util.getDesktopActionIcon(name) : "xsi-window-new",
                 leave(() => info.launch_action(name, global.create_app_launch_context())))
+        this.showPopup(menu)
+    }
+
+    showPopup(menu) {
         let [x, y] = global.get_pointer()
         this.overlay.add_child(menu)
         let [, w] = menu.get_preferred_width(-1), [, h] = menu.get_preferred_height(-1)

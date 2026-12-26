@@ -27,6 +27,8 @@ Bundles everything from your hand-made setup into one pack:
 
 Type to search, move with the arrow keys, Enter opens, Esc closes. Right-click an app for the same actions as in the Mint menu (add to panel, desktop or favorites, properties, uninstall...) and to pin or unpin it.
 
+Folders can be pinned too: **Add folder** beside Pinned, or right-click a folder in Files → **Pin to the app menu**.
+
 ## Settings app
 Run **MacMint Settings** from the menu (or `macmint-settings`): choose Dark/Light, font, icon pack (live preview), cursor, window-button side, menu-bar height, wallpaper albums with preview, picture fit and slideshow timer, and switch Blur, Rounded corners, Transparent bar, WaveDock, GlassDeck, Glimmer and Mac-style shortcuts on or off. *Apply* saves to `~/.config/macmint/config.json` and runs `macmint-apply`; *Undo last apply* and *Back to my original setup* are one click.
 

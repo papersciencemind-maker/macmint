@@ -3,6 +3,7 @@
 
   macmint-launcher --set JSON    store the settings; a style other than "mint" installs and switches on the extension
   macmint-launcher --get         print them
+  macmint-launcher --pin DIR...  pin folders to the menu (also in Nemo's right-click menu)
   macmint-launcher --show        open the menu now
   macmint-launcher --refresh     copy a newer extension over the installed one and reload it
 """
@@ -114,6 +115,25 @@ def show():
         f.write(str(GLib.get_monotonic_time()))
 
 
+def pin(paths):
+    """Folders go into the same list as the pinned apps, as "dir:/path"."""
+    state_file = os.path.join(MM, "launcher-state.json")
+    try:
+        with open(state_file) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
+    if not isinstance(state.get("pinned"), list):    # the menu has not been opened yet: it would start from Mint's favourites
+        state["pinned"] = list(Gio.Settings.new("org.cinnamon").get_strv("favorite-apps"))
+    folders = [os.path.abspath(p) for p in paths if os.path.isdir(p)]
+    state["pinned"] += ["dir:" + d for d in folders if "dir:" + d not in state["pinned"]]
+    os.makedirs(MM, exist_ok=True)
+    with open(state_file + ".tmp", "w") as f:
+        json.dump(state, f)
+    os.replace(state_file + ".tmp", state_file)
+    return 0 if folders else 1
+
+
 def main(a):
     if a[:1] == ["--set"] and len(a) == 2:
         try:
@@ -122,6 +142,8 @@ def main(a):
             return 2
     elif a == ["--get"]:
         print(json.dumps(get()))
+    elif a[:1] == ["--pin"] and len(a) > 1:
+        return pin(a[1:])
     elif a == ["--show"]:
         show()
     elif a == ["--refresh"]:
