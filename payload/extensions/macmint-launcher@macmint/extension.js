@@ -4,8 +4,6 @@
 const Cinnamon = imports.gi.Cinnamon
 const Clutter = imports.gi.Clutter
 const CMenu = imports.gi.CMenu
-const Gdk = imports.gi.Gdk
-const GdkPixbuf = imports.gi.GdkPixbuf
 const Gio = imports.gi.Gio
 const GLib = imports.gi.GLib
 const Pango = imports.gi.Pango
@@ -16,7 +14,9 @@ const Util = imports.misc.util
 const Mainloop = imports.mainloop
 
 const DIR = GLib.get_user_config_dir() + "/macmint"
-const DEFAULT = { mode: "mint", width: 60, height: 72, theme: "auto", glass: true, opacity: 72, icon: 64 }
+const DEFAULT = { mode: "mint", width: 60, height: 72, theme: "auto", style: "frosted", glass_dark: true, tint: -1, icon: 64 }
+// style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
+const LOOKS = { glass: [50, 40, 1.4, 2.0], frosted: [74, 62, 1.1, 2.6], matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6] }
 const NEW_DAYS = 7
 const TEXT = {
     en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off"],
@@ -44,6 +44,101 @@ function words() {
     let code = "en"
     try { code = imports.byteArray.toString(GLib.file_get_contents(DIR + "/language")[1]).trim() } catch (e) {}
     return TEXT[code] || TEXT.en
+}
+
+// the corners of MacMint's windows: radius, and whether they are squircles
+function corners() {
+    let rc = readJson(GLib.get_user_config_dir() + "/cinnamon/spices/RoundedCorners@klangman/RoundedCorners@klangman.json", null)
+    let mm = readJson(DIR + "/config.json", {})
+    let value = (key, saved, fallback) => rc && rc[key] ? rc[key].value : saved !== undefined ? saved : fallback
+    return { r: value("corner-radius", mm.corner_radius, 20), squircle: !!value("corner-squircle", mm.squircle, true) }
+}
+
+// the outline of a rounded box; a squircle corner is the superellipse (n = 3) the windows and the dock use
+function outline(w, h, r, squircle, inset) {
+    let s = Math.min(squircle ? r * 1.5 : r, (Math.min(w, h) - 2 * inset) / 2), p = squircle ? 2 / 3 : 1, points = []
+    let lo = inset, hi = w - inset, bottom = h - inset
+    ;[[hi - s, lo + s, 1, -1, true], [hi - s, bottom - s, 1, 1, false], [lo + s, bottom - s, -1, 1, true], [lo + s, lo + s, -1, -1, false]]
+        .forEach(([cx, cy, sx, sy, fromTop]) => {
+            for (let i = 0; i <= 24; i++) {
+                let t = (Math.PI / 2) * (fromTop ? 1 - i / 24 : i / 24)
+                points.push([cx + sx * s * Math.pow(Math.abs(Math.cos(t)), p), cy + sy * s * Math.pow(Math.abs(Math.sin(t)), p)])
+            }
+        })
+    return points
+}
+
+// CSS for a filled box with those corners. Cinnamon's CSS only has plain arcs, so a squircle is a small picture
+// stretched as a nine-part border.
+function shaped(fill, r, squircle) {
+    if (!squircle) return `background-color: ${fill}; border-radius: ${r}px;`
+    let s = Math.max(2, Math.round(r * 1.5)), size = 2 * s + 8
+    let d = outline(size, size, r, true, 0.5).map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join(" L")
+    let v = /rgba?\(([^)]*)\)/.exec(fill), paint = `fill="${fill}"`
+    if (v) { let c = v[1].split(","); paint = `fill="rgb(${c[0]},${c[1]},${c[2]})" fill-opacity="${c.length > 3 ? c[3].trim() : 1}"` }
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><path d="M${d} Z" ${paint}/></svg>`
+    let path = DIR + "/launcher-shape-" + GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, svg, -1).slice(0, 12) + ".svg"
+    if (!GLib.file_test(path, GLib.FileTest.EXISTS)) GLib.file_set_contents(path, svg)
+    return `background-color: transparent; border: 0px solid transparent; border-image: url("${path}") ${s + 2};`
+}
+
+// what is behind the menu, blurred: a copy of the windows, blurred across and then down. The second pass also lifts
+// the colours and cuts the corners.
+function blurShader(dx, dy, finish) {
+    return `uniform sampler2D tex;
+void main() {
+    vec2 uv = cogl_tex_coord_in[0].st;
+    vec2 px = vec2(dFdx(uv.x), dFdy(uv.y));
+    vec4 sum = vec4(0.0);
+    float total = 0.0;
+    for (int i = -14; i <= 14; i++) {
+        float w = exp(-float(i * i) / 90.0);
+        sum += texture2D(tex, uv + vec2(${dx.toFixed(2)}, ${dy.toFixed(2)}) * px * float(i)) * w;
+        total += w;
+    }
+    vec4 c = sum / total;
+    ${finish}
+    cogl_color_out = c;
+}`
+}
+
+function glassBehind(monitor, box, step, saturation, radius, squircle) {
+    let effect = (actor, name, source) => {
+        let fx = new Clutter.ShaderEffect({ shader_type: Clutter.ShaderType.FRAGMENT_SHADER })
+        fx.set_shader_source(source)
+        actor.add_effect_with_name(name, fx)
+    }
+    let mask = ""
+    if (radius > 0) {
+        let s = squircle ? radius * 1.5 : radius, n = squircle ? 3.0 : 2.0
+        mask = `vec2 p = abs((uv - 0.5) / px) - vec2(${(box.width / 2 - s).toFixed(1)}, ${(box.height / 2 - s).toFixed(1)});
+    vec2 q = max(p, 0.0) / ${s.toFixed(1)};
+    float d = (pow(pow(q.x, ${n.toFixed(1)}) + pow(q.y, ${n.toFixed(1)}), ${(1 / n).toFixed(4)}) - 1.0) * ${s.toFixed(1)};
+    c *= clamp(0.5 - d, 0.0, 1.0);`
+    }
+    let fixed = () => {
+        let a = new Clutter.Actor()
+        a.set_size(box.width, box.height)
+        a.set_clip_to_allocation(true)     // else the effects work on everything the copies cover, far past the panel
+        return a
+    }
+    let inner = fixed(), outer = fixed()
+    // the desktop, then each window in stacking order (the layer that holds them has no size, so it cannot be copied whole)
+    let copy = (source, x, y) => {
+        let clone = new Clutter.Clone({ source: source })
+        clone.set_position(x - monitor.x - box.x, y - monitor.y - box.y)
+        inner.add_child(clone)
+    }
+    if (global.background_actor) copy(global.background_actor, 0, 0)
+    for (let w of global.get_window_actors())
+        if (w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
+    outer.add_child(inner)
+    effect(inner, "mm-across", blurShader(step, 0, ""))
+    effect(outer, "mm-down", blurShader(0, step,
+        `c.rgb = mix(vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))), c.rgb, ${saturation.toFixed(2)});
+    c.a = 1.0;
+    ${mask}`))
+    return outer
 }
 
 // for searching: no capitals, no accents
@@ -104,7 +199,6 @@ class State {
 class Launcher {
     constructor() {
         this.overlay = null
-        this.wall = null            // [key, blurred wallpaper]
         this.cfg = DEFAULT
     }
 
@@ -113,60 +207,40 @@ class Launcher {
         else this.open()
     }
 
+    // light or dark, the look (glass, frosted, matte, clear) and how much the panel is tinted
     colours() {
         let theme = this.cfg.theme
         if (theme === "auto") {
-            let name = new Gio.Settings({ schema_id: "org.cinnamon.desktop.interface" }).get_string("gtk-theme").toLowerCase()
-            theme = /dark|black|matte/.test(name) ? "dark" : "light"
+            let name = new Gio.Settings({ schema_id: "org.cinnamon.desktop.interface" }).get_string("gtk-theme")
+            let scheme = ""
+            try { scheme = new Gio.Settings({ schema_id: "org.x.apps.portal" }).get_string("color-scheme") } catch (e) {}
+            theme = scheme === "prefer-dark" || /dark|black|matte/i.test(name) ? "dark" : "light"
         }
-        return theme === "dark"
-            ? { base: [0.11, 0.11, 0.12], text: "#f2f2f4", dim: "rgba(242,242,244,0.55)", field: "rgba(255,255,255,0.10)", hover: "rgba(255,255,255,0.12)", solid: "#2a2a2d", line: [1, 1, 1, 0.14] }
-            : { base: [0.96, 0.96, 0.97], text: "#1c1c1e", dim: "rgba(28,28,30,0.55)", field: "rgba(0,0,0,0.07)", hover: "rgba(0,0,0,0.08)", solid: "#ffffff", line: [0, 0, 0, 0.12] }
+        let dark = theme === "dark"
+        let style = dark && this.cfg.glass_dark ? "glass" : LOOKS[this.cfg.style] ? this.cfg.style : "frosted"
+        let look = LOOKS[style]
+        let tint = style !== "matte" && this.cfg.tint >= 0 ? this.cfg.tint : look[dark ? 1 : 0]
+        let c = dark
+            ? { base: [0.11, 0.11, 0.12], text: "#f2f2f4", dim: "rgba(242,242,244,0.6)", field: "rgba(255,255,255,0.11)", hover: "rgba(255,255,255,0.13)", solid: "#2a2a2d" }
+            : { base: [0.96, 0.96, 0.97], text: "#1c1c1e", dim: "rgba(28,28,30,0.6)", field: "rgba(0,0,0,0.07)", hover: "rgba(0,0,0,0.08)", solid: "#ffffff" }
+        // glass has a bright rim, the others a hairline
+        c.line = style === "glass" ? [1, 1, 1, dark ? 0.32 : 0.8] : dark ? [1, 1, 1, 0.14] : [0, 0, 0, 0.12]
+        return Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
     }
 
-    // the desktop picture, made very soft: what shows through "glass"
-    blurred() {
-        try {
-            let bg = new Gio.Settings({ schema_id: "org.cinnamon.desktop.background" })
-            let path = Gio.File.new_for_uri(bg.get_string("picture-uri")).get_path()
-            if (this.wall && this.wall[0] === path) return this.wall[1]
-            let soft = GdkPixbuf.Pixbuf.new_from_file_at_size(path, 96, 96)
-            for (let w of [48, 192, 96, 384])
-                soft = soft.scale_simple(w, Math.max(1, Math.round(w * soft.get_height() / soft.get_width())), GdkPixbuf.InterpType.BILINEAR)
-            this.wall = [path, soft]
-            return soft
-        } catch (e) { return null }
-    }
-
-    paint(area, c, box, monitor, radius) {
+    paint(area, c, radius, squircle) {
         let cr = area.get_context(), [w, h] = area.get_surface_size()
         if (radius) {
-            cr.newSubPath()
-            cr.arc(w - radius, radius, radius, -Math.PI / 2, 0)
-            cr.arc(w - radius, h - radius, radius, 0, Math.PI / 2)
-            cr.arc(radius, h - radius, radius, Math.PI / 2, Math.PI)
-            cr.arc(radius, radius, radius, Math.PI, 1.5 * Math.PI)
+            outline(w, h, radius, squircle, 0.5).forEach((p, i) => i ? cr.lineTo(p[0], p[1]) : cr.moveTo(p[0], p[1]))
             cr.closePath()
         } else cr.rectangle(0, 0, w, h)
-        cr.clipPreserve()
-        let soft = this.cfg.glass ? this.blurred() : null
-        if (soft) {
-            cr.save()
-            let k = Math.max(monitor.width / soft.get_width(), monitor.height / soft.get_height())
-            cr.translate((monitor.width - soft.get_width() * k) / 2 - box.x, (monitor.height - soft.get_height() * k) / 2 - box.y)
-            cr.scale(k, k)
-            Gdk.cairo_set_source_pixbuf(cr, soft, 0, 0)
-            cr.paintWithAlpha(1)
-            cr.restore()
-        }
-        let alpha = Math.min(100, Math.max(20, this.cfg.opacity)) / 100
-        cr.setSourceRGBA(c.base[0], c.base[1], c.base[2], alpha)
-        cr.fillPreserve()
+        cr.setSourceRGBA(c.base[0], c.base[1], c.base[2], c.alpha)
         if (radius) {
+            cr.fillPreserve()
             cr.setSourceRGBA(c.line[0], c.line[1], c.line[2], c.line[3])
-            cr.setLineWidth(2)
+            cr.setLineWidth(1)
             cr.stroke()
-        }
+        } else cr.fill()
         cr.$dispose()
     }
 
@@ -179,6 +253,9 @@ class Launcher {
             : { width: Math.round(monitor.width * pct(this.cfg.width)), height: Math.round(monitor.height * pct(this.cfg.height)) }
         if (!full) { box.x = Math.round((monitor.width - box.width) / 2); box.y = Math.round((monitor.height - box.height) / 2) }
         this.c = c; this.t = t
+        let round = corners()
+        this.round = round
+        let radius = full ? 0 : round.r * scale
 
         let overlay = new St.Widget({ reactive: true, style: full ? "" : "background-color: rgba(0,0,0,0.25);" })
         overlay.set_position(monitor.x, monitor.y)
@@ -186,9 +263,13 @@ class Launcher {
         let panel = new St.Widget({ reactive: true, layout_manager: new Clutter.BinLayout() })
         panel.set_position(box.x, box.y)
         panel.set_size(box.width, box.height)
+        if (c.step > 0) {
+            try { panel.add_child(glassBehind(monitor, box, c.step * scale, c.saturation, radius, round.squircle)) }
+            catch (e) { global.logError(e) }
+        }
         let back = new St.DrawingArea()
         back.set_size(box.width, box.height)
-        back.connect("repaint", area => { try { this.paint(area, c, box, monitor, full ? 0 : 22 * scale) } catch (e) { global.logError(e) } })
+        back.connect("repaint", area => { try { this.paint(area, c, radius, round.squircle) } catch (e) { global.logError(e) } })
         panel.add_child(back)
 
         let column = new St.BoxLayout({ vertical: true, style: full ? "padding: 56px 0 24px 0;" : "padding: 22px 22px 14px 22px;" })
@@ -196,7 +277,7 @@ class Launcher {
         panel.add_child(column)
 
         let entry = new St.Entry({ hint_text: t[0], can_focus: true,
-            style: `width: 380px; padding: 9px 14px; border-radius: 12px; border: none; box-shadow: none; background-image: none; background-gradient-direction: none; font-size: 1.1em; color: ${c.text}; caret-color: ${c.text}; background-color: ${c.field};` })
+            style: `width: 380px; padding: 9px 14px; box-shadow: none; background-image: none; background-gradient-direction: none; font-size: 1.1em; color: ${c.text}; caret-color: ${c.text}; ${this.shape(c.field, 10)}` })
         entry.set_primary_icon(new St.Icon({ icon_name: "xsi-edit-find-symbolic", icon_size: 16, style: `color: ${c.dim}; padding-right: 6px;` }))
         let top = new St.Bin({ x_align: St.Align.MIDDLE, child: entry, style: "padding-bottom: 14px;" })
         column.add(top, { x_fill: true })
@@ -234,6 +315,11 @@ class Launcher {
         panel.set_scale(0.97, 0.97)
         overlay.ease({ opacity: 255, duration: 130, mode: Clutter.AnimationMode.EASE_OUT_QUAD })
         panel.ease({ scale_x: 1, scale_y: 1, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD })
+    }
+
+    // an inner box: the windows' corner shape, never rounder than `most`
+    shape(fill, most) {
+        return shaped(fill, Math.min(this.round.r, most), this.round.squircle)
     }
 
     bottom() {
@@ -300,7 +386,7 @@ class Launcher {
     }
 
     cellStyle(on) {
-        return `width: ${this.cfg.icon + 40}px; padding: 10px 6px; border-radius: 14px; background-color: ${on ? this.c.hover : "transparent"};`
+        return `width: ${this.cfg.icon + 40}px; padding: 10px 6px; ${on ? this.shape(this.c.hover, 14) : "background-color: transparent;"}`
     }
 
     cell(id, app) {
@@ -370,11 +456,11 @@ class Launcher {
         if (this.popup) this.popup.destroy()
         let c = this.c, t = this.t
         let menu = new St.BoxLayout({ vertical: true, reactive: true,
-            style: `background-color: ${c.solid}; border-radius: 10px; padding: 5px; min-width: 150px; box-shadow: 0 4px 18px rgba(0,0,0,0.3);` })
+            style: `padding: 5px; min-width: 150px; ${this.shape(c.solid, 12)}` })
         let item = (text, action) => {
-            let b = new St.Button({ reactive: true, x_align: St.Align.START, style: "padding: 7px 14px; border-radius: 7px;" })
+            let b = new St.Button({ reactive: true, x_align: St.Align.START, style: "padding: 7px 14px;" })
             b.set_child(new St.Label({ text: text, style: `color: ${c.text};` }))
-            b.connect("notify::hover", () => b.set_style(`padding: 7px 14px; border-radius: 7px; background-color: ${b.hover ? c.hover : "transparent"};`))
+            b.connect("notify::hover", () => b.set_style(`padding: 7px 14px; ${b.hover ? this.shape(c.hover, 8) : ""}`))
             b.connect("clicked", action)
             menu.add(b, { x_fill: true })
         }

@@ -22,7 +22,7 @@ Bundles everything from your hand-made setup into one pack:
 **Settings → Menu bar → App menu** chooses what the logo button and the Super key open:
 
 - **Mint**: the usual Mint menu (default).
-- **Panel**: a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), glass and opacity can be set.
+- **Panel**: a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), style (Glass, Frosted, Matte, Clear, and Glass by itself in Dark mode) and tint can be set. Its corners follow the windows' corner radius and squircle setting.
 - **Full screen**: the same, over the whole screen.
 
 Type to search, move with the arrow keys, Enter opens, Esc closes. Right-click an app to pin or unpin it.

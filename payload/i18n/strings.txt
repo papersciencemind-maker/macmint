@@ -3779,3 +3779,9 @@ Chuột phải vào app để ghim hoặc bỏ ghim
 アプリを右クリックしてピン留め/解除
 右键点击应用以固定或取消固定
 앱을 오른쪽 클릭해 고정/해제
+
+Style of the panel
+Kiểu nền
+パネルのスタイル
+面板样式
+패널 스타일

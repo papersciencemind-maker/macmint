@@ -1856,22 +1856,27 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         now = kit.clean(now)
         mode, self.get_lmode, lbtns = self.segmented([("mint", "Mint"), ("grid", "Panel"), ("full", "Full screen")], now["mode"])
         theme, self.get_ltheme, tbtns = self.segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], now["theme"])
-        self.l_glass = Gtk.Switch(active=now["glass"])
+        look, self.get_llook, kbtns = self.segmented([("glass", "Glass"), ("frosted", "Frosted"), ("matte", "Matte"), ("clear", "Clear")], now["style"])
+        self.l_glass = Gtk.Switch(active=now["glass_dark"])
 
         def slider(key, unit):
             s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, *kit.LIMITS[key], 1)
             s.set_value(now[key]); s.set_size_request(180, -1); s.set_value_pos(Gtk.PositionType.RIGHT)
-            s.connect("format-value", lambda sc, v: f"{int(v)}{unit}")
+            if key != "tint":
+                s.connect("format-value", lambda sc, v: f"{int(v)}{unit}")
             s.connect("value-changed", lambda *_: self.preview_launcher())
             return s
         self.l_width, self.l_height = slider("width", "%"), slider("height", "%")
-        self.l_opacity, self.l_icon = slider("opacity", "%"), slider("icon", " px")
+        self.l_tint, self.l_icon = slider("tint", "%"), slider("icon", " px")
+        self.l_tint.connect("format-value", lambda sc, v: "Auto" if v < 0 else f"{int(v)}%")
         show = Gtk.Button(label="Open it")
         show.connect("clicked", lambda *_: (self.write_launcher(), kit.show()))
         rows = [self.row("Style", mode, "What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps"),
                 self.row("Theme", theme, "Auto follows Dark / Light on the Appearance page"),
-                self.row("Glass", self.l_glass, "The wallpaper, blurred, shows through"),
-                self.row("Opacity", self.l_opacity), self.row("Width", self.l_width), self.row("Height", self.l_height),
+                self.row("Style of the panel", look, "Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through"),
+                self.row("Glass in Dark mode", self.l_glass, "Switch to Glass by itself whenever the desktop is dark"),
+                self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
+                self.row("Width", self.l_width), self.row("Height", self.l_height),
                 self.row("Icon size", self.l_icon), self.row("Try it", show, "Right-click an app in it to pin or unpin")]
         self.section(box, "App menu")
         fold, self._fold = getattr(self, "_fold", False), False
@@ -1882,16 +1887,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             own = self.get_lmode() != "mint"
             for r in rows[1:]:
                 self.vis(r, own)
-            for r in rows[4:6]:
+            self.vis(rows[4], own and self.get_llook() != "matte")
+            for r in rows[5:7]:
                 self.vis(r, self.get_lmode() == "grid")
-        for b in [*lbtns.values(), *tbtns.values()]:
+        for b in [*lbtns.values(), *tbtns.values(), *kbtns.values()]:
             b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_launcher()))
         self.l_glass.connect("notify::active", lambda *_: self.preview_launcher())
         GLib.idle_add(lambda: sync() and False)
 
     def launcher_value(self):
-        return {"mode": self.get_lmode(), "theme": self.get_ltheme(), "glass": self.l_glass.get_active(),
-                "opacity": int(self.l_opacity.get_value()), "width": int(self.l_width.get_value()),
+        return {"mode": self.get_lmode(), "theme": self.get_ltheme(), "style": self.get_llook(),
+                "glass_dark": self.l_glass.get_active(), "tint": int(self.l_tint.get_value()), "width": int(self.l_width.get_value()),
                 "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value())}
 
     def write_launcher(self):

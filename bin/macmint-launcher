@@ -14,8 +14,9 @@ UUID = "macmint-launcher@macmint"
 MM = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "macmint")
 FILE, SHOW = os.path.join(MM, "launcher.json"), os.path.join(MM, "launcher-show")
 TARGET = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", UUID)
-DEFAULT = {"mode": "mint", "width": 60, "height": 72, "theme": "auto", "glass": True, "opacity": 72, "icon": 64}
-LIMITS = {"width": (35, 95), "height": (40, 95), "opacity": (20, 100), "icon": (40, 96)}
+DEFAULT = {"mode": "mint", "width": 60, "height": 72, "theme": "auto", "style": "frosted", "glass_dark": True, "tint": -1, "icon": 64}
+LIMITS = {"width": (35, 95), "height": (40, 95), "tint": (-1, 100), "icon": (40, 96)}
+STYLES = ("glass", "frosted", "matte", "clear")
 
 
 def clean(d):
@@ -25,8 +26,10 @@ def clean(d):
             out["mode"] = d["mode"]
         if d.get("theme") in ("auto", "light", "dark"):
             out["theme"] = d["theme"]
-        if "glass" in d:
-            out["glass"] = bool(d["glass"])
+        if d.get("style") in STYLES:
+            out["style"] = d["style"]
+        if "glass_dark" in d:
+            out["glass_dark"] = bool(d["glass_dark"])
         for k, (low, high) in LIMITS.items():
             try:
                 out[k] = min(max(int(d[k]), low), high)
