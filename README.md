@@ -25,7 +25,7 @@ Bundles everything from your hand-made setup into one pack:
 - **Panel**: a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), style (Matte, Clear, or Portal, which shows the wallpaper through the windows), tint and search box size can be set. Its corners follow the windows' corner radius and squircle setting.
 - **Full screen**: the same, over the whole screen.
 
-**Layout** can be Default, or Detailed: categories and places on the left, pinned and often used apps in the middle, and on the right the processor / memory / disk load, a calendar and recently opened files. Every style works with both.
+**Layout** can be Default, or Detailed: categories and places on the left, pinned and often used apps in the middle, and on the right the processor / memory / disk load, a calendar and recently opened files (the broom empties that list; the files stay). Every style works with both.
 
 Type to search, move with the arrow keys, Enter opens, Esc closes. Right-click an app for the same actions as in the Mint menu (add to panel, desktop or favorites, properties, uninstall...) and to pin or unpin it.
 

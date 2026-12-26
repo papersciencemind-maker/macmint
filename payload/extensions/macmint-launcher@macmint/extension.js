@@ -26,11 +26,11 @@ const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [2
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]]
 const NEW_DAYS = 7
 const TEXT = {
-    en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off", "Run with dedicated GPU", "Add to panel", "Add to desktop", "Add to favorites", "Remove from favorites", "Properties", "Uninstall", "Add folder", "Choose a folder to pin", "Home", "Favorites", "Recent files", "Categories", "Often used", "Show all apps", "System", "Disk", "No recent files", "Suspend", "Restart"],
-    vi: ["Tìm ứng dụng", "Đã ghim", "Mới cài", "Tất cả ứng dụng", "Không tìm thấy ứng dụng", "Mở", "Ghim", "Bỏ ghim", "Cài đặt", "Khoá", "Đăng xuất", "Tắt máy", "Chạy bằng GPU rời", "Thêm vào thanh panel", "Thêm ra màn hình nền", "Thêm vào mục yêu thích", "Bỏ khỏi mục yêu thích", "Thuộc tính", "Gỡ cài đặt", "Thêm thư mục", "Chọn thư mục để ghim", "Trang chủ", "Yêu thích", "Mở gần đây", "Danh mục", "Hay dùng", "Xem tất cả ứng dụng", "Hệ thống", "Ổ đĩa", "Chưa mở tệp nào", "Ngủ", "Khởi động lại"],
-    ja: ["アプリを検索", "ピン留め", "新着", "すべてのアプリ", "アプリが見つかりません", "開く", "ピン留め", "ピン留めを外す", "設定", "ロック", "ログアウト", "電源を切る", "専用GPUで実行", "パネルに追加", "デスクトップに追加", "お気に入りに追加", "お気に入りから削除", "プロパティ", "アンインストール", "フォルダーを追加", "ピン留めするフォルダーを選択", "ホーム", "お気に入り", "最近のファイル", "カテゴリ", "よく使う", "すべてのアプリを表示", "システム", "ディスク", "最近のファイルはありません", "サスペンド", "再起動"],
-    zh: ["搜索应用", "已固定", "新安装", "所有应用", "未找到应用", "打开", "固定", "取消固定", "设置", "锁定", "注销", "关机", "使用独立显卡运行", "添加到面板", "添加到桌面", "添加到收藏", "从收藏中移除", "属性", "卸载", "添加文件夹", "选择要固定的文件夹", "主页", "收藏", "最近文件", "分类", "常用", "显示所有应用", "系统", "磁盘", "没有最近文件", "挂起", "重启"],
-    ko: ["앱 검색", "고정됨", "새 앱", "모든 앱", "앱을 찾을 수 없습니다", "열기", "고정", "고정 해제", "설정", "잠금", "로그아웃", "전원 끄기", "전용 GPU로 실행", "패널에 추가", "바탕 화면에 추가", "즐겨찾기에 추가", "즐겨찾기에서 제거", "속성", "제거", "폴더 추가", "고정할 폴더 선택", "홈", "즐겨찾기", "최근 파일", "카테고리", "자주 사용", "모든 앱 보기", "시스템", "디스크", "최근 파일 없음", "절전", "다시 시작"],
+    en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off", "Run with dedicated GPU", "Add to panel", "Add to desktop", "Add to favorites", "Remove from favorites", "Properties", "Uninstall", "Add folder", "Choose a folder to pin", "Home", "Favorites", "Recent files", "Categories", "Often used", "Show all apps", "System", "Disk", "No recent files", "Suspend", "Restart", "Clear the list"],
+    vi: ["Tìm ứng dụng", "Đã ghim", "Mới cài", "Tất cả ứng dụng", "Không tìm thấy ứng dụng", "Mở", "Ghim", "Bỏ ghim", "Cài đặt", "Khoá", "Đăng xuất", "Tắt máy", "Chạy bằng GPU rời", "Thêm vào thanh panel", "Thêm ra màn hình nền", "Thêm vào mục yêu thích", "Bỏ khỏi mục yêu thích", "Thuộc tính", "Gỡ cài đặt", "Thêm thư mục", "Chọn thư mục để ghim", "Trang chủ", "Yêu thích", "Mở gần đây", "Danh mục", "Hay dùng", "Xem tất cả ứng dụng", "Hệ thống", "Ổ đĩa", "Chưa mở tệp nào", "Ngủ", "Khởi động lại", "Xóa danh sách"],
+    ja: ["アプリを検索", "ピン留め", "新着", "すべてのアプリ", "アプリが見つかりません", "開く", "ピン留め", "ピン留めを外す", "設定", "ロック", "ログアウト", "電源を切る", "専用GPUで実行", "パネルに追加", "デスクトップに追加", "お気に入りに追加", "お気に入りから削除", "プロパティ", "アンインストール", "フォルダーを追加", "ピン留めするフォルダーを選択", "ホーム", "お気に入り", "最近のファイル", "カテゴリ", "よく使う", "すべてのアプリを表示", "システム", "ディスク", "最近のファイルはありません", "サスペンド", "再起動", "一覧を消去"],
+    zh: ["搜索应用", "已固定", "新安装", "所有应用", "未找到应用", "打开", "固定", "取消固定", "设置", "锁定", "注销", "关机", "使用独立显卡运行", "添加到面板", "添加到桌面", "添加到收藏", "从收藏中移除", "属性", "卸载", "添加文件夹", "选择要固定的文件夹", "主页", "收藏", "最近文件", "分类", "常用", "显示所有应用", "系统", "磁盘", "没有最近文件", "挂起", "重启", "清除列表"],
+    ko: ["앱 검색", "고정됨", "새 앱", "모든 앱", "앱을 찾을 수 없습니다", "열기", "고정", "고정 해제", "설정", "잠금", "로그아웃", "전원 끄기", "전용 GPU로 실행", "패널에 추가", "바탕 화면에 추가", "즐겨찾기에 추가", "즐겨찾기에서 제거", "속성", "제거", "폴더 추가", "고정할 폴더 선택", "홈", "즐겨찾기", "최근 파일", "카테고리", "자주 사용", "모든 앱 보기", "시스템", "디스크", "최근 파일 없음", "절전", "다시 시작", "목록 지우기"],
 }
 
 function readJson(path, fallback) {
@@ -191,6 +191,17 @@ function recentFiles(most) {
         return uris.map(u => [when(u), Gio.File.new_for_uri(u)]).sort((a, b) => b[0] - a[0]).map(x => x[1])
             .filter(f => f.get_path() && f.query_exists(null)).slice(0, most)
     } catch (e) { return [] }
+}
+
+// a broom, in the colour of the text
+function broom(colour) {
+    let v = /rgba?\(([^)]*)\)/.exec(colour), fill = v ? "rgb(" + v[1].split(",").slice(0, 3).join(",") + ")" : colour
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="${fill}">` +
+        `<path d="M19.4 2.4a1.5 1.5 0 0 1 2.2 2.1l-6.1 6.4-2.2-2.1z"/><path d="M11.6 8.6l4 3.8c.5.5.5 1.2 0 1.7l-.7.7-6-5.7.7-.7c.5-.5 1.4-.4 2 .2z"/>` +
+        `<path d="M8 10.200l6 5.700c-1.600 2.700-3.700 4.900-6.200 6.100-.5.200-1 .1-1.400-.2l-.3-.3 1.700-2.6-2.7 1.6-1.100-1 2.300-2.800-3.2 1.8-.9-.9c-.3-.4-.2-.9.2-1.100 2.500-.9 4.300-2.900 5.600-6.300z"/></svg>`
+    let path = DIR + "/launcher-broom-" + GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, svg, -1).slice(0, 8) + ".svg"
+    if (!GLib.file_test(path, GLib.FileTest.EXISTS)) GLib.file_set_contents(path, svg)
+    return new Gio.FileIcon({ file: Gio.File.new_for_path(path) })
 }
 
 function readText(path) {
@@ -367,13 +378,13 @@ class Launcher {
         let monitor = Main.layoutManager.monitors[global.display.get_current_monitor()] || Main.layoutManager.primaryMonitor
         let full = this.cfg.mode === "full", scale = global.ui_scale || 1
         let c = this.colours(), t = words()
-        c.shadow = c.style !== "portal" ? "" : c.base[0] < 0.5 ? " text-shadow: 0 1px 3px rgba(0,0,0,0.85);" : " text-shadow: 0 1px 3px rgba(255,255,255,0.9);"
+        c.shadow = c.style === "matte" || (c.style === "clear" && c.base[0] > 0.5) ? "" : c.base[0] < 0.5 ? " text-shadow: 0 1px 3px rgba(0,0,0,0.85);" : " text-shadow: 0 1px 3px rgba(255,255,255,0.9);"
         let pct = v => Math.min(96, Math.max(30, v)) / 100
         let box = full ? { x: 0, y: 0, width: monitor.width, height: monitor.height }
             : { width: Math.round(monitor.width * pct(this.cfg.width)), height: Math.round(monitor.height * pct(this.cfg.height)) }
         let detailed = this.cfg.layout === "detailed"
         if (detailed && !full) {
-            box.width = Math.max(box.width, Math.min(Math.round(monitor.width * 0.96), 1180 * scale))
+            box.width = Math.max(box.width, Math.min(Math.round(monitor.width * 0.96), 1240 * scale))
             box.height = Math.max(box.height, Math.min(Math.round(monitor.height * 0.9), 760 * scale))
         }
         if (!full) { box.x = Math.round((monitor.width - box.width) / 2); box.y = Math.round((monitor.height - box.height) / 2) }
@@ -473,7 +484,7 @@ class Launcher {
         let icon = typeof iconName === "string" ? new St.Icon({ icon_name: iconName, icon_type: St.IconType.SYMBOLIC, icon_size: o.size || 16, style: `color: ${c.text};` })
             : new St.Icon({ gicon: iconName, icon_size: o.size || 16 })
         line.add(icon, { y_fill: false, y_align: St.Align.MIDDLE })
-        if (text) line.add(new St.Label({ text: text, style: `color: ${c.text};${c.shadow}` }), { y_fill: false, y_align: St.Align.MIDDLE })
+        if (text) line.add(new St.Label({ text: text, style: `color: ${c.text};${o.font ? ` font-size: ${o.font};` : ""}${c.shadow}` }), { y_fill: false, y_align: St.Align.MIDDLE })
         b.set_child(line)
         b.restyle = () => b.set_style(style(b.hover))
         b.connect("notify::hover", b.restyle)
@@ -513,7 +524,7 @@ class Launcher {
         column.add(body, { expand: true, x_fill: true, y_fill: true })
 
         // left: where to look, categories, the session
-        let side = new St.BoxLayout({ vertical: true, style: "width: 210px; spacing: 12px;" })
+        let side = new St.BoxLayout({ vertical: true, style: "width: 270px; spacing: 12px;" })
         this.nav = this.card("8px")
         side.add(this.nav)
         this.cats = new St.BoxLayout({ vertical: true })
@@ -527,13 +538,13 @@ class Launcher {
         for (let [icon, tip, command] of [["system-lock-screen-symbolic", t[9], "cinnamon-screensaver-command --lock"],
                 ["system-log-out-symbolic", t[10], "cinnamon-session-quit --logout"], ["weather-clear-night-symbolic", t[30], "systemctl suspend"],
                 ["view-refresh-symbolic", t[31], "cinnamon-session-quit --reboot"], ["system-shutdown-symbolic", t[11], "cinnamon-session-quit --power-off"]])
-            session.add(this.flat(icon, null, () => this.session(command), { padding: "8px", name: tip }), { expand: true, x_fill: false })
+            session.add(this.flat(icon, null, () => this.session(command), { padding: "10px", size: 20, name: tip }), { expand: true, x_fill: false })
         side.add(session)
         body.add(side)
 
         // middle: the apps
         let widgets = 290
-        let room = box.width - (full ? 96 : 36) * scale - (210 + 14) * scale
+        let room = box.width - (full ? 96 : 36) * scale - (270 + 14) * scale
         this.cellWidth = Math.round((this.cfg.icon + 62) * scale)
         let show = room - (widgets + 14) * scale >= 3 * this.cellWidth
         if (show) room -= (widgets + 14) * scale
@@ -551,7 +562,8 @@ class Launcher {
             let right = new St.BoxLayout({ vertical: true, style: "spacing: 12px;" })
             right.add(this.systemCard())
             right.add(this.dateCard())
-            right.add(this.recentCard(5))
+            this.sideRecent = this.recentCard(5)
+            right.add(this.sideRecent)
             let rightScroll = new St.ScrollView({ style: `width: ${widgets}px;`, hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC })
             rightScroll.set_clip_to_allocation(true)
             rightScroll.add_actor(right)
@@ -565,7 +577,7 @@ class Launcher {
         this.categoryList = categories(this.apps)
         this.navButtons = []
         let add = (parent, view, icon, text) => {
-            let b = this.flat(icon, text, () => this.setView(view), { lit: () => this.view === view })
+            let b = this.flat(icon, text, () => this.setView(view), { lit: () => this.view === view, size: 22, font: "1.2em", padding: "9px 12px" })
             this.navButtons.push(b)
             parent.add(b, { x_fill: true })
         }
@@ -573,7 +585,7 @@ class Launcher {
         add(this.nav, "all", "view-grid-symbolic", t[3])
         add(this.nav, "favorites", "starred-symbolic", t[22])
         add(this.nav, "recent", "document-open-recent-symbolic", t[23])
-        this.cats.add(new St.Label({ text: t[24], style: `color: ${this.c.dim}; padding: 4px 12px 6px 12px; font-size: 0.9em;` }))
+        this.cats.add(new St.Label({ text: t[24], style: `color: ${this.c.dim}; padding: 4px 12px 6px 12px; font-size: 1.05em; font-weight: bold;${this.c.shadow}` }))
         for (let cat of this.categoryList) add(this.cats, cat.id, cat.icon || "folder-symbolic", cat.name)
     }
 
@@ -614,19 +626,37 @@ class Launcher {
     }
 
     recentCard(most) {
-        let c = this.c, card = this.card("10px")
-        card.add(new St.Label({ text: this.t[23], style: `color: ${c.text}; font-weight: bold; padding: 2px 8px 6px 8px;${c.shadow}` }))
+        let card = this.card("10px")
+        this.fillRecent(card, most)
+        return card
+    }
+
+    fillRecent(card, most) {
+        let c = this.c
+        card.destroy_all_children()
         let files = recentFiles(most)
-        if (!files.length) card.add(new St.Label({ text: this.t[29], style: `color: ${c.dim}; padding: 4px 8px;` }))
+        let head = new St.BoxLayout({ style: "padding: 0 0 4px 8px;" })
+        head.add(new St.Label({ text: this.t[23], style: `color: ${c.text}; font-weight: bold; font-size: 1.05em;${c.shadow}` }), { expand: true, y_fill: false, y_align: St.Align.MIDDLE })
+        if (files.length) head.add(this.flat(broom(c.text), null, () => this.clearRecent(), { padding: "5px", size: 18, name: this.t[32] }), { y_fill: false })
+        card.add(head, { x_fill: true })
+        if (!files.length) card.add(new St.Label({ text: this.t[29], style: `color: ${c.dim}; padding: 4px 8px;${c.shadow}` }))
         for (let file of files) {
             let icon = null
             try { icon = file.query_info("standard::symbolic-icon", Gio.FileQueryInfoFlags.NONE, null).get_symbolic_icon() } catch (e) {}
             let title = file.get_basename()
             if (title.length > (most > 5 ? 60 : 28)) title = title.slice(0, most > 5 ? 58 : 26) + "…"
             card.add(this.flat(icon || new Gio.ThemedIcon({ name: "text-x-generic-symbolic" }), title,
-                () => { this.close(); Util.spawn(["xdg-open", file.get_path()]) }, { padding: "6px 8px", size: 15, name: file.get_basename() }), { x_fill: true })
+                () => { this.close(); Util.spawn(["xdg-open", file.get_path()]) }, { padding: "6px 8px", size: 16, font: "1.05em", name: file.get_basename() }), { x_fill: true })
         }
-        return card
+    }
+
+    // only the list is emptied (the system's own, as Files and the file choosers show it); no file is touched
+    clearRecent() {
+        try { new GLib.BookmarkFile().to_file(GLib.get_user_data_dir() + "/recently-used.xbel") }
+        catch (e) { global.logError(e) }
+        if (this.sideRecent) this.fillRecent(this.sideRecent, 5)
+        if (this.view === "recent") this.fill("")
+        this.entry.clutter_text.grab_key_focus()
     }
 
     dateCard() {
@@ -1005,7 +1035,7 @@ class Launcher {
     destroyActors() {
         let overlay = this.overlay
         if (this.meter) { Mainloop.source_remove(this.meter); this.meter = 0 }
-        this.overlay = null; this.popup = null; this.cells = []
+        this.overlay = null; this.popup = null; this.cells = []; this.sideRecent = null
         if (overlay) overlay.destroy()
     }
 }

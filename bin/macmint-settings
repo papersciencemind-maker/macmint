@@ -1958,7 +1958,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             bw, bh = (wide, high) if full else (round(wide * v["width"] / 100), round(high * v["height"] / 100))
             detailed = v["layout"] == "detailed"
             if detailed and not full:
-                bw = max(bw, round(min(wide * 0.96, 1180 * k))); bh = max(bh, round(min(high * 0.9, 760 * k)))
+                bw = max(bw, round(min(wide * 0.96, 1240 * k))); bh = max(bh, round(min(high * 0.9, 760 * k)))
             bx, by = (wide - bw) // 2, (high - bh) // 2
 
             def backdrop(pix):
@@ -1988,17 +1988,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             lx = rx = 0
             if detailed:        # the cards on the left and right
                 pad = (48 if full else 18) * k
-                lx, rx = 224 * k, 304 * k
+                lx, rx = 284 * k, 304 * k
                 ct = top + fh + 14 * k
                 ch = by + bh - pad - ct
-                for x, y, w_, h_ in ((bx + pad, ct, 210 * k, ch * 0.3), (bx + pad, ct + ch * 0.32, 210 * k, ch * 0.57), (bx + pad, ct + ch * 0.91, 210 * k, ch * 0.09),
+                for x, y, w_, h_ in ((bx + pad, ct, 270 * k, ch * 0.3), (bx + pad, ct + ch * 0.32, 270 * k, ch * 0.57), (bx + pad, ct + ch * 0.91, 270 * k, ch * 0.09),
                                      (bx + bw - pad - 290 * k, ct, 290 * k, ch * 0.22), (bx + bw - pad - 290 * k, ct + ch * 0.24, 290 * k, ch * 0.42),
                                      (bx + bw - pad - 290 * k, ct + ch * 0.68, 290 * k, ch * 0.32)):
                     squircle(cr, x, y, w_, h_, 5); cr.close_path(); cr.set_source_rgba(*ink, 0.09); cr.fill()
             inner = bw / k - (mon.width * 0.16 if full else 44)
             cell = v["icon"] + 52
             if detailed:
-                inner = bw / k - (96 if full else 36) - 224 - 304
+                inner = bw / k - (96 if full else 36) - 284 - 304
                 cell = v["icon"] + 62
             cols = max(3, int(inner // cell))
             x0 = bx + lx + (bw - lx - rx - cols * cell * k) / 2
