@@ -148,6 +148,20 @@ function glassBehind(monitor, box, step, saturation, radius, squircle, withWindo
     let video = w => String(w.meta_window && w.meta_window.get_wm_class()).toLowerCase() === "macmintlivewall"
     for (let w of global.get_window_actors())
         if ((video(w) ? !withWindows : withWindows) && w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
+    // nothing to blur (Portal, Matte): the two passes would still read every pixel 58 times, and behind a video
+    // they would do so for every frame. One read for the rounded corners, or nothing at all
+    if (!(step > 0)) {
+        if (mask) effect(inner, "mm-corners", `uniform sampler2D tex;
+void main() {
+    vec2 uv = cogl_tex_coord_in[0].st;
+    vec2 px = vec2(dFdx(uv.x), dFdy(uv.y));
+    vec4 c = texture2D(tex, uv);
+    c.a = 1.0;
+    ${mask}
+    cogl_color_out = c;
+}`)
+        return inner
+    }
     outer.add_child(inner)
     effect(inner, "mm-across", blurShader(step, 0, ""))
     effect(outer, "mm-down", blurShader(0, step,
