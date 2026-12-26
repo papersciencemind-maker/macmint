@@ -625,7 +625,7 @@ class Launcher {
             if (often.length >= 3) {
                 this.section(t[25], often)
                 let more = this.flat("view-grid-symbolic", t[26], () => this.setView("all"))
-                this.list.add(more, { x_fill: false, x_align: St.Align.END })
+                this.add(() => this.list.add(more, { x_fill: false, x_align: St.Align.END }))
             } else this.section(t[3], this.apps)      // nothing to go by yet
         } else if (this.view === "all") this.section(t[3], this.apps)
         else if (this.view === "favorites") {
@@ -789,6 +789,7 @@ class Launcher {
     // ---- what is listed
     fill(query) {
         if (this.popup) { this.popup.destroy(); this.popup = null }
+        this.stopLater()
         this.list.destroy_all_children()
         this.cells = []
         let q = plain(query.trim())
@@ -827,13 +828,36 @@ class Launcher {
             let head = new St.BoxLayout({ style: "padding: 8px 6px 6px 6px; spacing: 10px;" })
             head.add(new St.Label({ text: title, style: `color: ${this.c.shadow ? this.c.text : this.c.dim}; font-weight: bold;${this.c.shadow}` }), { y_fill: false, y_align: St.Align.MIDDLE })
             if (extra) head.add(extra, { y_fill: false, y_align: St.Align.MIDDLE })
-            this.list.add(head)
+            this.add(() => this.list.add(head))
         }
         for (let i = 0; i < apps.length; i += this.columns) {
-            let row = new St.BoxLayout({ style: tiles ? "spacing: 10px; padding-bottom: 10px;" : "" })
-            for (let [id, app] of apps.slice(i, i + this.columns)) row.add(this.cell(id, app, tiles))
-            this.list.add(row, { x_fill: false, x_align: St.Align.START })
+            this.add(() => {
+                let row = new St.BoxLayout({ style: tiles ? "spacing: 10px; padding-bottom: 10px;" : "" })
+                for (let [id, app] of apps.slice(i, i + this.columns)) row.add(this.cell(id, app, tiles))
+                this.list.add(row, { x_fill: false, x_align: St.Align.START })
+            })
         }
+    }
+
+    // Building a hundred cells at once holds the whole desktop still (a video wallpaper stops for a moment).
+    // What fits on screen is built at once, the rest a row at a time between frames - in the same order
+    add(build) {
+        if (!this.later.length && this.cells.length < this.columns * 3) return build()
+        this.later.push(build)
+        if (!this.laterTimer) this.laterTimer = Mainloop.timeout_add(this.overlay && this.modal ? 30 : 220, () => this.buildLater())
+    }
+
+    buildLater() {
+        this.later.shift()()
+        if (this.later.length) this.laterTimer = Mainloop.timeout_add(30, () => this.buildLater())
+        else this.laterTimer = 0
+        return false
+    }
+
+    stopLater() {
+        if (this.laterTimer) Mainloop.source_remove(this.laterTimer)
+        this.laterTimer = 0
+        this.later = []
     }
 
     addFolderButton() {
@@ -1050,6 +1074,7 @@ class Launcher {
     }
 
     destroyActors() {
+        this.stopLater()
         let overlay = this.overlay
         if (this.meter) { Mainloop.source_remove(this.meter); this.meter = 0 }
         this.overlay = null; this.popup = null; this.cells = []; this.sideRecent = null
