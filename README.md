@@ -23,11 +23,11 @@ In **Settings → Wallpaper** videos sit in the album beside pictures: click one
 
 The video keeps moving behind the app menu. **Frames a second** limits the work, and where the computer has two graphics cards, **Graphics card** chooses which one does it (the integrated one is the cooler choice); if the separate card cannot play, the player goes back to the integrated one.
 
-It can also rest on battery. A video of 30 frames a second, no larger than the screen, plays best. If opening the app menu makes the video stutter, turn on **Menu bar → App menu → Keep the menu ready**: the menu is built once and only shown after that.
+It can also rest on battery. A video of 30 frames a second, no larger than the screen, plays best. If opening the app menu makes the video stutter, turn on **Menu bar → App menu → Keep the menu ready**: the menu is built once and only shown after that. The opening animation can be switched off there too.
 
 ## Lock screen
 
-**Login window** in MacMint Settings changes Mint's lock screen: a picture of its own, how dark and how soft it is, the video wallpaper behind it (also **Use as lock screen** on the Wallpaper page), when it locks, the clock, fonts, message and what is shown. No system file is changed and Mint's own lock screen still asks for and checks the password. (The screen you log in on after starting the computer is a different one; the page opens Mint's settings for it.)
+**Login window** in MacMint Settings changes Mint's lock screen: a picture of its own, how dark and how soft it is, the video wallpaper behind it (also **Use as lock screen** on the Wallpaper page), when it locks, the clock, fonts, message and what is shown. No system file is changed and Mint's own lock screen still asks for and checks the password. A video on the lock screen uses noticeably more processor than a picture (it rests with the screen off, and on battery if you choose that). (The screen you log in on after starting the computer is a different one; the page opens Mint's settings for it.)
 
 ## App menu
 
