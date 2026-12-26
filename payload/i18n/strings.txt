@@ -3953,3 +3953,33 @@ Card rời đỡ việc cho chip chính, nhưng thường nóng và tốn điệ
 外付けカードは内蔵側の負荷を減らしますが、発熱と消費電力が増えがちです
 独立显卡可减轻处理器负担，但通常更热、更耗电
 외장 카드는 프로세서 부담을 덜지만 보통 더 뜨겁고 전력을 더 씁니다
+
+Keep the menu ready
+Dựng sẵn menu
+メニューを準備しておく
+预先备好菜单
+메뉴 미리 준비
+
+Built once, then only shown: appears a little sooner, and a video wallpaper stops for less time · uses a little more memory, and is built anew after a change
+Dựng một lần rồi chỉ việc hiện ra: hiện nhanh hơn chút, video nền đỡ khựng hơn · tốn thêm chút RAM, và dựng lại sau khi có thay đổi
+一度作って以後は表示するだけ：少し早く表示され、動画壁紙の止まる時間も短くなります・メモリを少し多く使い、変更後は作り直します
+构建一次后只需显示：出现稍快，视频壁纸停顿更短 · 多占一点内存，有变动后会重新构建
+한 번 만들어 두고 보여 주기만 합니다: 조금 더 빨리 뜨고 동영상 배경이 덜 멈춥니다 · 메모리를 조금 더 쓰며 변경 후에는 다시 만듭니다
+
+Rest on battery
+Dừng khi chạy pin
+バッテリー駆動中は停止
+使用电池时暂停
+배터리 사용 중 정지
+
+Stop the video while unplugged, to save power
+Dừng video khi rút sạc, đỡ tốn pin
+電源を抜いている間は動画を止めて節電
+拔掉电源时暂停视频以省电
+전원을 뽑으면 동영상을 멈춰 전력 절약
+
+Tip: a video of 30 frames a second, no larger than your screen, plays best
+Mẹo: dùng video 30 fps, độ phân giải không lớn hơn màn hình
+ヒント：30fpsで画面以下の解像度の動画が最適です
+提示：30帧、分辨率不超过屏幕的视频效果最好
+팁: 초당 30프레임, 화면 이하 해상도의 동영상이 가장 좋습니다

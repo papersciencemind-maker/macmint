@@ -4,6 +4,7 @@
   macmint-livewall --set VIDEO    use a video (it starts now and again at every login)
   macmint-livewall --off          stop, and put the previous picture back
   macmint-livewall --pause-covered on|off   rest while a window covers the screen (default on)
+  macmint-livewall --pause-battery on|off   rest while the computer runs on its battery (default off)
   macmint-livewall --fps 0|15|24|30         at most that many pictures a second (0: as the video has; default 30)
   macmint-livewall --card auto|second       which graphics card does the work, where there are two
   macmint-livewall --restart      start the player again (after an update)
@@ -47,7 +48,7 @@ LOOK = """(function () {
     }
     return covered
 })()"""
-DEFAULT = {"video": "", "last": "", "pause_covered": True, "fps": 30, "card": "auto", "before": "", "slideshow_before": False}
+DEFAULT = {"video": "", "last": "", "pause_covered": True, "pause_battery": False, "fps": 30, "card": "auto", "before": "", "slideshow_before": False}
 
 
 def get():
@@ -164,6 +165,27 @@ def video_rate(video):
         return int(a) / int(b)
     except (OSError, ValueError, ZeroDivisionError, subprocess.TimeoutExpired):
         return 0
+
+
+def batteries():
+    """The computer's own batteries (not a mouse's), as their folders."""
+    base, found = "/sys/class/power_supply", []
+    for name in sorted(os.listdir(base) if os.path.isdir(base) else []):
+        if _read(os.path.join(base, name, "type")) == "Battery" and _read(os.path.join(base, name, "scope")) != "Device":
+            found.append(os.path.join(base, name))
+    return found
+
+
+def on_battery():
+    return any(_read(os.path.join(b, "status")) == "Discharging" for b in batteries())
+
+
+def _read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
 
 
 def cards():
@@ -363,11 +385,13 @@ def daemon():
         if session is not None:
             session.call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", (LOOK,)),
                          None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, looked)
-        pause_covered = get()["pause_covered"]
+        settings = get()
+        pause_covered = settings["pause_covered"]
+        unplugged = settings["pause_battery"] and on_battery()
         for p in players:
             scale = display.get_monitor(0).get_scale_factor() or 1
             hidden = (p[2].x * scale, p[2].y * scale) in covered
-            want = not (locked[0] or (pause_covered and hidden))
+            want = not (locked[0] or unplugged or (pause_covered and hidden))
             if want != p[3]:
                 p[3] = want
                 p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
@@ -398,6 +422,11 @@ def main(a):
     if a[:1] == ["--pause-covered"] and a[1:] in (["on"], ["off"]):
         d = get()
         d["pause_covered"] = a[1] == "on"
+        save(d)
+        return 0
+    if a[:1] == ["--pause-battery"] and a[1:] in (["on"], ["off"]):
+        d = get()
+        d["pause_battery"] = a[1] == "on"
         save(d)
         return 0
     if a[:1] == ["--fps"] and a[1:] and a[1] in ("0", "15", "24", "30"):

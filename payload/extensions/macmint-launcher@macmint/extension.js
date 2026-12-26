@@ -18,7 +18,7 @@ const Util = imports.misc.util
 const Mainloop = imports.mainloop
 
 const DIR = GLib.get_user_config_dir() + "/macmint"
-const DEFAULT = { layout: "default", mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100 }
+const DEFAULT = { layout: "default", mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
 // portal: a way through the windows - the wallpaper itself, sharp, and live if it ever moves
 const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0] }
@@ -391,8 +391,23 @@ class Launcher {
         cr.$dispose()
     }
 
+    // What a kept menu was built from: when any of it differs, it is built anew
+    signature(monitor) {
+        let state = new State()
+        // only what shows: the "often used" row of Detailed, once there is enough to show one
+        let often = this.cfg.layout === "detailed" ? Object.keys(state.uses).sort((a, b) => state.uses[b] - state.uses[a]).slice(0, (this.columns || 0) * 2) : []
+        if (often.length < 3) often = []
+        return JSON.stringify([this.cfg, this.colours(), corners(), monitor.x, monitor.y, monitor.width, monitor.height, global.ui_scale,
+            state.pinned, often, (this.apps || []).filter(a => state.isNew(a[0])).map(a => a[0]),
+            !!readJson(DIR + "/livewall.json", {}).video, GLib.DateTime.new_now_local().format("%F")])
+    }
+
     open() {
         let monitor = Main.layoutManager.monitors[global.display.get_current_monitor()] || Main.layoutManager.primaryMonitor
+        if (this.kept) {
+            if (this.cfg.ready && this.kept.signature === this.signature(monitor)) return this.reopen()
+            this.forget()
+        }
         let full = this.cfg.mode === "full", scale = global.ui_scale || 1
         let c = this.colours(), t = words()
         c.shadow = c.style === "matte" || (c.style === "clear" && c.base[0] > 0.5) ? "" : c.base[0] < 0.5 ? " text-shadow: 0 1px 3px rgba(0,0,0,0.85);" : " text-shadow: 0 1px 3px rgba(255,255,255,0.9);"
@@ -416,10 +431,10 @@ class Launcher {
         let panel = new St.Widget({ reactive: true, layout_manager: new Clutter.BinLayout() })
         panel.set_position(box.x, box.y)
         panel.set_size(box.width, box.height)
-        if (c.style !== "matte") {
-            try { panel.add_child(glassBehind(monitor, box, c.step * scale, c.saturation, radius, round.squircle, c.style !== "portal")) }
-            catch (e) { global.logError(e) }
-        }
+        // the see-through background shows the windows as they are now: made again at every showing
+        this.makeGlass = c.style === "matte" ? null
+            : () => glassBehind(monitor, box, c.step * scale, c.saturation, radius, round.squircle, c.style !== "portal")
+        this.glass = null
         let back = new St.DrawingArea()
         back.set_size(box.width, box.height)
         back.connect("repaint", area => { try { this.paint(area, c, radius, round.squircle) } catch (e) { global.logError(e) } })
@@ -466,12 +481,54 @@ class Launcher {
         if (detailed) this.fillSidebar()
         this.fill("")
 
-        if (!Main.pushModal(overlay)) { this.destroyActors(); return }
-        this.modal = true
-        this.wasFocus = global.stage.get_key_focus()
-        entry.clutter_text.grab_key_focus()
         entry.clutter_text.connect("text-changed", () => this.fill(entry.get_text()))
         overlay.connect("captured-event", (a, e) => this.captured(e))
+        this.builtSignature = this.signature(monitor)      // of what was built, not of how things are at closing
+        this.stale = false
+        this.present()
+    }
+
+    // a kept menu again: only what goes by the minute is brought up to date
+    reopen() {
+        let kept = this.kept
+        this.kept = null
+        this.overlay = kept.overlay
+        this.superDown = false
+        if (this.sideRecent) this.fillRecent(this.sideRecent, 5)
+        if (this.startMeter) this.startMeter()
+        this.overlay.show()
+        Main.uiGroup.set_child_above_sibling(this.overlay, null)
+        this.present()
+        this.unfoldRows()
+    }
+
+    // Showing every cell at once holds the desktop longer than building the first screenful does: the rows
+    // below it are hidden while the menu is away, and come back one by one after it is on screen
+    foldRows() {
+        let shown = 0
+        this.folded = []
+        for (let row of this.list.get_children()) {
+            if (shown >= this.columns * 3) { row.hide(); this.folded.push(row) }
+            else shown += this.cells.filter(x => x.button.get_parent() === row).length
+        }
+    }
+
+    unfoldRows() {
+        for (let row of this.folded || []) this.later.push(() => row.show())
+        this.folded = []
+        if (this.later.length && !this.laterTimer) this.laterTimer = Mainloop.timeout_add(220, () => this.buildLater())
+    }
+
+    // on screen, with the keyboard
+    present() {
+        let overlay = this.overlay, panel = this.panelActor
+        if (this.makeGlass && !this.glass) {
+            try { this.glass = this.makeGlass(); panel.insert_child_at_index(this.glass, 0) }
+            catch (e) { global.logError(e) }
+        }
+        if (!Main.pushModal(overlay)) { this.destroyActors(); return }
+        this.modal = true
+        this.entry.clutter_text.grab_key_focus()
 
         // a window that opens (a screenshot tool's too, which already has its picture of the menu) must be usable
         this.windowId = global.display.connect("window-created", (display, window) => {
@@ -522,11 +579,11 @@ class Launcher {
 
         // search in the middle, who and power on the right
         let header = new St.BoxLayout({ style: "spacing: 14px;" })
-        let left = new St.Widget({ style: "width: 250px;" })
+        let left = new St.Widget({ style: "width: 290px;" })      // as wide as the name card, so the search is in the middle
         header.add(left)
         top.set_style("")
         header.add(top, { expand: true })
-        let who = new St.BoxLayout({ style: `width: 250px; padding: 6px 10px; spacing: 8px; ${this.shape(c.field, 11)}` })
+        let who = new St.BoxLayout({ style: `width: 270px; padding: 8px 10px; spacing: 8px; ${this.shape(c.field, 11)}` })
         let name = GLib.get_real_name() === "Unknown" ? GLib.get_user_name() : GLib.get_real_name()
         let face = [GLib.get_home_dir() + "/.face", "/var/lib/AccountsService/icons/" + GLib.get_user_name()].find(p => GLib.file_test(p, GLib.FileTest.IS_REGULAR))
         who.add(new St.Icon(face ? { gicon: new Gio.FileIcon({ file: Gio.File.new_for_path(face) }), icon_size: 32 }
@@ -583,6 +640,7 @@ class Launcher {
             right.add(this.sideRecent)
             let rightScroll = new St.ScrollView({ style: `width: ${widgets}px;`, hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC })
             rightScroll.set_clip_to_allocation(true)
+            rightScroll.overlay_scrollbars = true       // no strip kept free for the bar: the cards end where the name card does
             rightScroll.add_actor(right)
             body.add(rightScroll, { y_fill: true })
         }
@@ -618,7 +676,7 @@ class Launcher {
         let t = this.t, byId = new Map(this.apps)
         let pick = ids => ids.map(id => [id, byId.get(id) || folder(id)]).filter(x => x[1])
         if (this.view === "home") {
-            this.section(t[1], pick(this.state.pinned), this.addFolderButton(), true)
+            this.section(t[1], pick(this.state.pinned), this.addFolderButton())
             let fresh = this.apps.filter(a => this.state.isNew(a[0]))
             if (fresh.length) this.section(t[2], fresh)
             let often = pick(Object.keys(this.state.uses).sort((a, b) => this.state.uses[b] - this.state.uses[a])).slice(0, this.columns * 2)
@@ -750,15 +808,19 @@ class Launcher {
             set(rings[1], ram())
             last = now
         }
-        if (this.meter) Mainloop.source_remove(this.meter)
-        let quick = true
-        this.meter = Mainloop.timeout_add(400, () => {
-            tick()
-            if (!quick) return true
-            quick = false
-            this.meter = Mainloop.timeout_add(1500, () => { tick(); return true })
-            return false
-        })
+        this.startMeter = () => {
+            if (this.meter) Mainloop.source_remove(this.meter)
+            let quick = true
+            last = cpu()
+            this.meter = Mainloop.timeout_add(400, () => {
+                tick()
+                if (!quick) return true
+                quick = false
+                this.meter = Mainloop.timeout_add(1500, () => { tick(); return true })
+                return false
+            })
+        }
+        this.startMeter()
         let button = new St.Button({ reactive: true, child: card, x_fill: true, accessible_name: this.t[27] })
         button.connect("clicked", () => this.session(GLib.find_program_in_path("syspulse") ? "syspulse" : "gnome-system-monitor"))
         return button
@@ -790,6 +852,7 @@ class Launcher {
     fill(query) {
         if (this.popup) { this.popup.destroy(); this.popup = null }
         this.stopLater()
+        this.folded = []
         this.list.destroy_all_children()
         this.cells = []
         let q = plain(query.trim())
@@ -850,7 +913,10 @@ class Launcher {
     buildLater() {
         this.later.shift()()
         if (this.later.length) this.laterTimer = Mainloop.timeout_add(30, () => this.buildLater())
-        else this.laterTimer = 0
+        else {
+            this.laterTimer = 0
+            if (!this.overlay && this.kept) this.foldRows()      // finished building while put away
+        }
         return false
     }
 
@@ -1070,14 +1136,50 @@ class Launcher {
         if (!this.overlay) return
         if (this.windowId) { global.display.disconnect(this.windowId); this.windowId = 0 }
         if (this.modal) { Main.popModal(this.overlay); this.modal = false }
-        this.destroyActors()
+        if (this.cfg.ready && !this.stale) this.tuckAway()
+        else this.destroyActors()
+    }
+
+    // hidden instead of destroyed, and back at its first view, ready for the next time
+    tuckAway() {
+        let overlay = this.overlay
+        if (this.meter) { Mainloop.source_remove(this.meter); this.meter = 0 }
+        if (this.popup) { this.popup.destroy(); this.popup = null }
+        overlay.remove_all_transitions()
+        overlay.hide()
+        if (this.glass) { this.glass.destroy(); this.glass = null }
+        let changed = this.view !== "home"
+        this.view = "home"
+        for (let b of (this.navButtons || []).concat(this.cells.map(x => x.button))) b.set_hover(false)
+        if (this.navButtons) for (let b of this.navButtons) b.restyle()
+        if (this.entry.get_text()) this.entry.set_text("")      // which lists the first view
+        else if (changed) this.fill("")
+        else {
+            let cell = this.cells[this.selected]
+            if (cell) cell.button.set_style(this.cellStyle(false, cell.tile))
+            this.selected = -1
+            this.scroll.get_vscroll_bar().get_adjustment().set_value(0)
+        }
+        this.foldRows()
+        this.overlay = null
+        this.kept = { overlay: overlay, signature: this.builtSignature }
+    }
+
+    // apps installed or removed, or the menu is no longer wanted: what is kept is out of date
+    forget() {
+        this.stale = true
+        if (!this.kept) return
+        this.stopLater()
+        this.kept.overlay.destroy()
+        this.kept = null
+        this.cells = []; this.sideRecent = null; this.glass = null; this.startMeter = null
     }
 
     destroyActors() {
         this.stopLater()
         let overlay = this.overlay
         if (this.meter) { Mainloop.source_remove(this.meter); this.meter = 0 }
-        this.overlay = null; this.popup = null; this.cells = []; this.sideRecent = null
+        this.overlay = null; this.popup = null; this.cells = []; this.sideRecent = null; this.glass = null; this.startMeter = null
         if (overlay) overlay.destroy()
     }
 }
@@ -1098,6 +1200,8 @@ class Controller {
         this.showMon.connect("changed", (m, f, o, event) => {
             if (event === Gio.FileMonitorEvent.CHANGES_DONE_HINT) { this.read(); this.launcher.close(); this.launcher.open() }
         })
+        this.apps = Cinnamon.AppSystem.get_default()
+        this.installed = this.apps.connect("installed-changed", () => this.launcher.forget())
         this.tick = Mainloop.timeout_add_seconds(2, () => { this.hook(); return true })   // the menu applet may load later, or again
         this.hook()
     }
@@ -1109,6 +1213,7 @@ class Controller {
 
     read() {
         this.launcher.cfg = Object.assign({}, DEFAULT, readJson(DIR + "/launcher.json", {}))
+        if (!this.launcher.cfg.ready || this.launcher.cfg.mode === "mint") this.launcher.forget()
     }
 
     hook() {
@@ -1141,6 +1246,8 @@ class Controller {
 
     destroy() {
         this.launcher.close()
+        this.launcher.forget()
+        this.apps.disconnect(this.installed)
         this.unhook()
         this.mon.cancel(); this.showMon.cancel()
         if (this.timer) Mainloop.source_remove(this.timer)

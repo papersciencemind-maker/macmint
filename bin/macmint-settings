@@ -1877,6 +1877,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         look, self.get_llook, kbtns = self.segmented([("matte", "Matte"), ("clear", "Clear"), ("portal", "Portal")], now["style"])
         layout, self.get_llayout, ybtns = self.segmented([("default", "Default"), ("detailed", "Detailed")], now["layout"])
         self.l_clear = Gtk.Switch(active=now["clear_dark"])
+        self.l_ready = Gtk.Switch(active=now["ready"])
 
         def slider(key, unit):
             s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, *kit.LIMITS[key], 1)
@@ -1899,7 +1900,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.row("Clear in Dark mode", self.l_clear, "Switch to Clear by itself whenever the desktop is dark"),
                 self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
                 self.row("Width", self.l_width), self.row("Height", self.l_height),
-                self.row("Icon size", self.l_icon), self.row("Search box size", self.l_search), self.row("Try it", show, "Right-click an app in it to pin or unpin")]
+                self.row("Icon size", self.l_icon), self.row("Search box size", self.l_search),
+                self.row("Keep the menu ready", self.l_ready, "Built once, then only shown: appears a little sooner, and a video wallpaper stops for less time · uses a little more memory, and is built anew after a change"),
+                self.row("Try it", show, "Right-click an app in it to pin or unpin")]
         self.section(box, "App menu")
         fold, self._fold = getattr(self, "_fold", False), False
         self.card(box, rows)
@@ -1917,12 +1920,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         for b in [*lbtns.values(), *tbtns.values(), *kbtns.values(), *ybtns.values()]:
             b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_launcher()))
         self.l_clear.connect("notify::active", lambda *_: self.preview_launcher())
+        self.l_ready.connect("notify::active", lambda *_: self.preview_launcher())
         GLib.idle_add(lambda: sync() and False)
 
     def launcher_value(self):
         return {"mode": self.get_lmode(), "layout": self.get_llayout(), "theme": self.get_ltheme(), "style": self.get_llook(),
                 "clear_dark": self.l_clear.get_active(), "search": int(self.l_search.get_value()), "tint": int(self.l_tint.get_value()), "width": int(self.l_width.get_value()),
-                "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value())}
+                "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value()), "ready": self.l_ready.get_active()}
 
     def write_launcher(self):
         if getattr(self, "launcher_orig", None) is None:
@@ -2719,6 +2723,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         rest.connect("notify::active", lambda *_: livewall_kit().main(["--pause-covered", "on" if rest.get_active() else "off"]))
         r_rest = self.row("Rest while covered", rest, "Pause while a window fills the screen, to save power")
         r_fit = self.row("Picture fit", self.fit)
+        r_batt = None
+        if livewall_kit().batteries():
+            batt = Gtk.Switch(active=bool(livewall_kit().get()["pause_battery"]))
+            batt.connect("notify::active", lambda *_: livewall_kit().main(["--pause-battery", "on" if batt.get_active() else "off"]))
+            r_batt = self.row("Rest on battery", batt, "Stop the video while unplugged, to save power")
+        r_tip = Gtk.Label(label="Tip: a video of 30 frames a second, no larger than your screen, plays best", xalign=0, wrap=True, margin=12)
+        r_tip.get_style_context().add_class("mm-sub")
         kit = livewall_kit()
         fps = Gtk.ComboBoxText()
         for k, v in (("0", "As the video"), ("30", "30"), ("24", "24"), ("15", "15")):
@@ -2741,7 +2752,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.wmode_before = mode
             for r in (r_delay, r_shuf):
                 self.vis(r, mode == "slide")      # each mode shows only its own options
-            for r in (r_rest, r_fps, r_card):
+            for r in (r_rest, r_batt, r_fps, r_card, r_tip):
                 if r is not None:
                     self.vis(r, mode == "video")
             self.vis(r_fit, mode != "video")      # a video always fills the screen
@@ -2749,7 +2760,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             button.connect("toggled", self.on_wmode, mode)
             button.connect("toggled", sync)
         self._fold = False
-        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_rest, r_fps, r_card, r_fit) if r is not None])
+        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_rest, r_batt, r_fps, r_card, r_fit, r_tip) if r is not None])
         self._fold = True
         sync()
         showing = livewall_kit().get()["video"] or self.sel_path
