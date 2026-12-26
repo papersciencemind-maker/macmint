@@ -143,8 +143,10 @@ function glassBehind(monitor, box, step, saturation, radius, squircle, withWindo
         inner.add_child(clone)
     }
     if (global.background_actor) copy(global.background_actor, 0, 0)
-    for (let w of withWindows ? global.get_window_actors() : [])
-        if (w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
+    // Portal shows no windows - except MacMint's video wallpaper, which is one
+    let video = w => String(w.meta_window && w.meta_window.get_wm_class()).toLowerCase() === "macmintlivewall"
+    for (let w of global.get_window_actors())
+        if ((withWindows || video(w)) && w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
     outer.add_child(inner)
     effect(inner, "mm-across", blurShader(step, 0, ""))
     effect(outer, "mm-down", blurShader(0, step,

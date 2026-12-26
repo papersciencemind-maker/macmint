@@ -128,6 +128,8 @@ snap_restore(){
   command -v wavedock >/dev/null && { wavedock --quit 2>/dev/null || true; wait_dock_gone; }
   local ac="$SELF_DIR/macmint-appcss"; [ -x "$ac" ] || ac="$(command -v macmint-appcss || true)"
   [ -n "$ac" ] && "$ac" off || true   # a snapshot that had the block brings it back with its files
+  local lw="$SELF_DIR/macmint-livewall"; [ -x "$lw" ] || lw="$(command -v macmint-livewall || true)"
+  [ -n "$lw" ] && "$lw" --off || true   # a video wallpaper stops; the snapshot's own picture comes with its settings
   rm -rf "$HOME/.config/cinnamon/spices"
   tar -C "$HOME" -xzf "$d/files.tar.gz" 2>/dev/null || true
   dconf reset -f /org/cinnamon/

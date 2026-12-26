@@ -3851,3 +3851,51 @@ Chi tiết có thêm danh mục, app hay dùng, mức tải máy, lịch và t�
 詳細では分類、よく使うアプリ、負荷、カレンダー、最近のファイルを追加
 详细布局增加分类、常用应用、系统负载、日历和最近文件
 상세에는 분류, 자주 쓰는 앱, 시스템 부하, 달력, 최근 파일이 추가됩니다
+
+Video wallpaper
+Hình nền video
+ビデオ壁紙
+视频壁纸
+동영상 배경화면
+
+Choose video…
+Chọn video…
+ビデオを選択…
+选择视频…
+동영상 선택…
+
+Choose a video
+Chọn một video
+ビデオを選択
+选择一个视频
+동영상 선택
+
+Videos
+Video
+ビデオ
+视频
+동영상
+
+Turn off
+Tắt
+オフにする
+关闭
+끄기
+
+Plays behind the desktop icons, without sound · changes at once
+Phát phía sau icon desktop, không tiếng · đổi ngay
+デスクトップアイコンの後ろで無音再生 · すぐに反映
+在桌面图标后静音播放 · 立即生效
+바탕 화면 아이콘 뒤에서 무음 재생 · 즉시 적용
+
+Rest while covered
+Tạm dừng khi bị che
+隠れている間は停止
+被遮挡时暂停
+가려지면 일시 정지
+
+Pause while a window fills the screen, to save power
+Tạm dừng khi có cửa sổ phủ kín màn hình, đỡ tốn pin
+ウィンドウが画面を覆う間は停止して省電力
+窗口铺满屏幕时暂停以省电
+창이 화면을 채우면 일시 정지해 전력 절약

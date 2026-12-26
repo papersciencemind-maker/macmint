@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""macmint-livewall — a video as the desktop wallpaper.
+
+  macmint-livewall --set VIDEO    use a video (it starts now and again at every login)
+  macmint-livewall --off          stop, and put the previous picture back
+  macmint-livewall --pause-covered on|off   rest while a window covers the screen (default on)
+  macmint-livewall --status       print the settings
+  macmint-livewall --daemon       the player itself (started by --set and at login)
+
+The video plays in a window below the desktop icons, without sound, over and over. A frame of it becomes the
+ordinary wallpaper, so that blurred panels, the lock screen and the first seconds after login match.
+"""
+import fcntl, json, os, signal, subprocess, sys
+import gi
+from gi.repository import Gio, GLib
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+MM = os.path.join(CONF, "macmint")
+FILE, PID, LOCK, FRAME = (os.path.join(MM, n) for n in ("livewall.json", "livewall.pid", "livewall.lock", "livewall-frame.jpg"))
+AUTOSTART = os.path.join(CONF, "autostart", "macmint-livewall.desktop")
+BG, SLIDE = "org.cinnamon.desktop.background", "org.cinnamon.desktop.background.slideshow"
+# Cinnamon can draw a newer desktop window over the icons although the window order says otherwise:
+# it is asked to put our picture at the bottom of its layer
+TO_BOTTOM = ('(function(){let ours = a => a.meta_window && a.meta_window.get_wm_class() === "MacMintLiveWall";'
+             'for (let a of global.get_window_actors()) { if (!ours(a)) continue; let p = a.get_parent(), k = p.get_children();'
+             'if (k.slice(0, k.indexOf(a)).some(c => !ours(c))) p.set_child_below_sibling(a, null) }})()')
+DEFAULT = {"video": "", "pause_covered": True, "before": "", "slideshow_before": False}
+
+
+def get():
+    out = dict(DEFAULT)
+    try:
+        with open(FILE) as f:
+            d = json.load(f)
+        out.update({k: d[k] for k in DEFAULT if k in d})
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def save(d):
+    os.makedirs(MM, exist_ok=True)
+    with open(FILE + ".tmp", "w") as f:
+        json.dump(d, f)
+    os.replace(FILE + ".tmp", FILE)
+
+
+def stop():
+    try:
+        with open(PID) as f:
+            pid = int(f.read())
+        with open("/proc/%d/cmdline" % pid, "rb") as f:      # only if that number is still our player
+            if b"macmint-livewall" in f.read():
+                os.kill(pid, signal.SIGTERM)
+        os.remove(PID)
+    except (OSError, ValueError):
+        pass
+
+
+def start():
+    os.makedirs(MM, exist_ok=True)
+    with open(os.path.join(MM, "livewall.log"), "w") as log:      # why it stopped, if it ever does
+        subprocess.Popen([sys.executable, os.path.realpath(__file__), "--daemon"], start_new_session=True,
+                         stdout=log, stderr=log)
+
+
+def frame(video):
+    for at in ("1", "0"):       # a second in: the very first frame is often black
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", at, "-i", video, "-frames:v", "1", "-q:v", "2", FRAME],
+                           capture_output=True)
+        if r.returncode == 0 and os.path.exists(FRAME) and os.path.getsize(FRAME):
+            return True
+    return False
+
+
+def set_video(video):
+    video = os.path.abspath(video)
+    if not os.path.isfile(video):
+        print("no such file: " + video, file=sys.stderr)
+        return 1
+    d = get()
+    stop()
+    os.makedirs(MM, exist_ok=True)
+    bg, slide = Gio.Settings.new(BG), Gio.Settings.new(SLIDE)
+    if not d["video"]:          # remember what was there
+        d["before"], d["slideshow_before"] = bg.get_string("picture-uri"), slide.get_boolean("slideshow-enabled")
+    if os.path.exists(FRAME):
+        os.remove(FRAME)
+    if frame(video):
+        slide.set_boolean("slideshow-enabled", False)
+        bg.set_string("picture-uri", "")      # the same name again would not be read anew
+        bg.set_string("picture-uri", GLib.filename_to_uri(FRAME))
+        Gio.Settings.sync()
+    d["video"] = video
+    save(d)
+    os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
+    with open(AUTOSTART, "w") as f:
+        f.write("[Desktop Entry]\nType=Application\nName=MacMint video wallpaper\nExec=macmint-livewall --daemon\n"
+                "OnlyShowIn=X-Cinnamon;\nNoDisplay=true\nX-GNOME-Autostart-Delay=1\n")
+    start()
+    return 0
+
+
+def off():
+    d = get()
+    stop()
+    if os.path.exists(AUTOSTART):
+        os.remove(AUTOSTART)
+    if not d["video"]:
+        return 0
+    bg = Gio.Settings.new(BG)
+    if bg.get_string("picture-uri") == GLib.filename_to_uri(FRAME) and d["before"]:   # not if another was picked since
+        bg.set_string("picture-uri", d["before"])
+        Gio.Settings.new(SLIDE).set_boolean("slideshow-enabled", d["slideshow_before"])
+        Gio.Settings.sync()
+    d.update(video="", before="")
+    save(d)
+    return 0
+
+
+def daemon():
+    os.makedirs(MM, exist_ok=True)
+    lock = open(LOCK, "w")
+    for _ in range(30):         # the one being replaced may still be closing
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            GLib.usleep(100000)
+    else:
+        return 0
+    d = get()
+    if not os.path.isfile(d["video"]):
+        return 1
+    with open(PID, "w") as f:
+        f.write(str(os.getpid()))
+
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gst", "1.0")
+    from gi.repository import Gdk, Gst, Gtk
+    try:
+        gi.require_version("Wnck", "3.0")
+        from gi.repository import Wnck
+    except (ValueError, ImportError):
+        Wnck = None
+    GLib.set_prgname("MacMintLiveWall")
+    Gdk.set_program_class("MacMintLiveWall")     # the app menu's Portal looks for this name
+    Gst.init(None)
+    uri = GLib.filename_to_uri(d["video"])
+    display = Gdk.Display.get_default()
+    screen = display.get_default_screen()
+    players = []                                 # (window, playbin, geometry)
+    locked = [False]
+
+    def video_sink():
+        """The element with the picture, and what playbin is given: drawn by the GPU where that works."""
+        gl, wrap = Gst.ElementFactory.make("gtkglsink", None), Gst.ElementFactory.make("glsinkbin", None)
+        if gl and wrap and not os.environ.get("MACMINT_LIVEWALL_NO_GL"):
+            wrap.set_property("sink", gl)
+            if wrap.set_state(Gst.State.READY) != Gst.StateChangeReturn.FAILURE:
+                wrap.set_state(Gst.State.NULL)
+                return gl, wrap
+            wrap.set_state(Gst.State.NULL)
+        plain = Gst.ElementFactory.make("gtksink", None)
+        return plain, plain
+
+    def make(geo):
+        play = Gst.ElementFactory.make("playbin", None)
+        sink, out = video_sink()
+        if not play or not sink:
+            print("GStreamer's GTK video output is missing (gstreamer1.0-gtk3)", file=sys.stderr)
+            sys.exit(1)
+        play.set_property("uri", uri)
+        play.set_property("flags", 0x1)          # picture only: no sound, no subtitles
+        try:                                     # fill the screen, cutting what sticks out
+            fill = Gst.parse_bin_from_description("videoconvert ! video/x-raw,format=I420 ! aspectratiocrop name=crop ! video/x-raw ! videoconvert", True)
+            Gst.util_set_object_arg(fill.get_by_name("crop"), "aspect-ratio", "%d/%d" % (geo.width, geo.height))
+            play.set_property("video-filter", fill)
+        except GLib.Error as e:
+            print("not cropped: " + e.message, file=sys.stderr)
+        play.set_property("video-sink", out)
+        play.connect("about-to-finish", lambda p: p.set_property("uri", uri))     # round again without a gap
+
+        win = Gtk.Window(title="MacMint video wallpaper")
+        win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        win.set_decorated(False)
+        win.set_accept_focus(False)
+        win.set_skip_taskbar_hint(True)
+        win.set_skip_pager_hint(True)
+        win.stick()
+        view = sink.get_property("widget")
+        win.add(view)
+        win.move(geo.x, geo.y)
+        win.set_size_request(geo.width, geo.height)
+        win.show_all()
+        win.get_window().lower()                 # under the desktop icons (see TO_BOTTOM too)
+
+        def message(bus, m):
+            if m.type == Gst.MessageType.EOS:
+                play.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0)
+            elif m.type == Gst.MessageType.ERROR:
+                print(m.parse_error()[0].message, file=sys.stderr)
+                Gtk.main_quit()
+        bus = play.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message", message)
+        play.set_state(Gst.State.PLAYING)
+        players.append([win, play, geo, True])
+
+    def build(*_):
+        for win, play, _geo, _on in players:
+            play.set_state(Gst.State.NULL)
+            win.destroy()
+        del players[:]
+        for i in range(display.get_n_monitors()):
+            make(display.get_monitor(i).get_geometry())
+
+    def covered(geo):
+        if Wnck is None:
+            return False
+        ws = wnck.get_active_workspace()
+        for w in wnck.get_windows():
+            if w.is_minimized() or w.get_window_type() == Wnck.WindowType.DESKTOP or (ws and not w.is_visible_on_workspace(ws)):
+                continue
+            if w.is_fullscreen() or w.is_maximized():
+                x, y, width, height = w.get_geometry()
+                scale = display.get_monitor(0).get_scale_factor() or 1
+                cx, cy = (x + width / 2) / scale, (y + height / 2) / scale
+                if geo.x <= cx < geo.x + geo.width and geo.y <= cy < geo.y + geo.height:
+                    return True
+        return False
+
+    session = None
+
+    def to_bottom():
+        if session is not None:
+            session.call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", (TO_BOTTOM,)),
+                         None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, None)
+
+    def watch():
+        to_bottom()
+        pause_covered = get()["pause_covered"]
+        for p in players:
+            want = not (locked[0] or (pause_covered and covered(p[2])))
+            if want != p[3]:
+                p[3] = want
+                p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
+        return True
+
+    if Wnck is not None:
+        wnck = Wnck.Screen.get_default()
+    build()
+    screen.connect("monitors-changed", build)
+    screen.connect("size-changed", build)
+    try:
+        session = bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.signal_subscribe(None, "org.cinnamon.ScreenSaver", "ActiveChanged", None, None, Gio.DBusSignalFlags.NONE,
+                             lambda *a: locked.__setitem__(0, bool(a[5].unpack()[0])))
+    except GLib.Error:
+        pass
+    GLib.timeout_add(700, watch)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: Gtk.main_quit())
+    Gtk.main()
+    for _win, play, _geo, _on in players:
+        play.set_state(Gst.State.NULL)
+    return 0
+
+
+def main(a):
+    if a[:1] == ["--set"] and len(a) == 2:
+        return set_video(a[1])
+    if a == ["--off"]:
+        return off()
+    if a[:1] == ["--pause-covered"] and a[1:] in (["on"], ["off"]):
+        d = get()
+        d["pause_covered"] = a[1] == "on"
+        save(d)
+        return 0
+    if a == ["--status"]:
+        print(json.dumps(get()))
+        return 0
+    if a == ["--daemon"]:
+        return daemon()
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

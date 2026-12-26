@@ -17,6 +17,10 @@ Bundles everything from your hand-made setup into one pack:
 | **GlassDeck** config | Control Center from the top-right hot corner |
 | Inter font, Papirus icons (WhiteSur optional with `--icons`) | closest free match to SF Pro / macOS icons |
 
+## Video wallpaper
+
+**Settings → Wallpaper → Video wallpaper** (or `macmint-livewall --set film.mp4`) plays a video behind the desktop icons, without sound, over and over. It pauses while a window fills the screen or the screen is locked. The app menu's Portal style shows it moving.
+
 ## App menu
 
 **Settings → Menu bar → App menu** chooses what the logo button and the Super key open:

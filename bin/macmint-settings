@@ -91,6 +91,15 @@ def _script(path, name):
 _launcher = []
 
 
+_livewall = []
+
+
+def livewall_kit():
+    if not _livewall:
+        _livewall.append(_script(os.path.join(HERE, "macmint-livewall"), "macmint_livewall"))
+    return _livewall[0]
+
+
 def launcher_kit():
     if not _launcher:
         _launcher.append(_script(os.path.join(HERE, "macmint-launcher"), "macmint_launcher"))
@@ -1580,6 +1589,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
     def live_wall(self, path):
         target = "file://" + path
+        # with a video on, the page showing the earlier picture as selected must not put it back
+        if path == getattr(self, "wall_initial", None) and livewall_kit().get()["video"]:
+            return
         if not os.path.isfile(path) or self._gio_get(BG, "picture-uri") == target:
             return
         if self._gio_get(SS, "slideshow-enabled"):
@@ -2628,6 +2640,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         box = self.page("Wallpaper")
         uri = gget("org.cinnamon.desktop.background", "picture-uri")
         self.wall_initial = unquote(uri[7:]) if uri.startswith("file://") else ""
+        if self.wall_initial == livewall_kit().FRAME:      # a video is on: the picture chosen before it
+            before = livewall_kit().get()["before"]
+            self.wall_initial = unquote(before[7:]) if before.startswith("file://") else ""
         slide_on = gget("org.cinnamon.desktop.background.slideshow", "slideshow-enabled") == "true"
         src = gget("org.cinnamon.desktop.background.slideshow", "image-source")
         slide_dir = unquote(src[len("directory://"):]) if src.startswith("directory://") else ""
@@ -2648,6 +2663,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         pv.pack_start(self.preview, False, False, 0); pv.pack_start(self.preview_name, False, False, 0)
         self.card(box, [pv])
 
+        self.video_section(box)
         self.section(box, "Album")
         # folders on the left (like Mint's Backgrounds), pictures on the right
         self.album_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
@@ -2811,6 +2827,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         return False
 
     def on_thumb(self, flow, child):
+        if getattr(self, "video_off", None):      # a picture picked by hand: the video makes way
+            self.video_off()
         self.sel_path = child.path; self.show_preview(child.path); self.live_wall(child.path)
 
     def on_thumb_sel(self, flow):
@@ -2916,6 +2934,41 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.gl_end(); return True
 
     FEATURE_APP = {"dock": "wavedock", "controlcenter": "glassdeck", "spotlight": "glimmer"}
+
+    # ---- a video as the wallpaper (macmint-livewall): works at once, without Apply
+    def video_section(self, box):
+        kit = livewall_kit()
+        now = kit.get()
+        name = Gtk.Label(); name.get_style_context().add_class("mm-sub")
+        pick = Gtk.Button(label="Choose video…"); off = Gtk.Button(label="Turn off")
+        for b in (pick, off):
+            b.get_style_context().add_class("mm-soft")
+        rest = Gtk.Switch(active=bool(now["pause_covered"]))
+
+        def show():
+            v = kit.get()["video"]
+            name.set_text(os.path.basename(v)[:40] if v else "")
+            off.set_sensitive(bool(v))
+
+        def choose(*_):
+            d = Gtk.FileChooserNative(title="Choose a video", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            f = Gtk.FileFilter(); f.set_name("Videos"); f.add_mime_type("video/*"); f.add_mime_type("image/gif"); d.add_filter(f)
+            videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS)
+            if videos:
+                d.set_current_folder(videos)
+            if d.run() == Gtk.ResponseType.ACCEPT:
+                kit.set_video(d.get_filename())
+                show()
+            d.destroy()
+        pick.connect("clicked", choose)
+        off.connect("clicked", lambda *_: (kit.off(), show()))
+        rest.connect("notify::active", lambda *_: kit.main(["--pause-covered", "on" if rest.get_active() else "off"]))
+        self.video_off = lambda: (kit.off(), show()) if kit.get()["video"] else None
+        buttons = Gtk.Box(spacing=8); buttons.add(name); buttons.add(pick); buttons.add(off)
+        self.section(box, "Video wallpaper")
+        self.card(box, [self.row("Video", buttons, "Plays behind the desktop icons, without sound · changes at once"),
+                        self.row("Rest while covered", rest, "Pause while a window fills the screen, to save power")])
+        show()
 
     def page_features(self):
         box = self.page("Features")
