@@ -470,6 +470,11 @@ class Launcher {
         let [list, scroll] = parts
 
         overlay.add_child(panel)
+        // The right-click menu goes into a layer of its own. Put beside the panel, it made the desktop work out the
+        // look of every app cell again (the panel stops being the last child), a jerk each time it came or went
+        this.layer = new St.Widget()
+        this.layer.set_size(monitor.width, monitor.height)
+        overlay.add_child(this.layer)
         Main.uiGroup.add_child(overlay)
         this.overlay = overlay; this.panelActor = panel; this.entry = entry; this.list = list; this.scroll = scroll
         this.popup = null; this.superDown = false
@@ -1074,7 +1079,7 @@ class Launcher {
 
     showPopup(menu) {
         let [x, y] = global.get_pointer()
-        this.overlay.add_child(menu)
+        this.layer.add_child(menu)
         let [, w] = menu.get_preferred_width(-1), [, h] = menu.get_preferred_height(-1)
         menu.set_position(Math.min(x - this.overlay.x, this.overlay.width - w - 8), Math.min(y - this.overlay.y, this.overlay.height - h - 8))
         this.popup = menu

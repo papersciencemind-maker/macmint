@@ -380,22 +380,32 @@ def daemon():
             covered[:] = [tuple(c) for c in json.loads(answer)] if ok else []
         except (GLib.Error, ValueError, TypeError):
             covered[:] = []
+        apply()                                  # at once: waiting for the next look left the video still for a second
+
+    resting = [False]                            # a player is paused because a window covers it
+
+    def apply():
+        settings = get()
+        unplugged = settings["pause_battery"] and on_battery()
+        resting[0] = False
+        for p in players:
+            scale = display.get_monitor(0).get_scale_factor() or 1
+            hidden = settings["pause_covered"] and (p[2].x * scale, p[2].y * scale) in covered
+            resting[0] = resting[0] or hidden
+            want = not (locked[0] or unplugged or hidden)
+            if want != p[3]:
+                p[3] = want
+                p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
 
     def watch():
         if session is not None:
             session.call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", (LOOK,)),
                          None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, looked)
-        settings = get()
-        pause_covered = settings["pause_covered"]
-        unplugged = settings["pause_battery"] and on_battery()
-        for p in players:
-            scale = display.get_monitor(0).get_scale_factor() or 1
-            hidden = (p[2].x * scale, p[2].y * scale) in covered
-            want = not (locked[0] or unplugged or (pause_covered and hidden))
-            if want != p[3]:
-                p[3] = want
-                p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
-        return True
+        else:
+            apply()
+        # looked at more often while resting, so that it goes on as soon as the window is out of the way
+        GLib.timeout_add(200 if resting[0] and not locked[0] else 1000, watch)
+        return False
 
     build()
     screen.connect("monitors-changed", build)
@@ -406,7 +416,7 @@ def daemon():
                              lambda *a: locked.__setitem__(0, bool(a[5].unpack()[0])))
     except GLib.Error:
         pass
-    GLib.timeout_add(1000, watch)
+    watch()
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: Gtk.main_quit())
     Gtk.main()
     for _win, play, _geo, _on in players:
