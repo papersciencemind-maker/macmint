@@ -20,7 +20,8 @@ const Mainloop = imports.mainloop
 const DIR = GLib.get_user_config_dir() + "/macmint"
 const DEFAULT = { mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100 }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
-const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6] }
+// portal: a way through the windows - the wallpaper itself, sharp, and live if it ever moves
+const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0] }
 // the rim of Clear: light catching the edge - bright at the top left and bottom right corners, faint between
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]]
 const NEW_DAYS = 7
@@ -114,7 +115,7 @@ void main() {
 }`
 }
 
-function glassBehind(monitor, box, step, saturation, radius, squircle) {
+function glassBehind(monitor, box, step, saturation, radius, squircle, withWindows) {
     let effect = (actor, name, source) => {
         let fx = new Clutter.ShaderEffect({ shader_type: Clutter.ShaderType.FRAGMENT_SHADER })
         fx.set_shader_source(source)
@@ -142,7 +143,7 @@ function glassBehind(monitor, box, step, saturation, radius, squircle) {
         inner.add_child(clone)
     }
     if (global.background_actor) copy(global.background_actor, 0, 0)
-    for (let w of global.get_window_actors())
+    for (let w of withWindows ? global.get_window_actors() : [])
         if (w.visible && w.width > 1 && w.height > 1) copy(w, w.x, w.y)
     outer.add_child(inner)
     effect(inner, "mm-across", blurShader(step, 0, ""))
@@ -259,8 +260,10 @@ class Launcher {
             try { scheme = new Gio.Settings({ schema_id: "org.x.apps.portal" }).get_string("color-scheme") } catch (e) {}
             theme = scheme === "prefer-dark" || /dark|black|matte/i.test(name) ? "dark" : "light"
         }
-        let dark = theme === "dark"
-        let style = dark && this.cfg.clear_dark ? "clear" : LOOKS[this.cfg.style] ? this.cfg.style : "clear"
+        let style = LOOKS[this.cfg.style] ? this.cfg.style : "clear"
+        // over a wallpaper of any colour: white names with a shadow, as on the desktop - whatever the theme
+        let dark = theme === "dark" || style === "portal"
+        if (dark && this.cfg.clear_dark && style === "matte") style = "clear"
         let look = LOOKS[style]
         let tint = style !== "matte" && this.cfg.tint >= 0 ? this.cfg.tint : look[dark ? 1 : 0]
         let c = dark
@@ -280,7 +283,7 @@ class Launcher {
         else cr.rectangle(0, 0, w, h)
         cr.setSourceRGBA(c.base[0], c.base[1], c.base[2], c.alpha)
         cr.fill()
-        if (radius && c.style === "clear") {
+        if (radius && c.style !== "matte") {
             let light = strength => {
                 let g = new Cairo.LinearGradient(0, 0, w, h)
                 for (let [at, a] of RIM) g.addColorStopRGBA(at, 1, 1, 1, a * strength)
@@ -320,6 +323,7 @@ class Launcher {
         let monitor = Main.layoutManager.monitors[global.display.get_current_monitor()] || Main.layoutManager.primaryMonitor
         let full = this.cfg.mode === "full", scale = global.ui_scale || 1
         let c = this.colours(), t = words()
+        c.shadow = c.style !== "portal" ? "" : c.base[0] < 0.5 ? " text-shadow: 0 1px 3px rgba(0,0,0,0.85);" : " text-shadow: 0 1px 3px rgba(255,255,255,0.9);"
         let pct = v => Math.min(96, Math.max(30, v)) / 100
         let box = full ? { x: 0, y: 0, width: monitor.width, height: monitor.height }
             : { width: Math.round(monitor.width * pct(this.cfg.width)), height: Math.round(monitor.height * pct(this.cfg.height)) }
@@ -335,8 +339,8 @@ class Launcher {
         let panel = new St.Widget({ reactive: true, layout_manager: new Clutter.BinLayout() })
         panel.set_position(box.x, box.y)
         panel.set_size(box.width, box.height)
-        if (c.step > 0) {
-            try { panel.add_child(glassBehind(monitor, box, c.step * scale, c.saturation, radius, round.squircle)) }
+        if (c.style !== "matte") {
+            try { panel.add_child(glassBehind(monitor, box, c.step * scale, c.saturation, radius, round.squircle, c.style !== "portal")) }
             catch (e) { global.logError(e) }
         }
         let back = new St.DrawingArea()
@@ -400,17 +404,17 @@ class Launcher {
 
     // an inner box: the windows' corner shape, never rounder than `most`
     shape(fill, most) {
-        return shaped(fill, Math.min(this.round.r, most), this.round.squircle, this.c.style === "clear")
+        return shaped(fill, Math.min(this.round.r, most), this.round.squircle, this.c.style !== "matte")
     }
 
     bottom() {
         let c = this.c, t = this.t
         let bar = new St.BoxLayout({ style: "padding: 10px 12px 0 12px; spacing: 8px;" })
         bar.add(new St.Label({ text: GLib.get_real_name() === "Unknown" ? GLib.get_user_name() : GLib.get_real_name(),
-            style: `color: ${c.text}; font-weight: bold;`, y_align: Clutter.ActorAlign.CENTER }), { expand: true, y_fill: false })
+            style: `color: ${c.text}; font-weight: bold;${c.shadow}`, y_align: Clutter.ActorAlign.CENTER }), { expand: true, y_fill: false })
         let button = (icon, tip, action) => {
             let b = new St.Button({ reactive: true, can_focus: true, accessible_name: tip })
-            let edge = c.style === "clear" ? " border: 1px solid rgba(255,255,255,0.24);" : ""
+            let edge = c.style !== "matte" ? " border: 1px solid rgba(255,255,255,0.24);" : ""
             let base = `padding: 8px; border-radius: 99px; background-color: ${c.field};${edge}`
             b.set_style(base)
             b.set_child(new St.Icon({ icon_name: icon, icon_size: 18, style: `color: ${c.text};` }))
@@ -461,7 +465,7 @@ class Launcher {
     section(title, apps, extra) {
         if (title) {
             let head = new St.BoxLayout({ style: "padding: 8px 6px 6px 6px; spacing: 10px;" })
-            head.add(new St.Label({ text: title, style: `color: ${this.c.dim}; font-weight: bold;` }), { y_fill: false, y_align: St.Align.MIDDLE })
+            head.add(new St.Label({ text: title, style: `color: ${this.c.shadow ? this.c.text : this.c.dim}; font-weight: bold;${this.c.shadow}` }), { y_fill: false, y_align: St.Align.MIDDLE })
             if (extra) head.add(extra, { y_fill: false, y_align: St.Align.MIDDLE })
             this.list.add(head)
         }
@@ -507,7 +511,7 @@ class Launcher {
         let box = new St.BoxLayout({ vertical: true })
         let icon = new St.Bin({ x_align: St.Align.MIDDLE, child: app.create_icon_texture(this.cfg.icon) })
         box.add(icon)
-        let label = new St.Label({ text: app.get_name(), style: `color: ${this.c.text}; font-size: 0.92em; padding-top: 6px; text-align: center;` })
+        let label = new St.Label({ text: app.get_name(), style: `color: ${this.c.text}; font-size: 0.92em; padding-top: 6px; text-align: center;${this.c.shadow}` })
         label.clutter_text.set_line_wrap(true)
         label.clutter_text.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         label.clutter_text.set_ellipsize(Pango.EllipsizeMode.END)

@@ -3815,3 +3815,15 @@ Cỡ ô tìm kiếm
 検索欄の大きさ
 搜索框大小
 검색창 크기
+
+Portal
+Portal
+ポータル
+传送门
+포털
+
+Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper
+Matte: đặc · Clear: nhìn xuyên, viền bắt sáng · Portal: hiện hình nền của bạn
+Matte: 不透明 · Clear: 透けて縁が光る · Portal: 壁紙を映す
+Matte：实心 · Clear：通透，边缘带光 · Portal：显示壁纸
+Matte: 불투명 · Clear: 비치며 가장자리가 빛남 · Portal: 배경화면 표시

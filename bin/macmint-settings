@@ -1863,7 +1863,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         now = kit.clean(now)
         mode, self.get_lmode, lbtns = self.segmented([("mint", "Mint"), ("grid", "Panel"), ("full", "Full screen")], now["mode"])
         theme, self.get_ltheme, tbtns = self.segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], now["theme"])
-        look, self.get_llook, kbtns = self.segmented([("matte", "Matte"), ("clear", "Clear")], now["style"])
+        look, self.get_llook, kbtns = self.segmented([("matte", "Matte"), ("clear", "Clear"), ("portal", "Portal")], now["style"])
         self.l_clear = Gtk.Switch(active=now["clear_dark"])
 
         def slider(key, unit):
@@ -1882,7 +1882,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         rows = [self.row("Style", mode, "What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps"),
                 self.row("Preview", self.launcher_picture(), "Follows the settings below as you change them"),
                 self.row("Theme", theme, "Auto follows Dark / Light on the Appearance page"),
-                self.row("Style of the panel", look, "Matte: solid · Clear: see-through, with light on the edges"),
+                self.row("Style of the panel", look, "Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
                 self.row("Clear in Dark mode", self.l_clear, "Switch to Clear by itself whenever the desktop is dark"),
                 self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
                 self.row("Width", self.l_width), self.row("Height", self.l_height),
@@ -1896,6 +1896,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             own = self.get_lmode() != "mint"
             for r in rows[1:]:
                 self.vis(r, own)
+            self.vis(rows[2], own and self.get_llook() != "portal")     # Portal is the same in any theme
+            self.vis(rows[4], own and self.get_llook() == "matte")
             self.vis(rows[5], own and self.get_llook() != "matte")
             for r in rows[6:8]:
                 self.vis(r, self.get_lmode() == "grid")
@@ -1945,9 +1947,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             if not v:
                 return
             k = wide / mon.width
-            dark = v["theme"] == "dark" or (v["theme"] == "auto" and self.desktop_is_dark())
-            look = "clear" if dark and v["clear_dark"] else v["style"]
-            tint = {"matte": (100, 100), "clear": (35, 30)}[look][1 if dark else 0]
+            dark = v["style"] == "portal" or v["theme"] == "dark" or (v["theme"] == "auto" and self.desktop_is_dark())
+            look = "clear" if dark and v["clear_dark"] and v["style"] == "matte" else v["style"]
+            tint = {"matte": (100, 100), "clear": (35, 30), "portal": (22, 24)}[look][1 if dark else 0]
             if look != "matte" and v["tint"] >= 0:
                 tint = v["tint"]
             full = v["mode"] == "full"
@@ -1998,7 +2000,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             cr.restore()
             if not full:
                 squircle(cr, bx + 0.5, by + 0.5, bw - 1, bh - 1, radius); cr.close_path()
-                if look == "clear":
+                if look != "matte":
                     edge = cairo.LinearGradient(bx, by, bx + bw, by + bh)
                     for at, a in ((0, 0.8), (0.22, 0.24), (0.5, 0.1), (0.78, 0.22), (1, 0.62)):
                         edge.add_color_stop_rgba(at, 1, 1, 1, a)
