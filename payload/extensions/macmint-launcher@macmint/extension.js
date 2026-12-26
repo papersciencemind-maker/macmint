@@ -18,7 +18,7 @@ const Util = imports.misc.util
 const Mainloop = imports.mainloop
 
 const DIR = GLib.get_user_config_dir() + "/macmint"
-const DEFAULT = { mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100 }
+const DEFAULT = { layout: "default", mode: "mint", width: 60, height: 72, theme: "auto", style: "clear", clear_dark: true, tint: -1, icon: 64, search: 100 }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
 // portal: a way through the windows - the wallpaper itself, sharp, and live if it ever moves
 const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0] }
@@ -26,11 +26,11 @@ const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [2
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]]
 const NEW_DAYS = 7
 const TEXT = {
-    en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off", "Run with dedicated GPU", "Add to panel", "Add to desktop", "Add to favorites", "Remove from favorites", "Properties", "Uninstall", "Add folder", "Choose a folder to pin"],
-    vi: ["Tìm ứng dụng", "Đã ghim", "Mới cài", "Tất cả ứng dụng", "Không tìm thấy ứng dụng", "Mở", "Ghim", "Bỏ ghim", "Cài đặt", "Khoá", "Đăng xuất", "Tắt máy", "Chạy bằng GPU rời", "Thêm vào thanh panel", "Thêm ra màn hình nền", "Thêm vào mục yêu thích", "Bỏ khỏi mục yêu thích", "Thuộc tính", "Gỡ cài đặt", "Thêm thư mục", "Chọn thư mục để ghim"],
-    ja: ["アプリを検索", "ピン留め", "新着", "すべてのアプリ", "アプリが見つかりません", "開く", "ピン留め", "ピン留めを外す", "設定", "ロック", "ログアウト", "電源を切る", "専用GPUで実行", "パネルに追加", "デスクトップに追加", "お気に入りに追加", "お気に入りから削除", "プロパティ", "アンインストール", "フォルダーを追加", "ピン留めするフォルダーを選択"],
-    zh: ["搜索应用", "已固定", "新安装", "所有应用", "未找到应用", "打开", "固定", "取消固定", "设置", "锁定", "注销", "关机", "使用独立显卡运行", "添加到面板", "添加到桌面", "添加到收藏", "从收藏中移除", "属性", "卸载", "添加文件夹", "选择要固定的文件夹"],
-    ko: ["앱 검색", "고정됨", "새 앱", "모든 앱", "앱을 찾을 수 없습니다", "열기", "고정", "고정 해제", "설정", "잠금", "로그아웃", "전원 끄기", "전용 GPU로 실행", "패널에 추가", "바탕 화면에 추가", "즐겨찾기에 추가", "즐겨찾기에서 제거", "속성", "제거", "폴더 추가", "고정할 폴더 선택"],
+    en: ["Search apps", "Pinned", "New", "All apps", "No app found", "Open", "Pin", "Unpin", "Settings", "Lock", "Log out", "Power off", "Run with dedicated GPU", "Add to panel", "Add to desktop", "Add to favorites", "Remove from favorites", "Properties", "Uninstall", "Add folder", "Choose a folder to pin", "Home", "Favorites", "Recent files", "Categories", "Often used", "Show all apps", "System", "Disk", "No recent files", "Suspend", "Restart"],
+    vi: ["Tìm ứng dụng", "Đã ghim", "Mới cài", "Tất cả ứng dụng", "Không tìm thấy ứng dụng", "Mở", "Ghim", "Bỏ ghim", "Cài đặt", "Khoá", "Đăng xuất", "Tắt máy", "Chạy bằng GPU rời", "Thêm vào thanh panel", "Thêm ra màn hình nền", "Thêm vào mục yêu thích", "Bỏ khỏi mục yêu thích", "Thuộc tính", "Gỡ cài đặt", "Thêm thư mục", "Chọn thư mục để ghim", "Trang chủ", "Yêu thích", "Mở gần đây", "Danh mục", "Hay dùng", "Xem tất cả ứng dụng", "Hệ thống", "Ổ đĩa", "Chưa mở tệp nào", "Ngủ", "Khởi động lại"],
+    ja: ["アプリを検索", "ピン留め", "新着", "すべてのアプリ", "アプリが見つかりません", "開く", "ピン留め", "ピン留めを外す", "設定", "ロック", "ログアウト", "電源を切る", "専用GPUで実行", "パネルに追加", "デスクトップに追加", "お気に入りに追加", "お気に入りから削除", "プロパティ", "アンインストール", "フォルダーを追加", "ピン留めするフォルダーを選択", "ホーム", "お気に入り", "最近のファイル", "カテゴリ", "よく使う", "すべてのアプリを表示", "システム", "ディスク", "最近のファイルはありません", "サスペンド", "再起動"],
+    zh: ["搜索应用", "已固定", "新安装", "所有应用", "未找到应用", "打开", "固定", "取消固定", "设置", "锁定", "注销", "关机", "使用独立显卡运行", "添加到面板", "添加到桌面", "添加到收藏", "从收藏中移除", "属性", "卸载", "添加文件夹", "选择要固定的文件夹", "主页", "收藏", "最近文件", "分类", "常用", "显示所有应用", "系统", "磁盘", "没有最近文件", "挂起", "重启"],
+    ko: ["앱 검색", "고정됨", "새 앱", "모든 앱", "앱을 찾을 수 없습니다", "열기", "고정", "고정 해제", "설정", "잠금", "로그아웃", "전원 끄기", "전용 GPU로 실행", "패널에 추가", "바탕 화면에 추가", "즐겨찾기에 추가", "즐겨찾기에서 제거", "속성", "제거", "폴더 추가", "고정할 폴더 선택", "홈", "즐겨찾기", "최근 파일", "카테고리", "자주 사용", "모든 앱 보기", "시스템", "디스크", "최근 파일 없음", "절전", "다시 시작"],
 }
 
 function readJson(path, fallback) {
@@ -159,6 +159,44 @@ function plain(s) {
     return (s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase()
 }
 
+// the top folders of the system's menu, with the apps in each
+function categories(apps) {
+    let byId = new Map(apps), out = []
+    let iter = Cinnamon.AppSystem.get_default().get_tree().get_root_directory().iter(), type
+    while ((type = iter.next()) != CMenu.TreeItemType.INVALID) {
+        if (type != CMenu.TreeItemType.DIRECTORY) continue
+        let top = iter.get_directory()
+        if (top.get_is_nodisplay()) continue
+        let found = new Set()
+        let walk = dir => {
+            let it = dir.iter(), t
+            while ((t = it.next()) != CMenu.TreeItemType.INVALID) {
+                if (t == CMenu.TreeItemType.DIRECTORY) walk(it.get_directory())
+                else if (t == CMenu.TreeItemType.ENTRY && byId.has(it.get_entry().get_desktop_file_id())) found.add(it.get_entry().get_desktop_file_id())
+            }
+        }
+        walk(top)
+        if (found.size) out.push({ id: "cat:" + top.get_menu_id(), name: top.get_name(), icon: top.get_icon(), apps: apps.filter(a => found.has(a[0])) })
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function recentFiles(most) {
+    try {
+        let marks = new GLib.BookmarkFile()
+        marks.load_from_file(GLib.get_user_data_dir() + "/recently-used.xbel")
+        let uris = marks.get_uris()
+        if (uris.length === 2 && Array.isArray(uris[0])) uris = uris[0]
+        let when = u => { try { return marks.get_modified(u) } catch (e) { return 0 } }
+        return uris.map(u => [when(u), Gio.File.new_for_uri(u)]).sort((a, b) => b[0] - a[0]).map(x => x[1])
+            .filter(f => f.get_path() && f.query_exists(null)).slice(0, most)
+    } catch (e) { return [] }
+}
+
+function readText(path) {
+    try { return imports.byteArray.toString(GLib.file_get_contents(path)[1]) } catch (e) { return "" }
+}
+
 function allApps() {
     let system = Cinnamon.AppSystem.get_default(), found = new Map()
     let walk = dir => {
@@ -215,9 +253,10 @@ class State {
         let d = readJson(this.path, {})
         this.pinned = Array.isArray(d.pinned) ? d.pinned : global.settings.get_strv("favorite-apps")
         this.known = d.known || null          // id -> when first seen (0: was there from the start)
+        this.uses = d.uses || {}              // id -> times opened from this menu
     }
 
-    save() { writeJson(this.path, { pinned: this.pinned, known: this.known }) }
+    save() { writeJson(this.path, { pinned: this.pinned, known: this.known, uses: this.uses }) }
 
     // apps not seen before are "new" for a week, or until opened from here
     note(ids) {
@@ -230,7 +269,12 @@ class State {
 
     isNew(id) { return this.known[id] > 0 && Date.now() / 1000 - this.known[id] < NEW_DAYS * 86400 }
 
-    opened(id) { if (this.known && this.known[id]) { this.known[id] = 0; this.save() } }
+    opened(id) {
+        if (id.startsWith("dir:")) return
+        if (this.known && this.known[id]) this.known[id] = 0
+        this.uses[id] = (this.uses[id] || 0) + 1
+        this.save()
+    }
 
     pin(id, on) {
         this.pinned = this.pinned.filter(x => x !== id)
@@ -327,6 +371,11 @@ class Launcher {
         let pct = v => Math.min(96, Math.max(30, v)) / 100
         let box = full ? { x: 0, y: 0, width: monitor.width, height: monitor.height }
             : { width: Math.round(monitor.width * pct(this.cfg.width)), height: Math.round(monitor.height * pct(this.cfg.height)) }
+        let detailed = this.cfg.layout === "detailed"
+        if (detailed && !full) {
+            box.width = Math.max(box.width, Math.min(Math.round(monitor.width * 0.96), 1180 * scale))
+            box.height = Math.max(box.height, Math.min(Math.round(monitor.height * 0.9), 760 * scale))
+        }
         if (!full) { box.x = Math.round((monitor.width - box.width) / 2); box.y = Math.round((monitor.height - box.height) / 2) }
         this.c = c; this.t = t
         let round = corners()
@@ -357,19 +406,25 @@ class Launcher {
             style: `width: ${Math.round(380 * big)}px; padding: ${Math.round(9 * big)}px ${Math.round(14 * big)}px; box-shadow: none; background-image: none; background-gradient-direction: none; font-size: ${(1.1 * big).toFixed(2)}em; color: ${c.text}; caret-color: ${c.text}; ${this.shape(c.field, Math.round(10 * big))}` })
         entry.set_primary_icon(new St.Icon({ icon_name: "xsi-edit-find-symbolic", icon_size: Math.round(16 * big), style: `color: ${c.dim}; padding-right: 6px;` }))
         let top = new St.Bin({ x_align: St.Align.MIDDLE, child: entry, style: "padding-bottom: 14px;" })
-        column.add(top, { x_fill: true })
+        if (!detailed) column.add(top, { x_fill: true })
 
-        let inner = box.width - (full ? Math.round(monitor.width * 0.16) : 44 * scale)
-        this.cellWidth = Math.round((this.cfg.icon + 52) * scale)
-        this.columns = Math.max(3, Math.floor(inner / this.cellWidth))
-        let list = new St.BoxLayout({ vertical: true })
-        let holder = new St.BoxLayout({ x_align: Clutter.ActorAlign.CENTER })
-        holder.add(list, { expand: true, x_fill: false, x_align: St.Align.MIDDLE })
-        let scroll = new St.ScrollView({ hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC })
-        scroll.set_clip_to_allocation(true)       // what is scrolled out of sight takes no clicks either
-        scroll.add_actor(holder)
-        column.add(scroll, { expand: true, x_fill: true, y_fill: true })
-        column.add(this.bottom(), { x_fill: true })
+        let parts
+        if (detailed) parts = this.buildDetailed(column, box, monitor, full, scale, entry, top)
+        else {
+            let inner = box.width - (full ? Math.round(monitor.width * 0.16) : 44 * scale)
+            this.cellWidth = Math.round((this.cfg.icon + 52) * scale)
+            this.columns = Math.max(3, Math.floor(inner / this.cellWidth))
+            let list = new St.BoxLayout({ vertical: true })
+            let holder = new St.BoxLayout({ x_align: Clutter.ActorAlign.CENTER })
+            holder.add(list, { expand: true, x_fill: false, x_align: St.Align.MIDDLE })
+            let scroll = new St.ScrollView({ hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC })
+            scroll.set_clip_to_allocation(true)       // what is scrolled out of sight takes no clicks either
+            scroll.add_actor(holder)
+            column.add(scroll, { expand: true, x_fill: true, y_fill: true })
+            column.add(this.bottom(), { x_fill: true })
+            parts = [list, scroll]
+        }
+        let [list, scroll] = parts
 
         overlay.add_child(panel)
         Main.uiGroup.add_child(overlay)
@@ -377,8 +432,10 @@ class Launcher {
         this.popup = null; this.superDown = false
 
         this.apps = allApps()
+        this.view = "home"
         this.state = new State()
         this.state.note(this.apps.map(a => a[0]))
+        if (detailed) this.fillSidebar()
         this.fill("")
 
         if (!Main.pushModal(overlay)) { this.destroyActors(); return }
@@ -405,6 +462,259 @@ class Launcher {
     // an inner box: the windows' corner shape, never rounder than `most`
     shape(fill, most) {
         return shaped(fill, Math.min(this.round.r, most), this.round.squircle, this.c.style !== "matte")
+    }
+
+    // a rounded button with an icon (and words), lit when the pointer is on it
+    flat(iconName, text, action, opts) {
+        let c = this.c, o = opts || {}
+        let style = on => `padding: ${o.padding || "8px 12px"}; ${on || (o.lit && o.lit()) ? this.shape(c.hover, 8) : "background-color: transparent;"}`
+        let b = new St.Button({ reactive: true, can_focus: true, x_align: text ? St.Align.START : St.Align.MIDDLE, accessible_name: o.name || text || "" })
+        let line = new St.BoxLayout({ style: "spacing: 10px;" })
+        let icon = typeof iconName === "string" ? new St.Icon({ icon_name: iconName, icon_type: St.IconType.SYMBOLIC, icon_size: o.size || 16, style: `color: ${c.text};` })
+            : new St.Icon({ gicon: iconName, icon_size: o.size || 16 })
+        line.add(icon, { y_fill: false, y_align: St.Align.MIDDLE })
+        if (text) line.add(new St.Label({ text: text, style: `color: ${c.text};${c.shadow}` }), { y_fill: false, y_align: St.Align.MIDDLE })
+        b.set_child(line)
+        b.restyle = () => b.set_style(style(b.hover))
+        b.connect("notify::hover", b.restyle)
+        b.connect("clicked", action)
+        b.restyle()
+        return b
+    }
+
+    card(padding) {
+        return new St.BoxLayout({ vertical: true, style: `padding: ${padding || "10px"}; ${this.shape(this.c.field, 20)}` })
+    }
+
+    session(action) { this.close(); Util.spawnCommandLine(action) }
+
+    buildDetailed(column, box, monitor, full, scale, entry, top) {
+        let c = this.c, t = this.t
+        column.set_style(full ? "padding: 40px 48px 28px 48px; spacing: 14px;" : "padding: 18px; spacing: 14px;")
+
+        // search in the middle, who and power on the right
+        let header = new St.BoxLayout({ style: "spacing: 14px;" })
+        let left = new St.Widget({ style: "width: 250px;" })
+        header.add(left)
+        top.set_style("")
+        header.add(top, { expand: true })
+        let who = new St.BoxLayout({ style: `width: 250px; padding: 6px 10px; spacing: 8px; ${this.shape(c.field, 11)}` })
+        let name = GLib.get_real_name() === "Unknown" ? GLib.get_user_name() : GLib.get_real_name()
+        let face = [GLib.get_home_dir() + "/.face", "/var/lib/AccountsService/icons/" + GLib.get_user_name()].find(p => GLib.file_test(p, GLib.FileTest.IS_REGULAR))
+        who.add(new St.Icon(face ? { gicon: new Gio.FileIcon({ file: Gio.File.new_for_path(face) }), icon_size: 32 }
+            : { icon_name: "avatar-default-symbolic", icon_type: St.IconType.SYMBOLIC, icon_size: 28, style: `color: ${c.text};` }), { y_fill: false, y_align: St.Align.MIDDLE })
+        who.add(new St.Label({ text: name, style: `color: ${c.text}; font-weight: bold;${c.shadow}` }), { expand: true, y_fill: false, y_align: St.Align.MIDDLE })
+        who.add(this.flat("preferences-system-symbolic", null, () => this.session("cinnamon-settings"), { padding: "8px", name: t[8] }), { y_fill: false, y_align: St.Align.MIDDLE })
+        who.add(this.flat("system-shutdown-symbolic", null, () => this.session("cinnamon-session-quit --power-off"), { padding: "8px", name: t[11] }), { y_fill: false, y_align: St.Align.MIDDLE })
+        header.add(who, { y_fill: false, y_align: St.Align.MIDDLE })
+        column.add(header, { x_fill: true })
+
+        let body = new St.BoxLayout({ style: "spacing: 14px;" })
+        column.add(body, { expand: true, x_fill: true, y_fill: true })
+
+        // left: where to look, categories, the session
+        let side = new St.BoxLayout({ vertical: true, style: "width: 210px; spacing: 12px;" })
+        this.nav = this.card("8px")
+        side.add(this.nav)
+        this.cats = new St.BoxLayout({ vertical: true })
+        let catScroll = new St.ScrollView({ hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC })
+        catScroll.set_clip_to_allocation(true)
+        catScroll.add_actor(this.cats)
+        let catCard = this.card("8px")
+        catCard.add(catScroll, { expand: true, x_fill: true, y_fill: true })
+        side.add(catCard, { expand: true })
+        let session = new St.BoxLayout({ style: `padding: 6px; ${this.shape(c.field, 10)}` })
+        for (let [icon, tip, command] of [["system-lock-screen-symbolic", t[9], "cinnamon-screensaver-command --lock"],
+                ["system-log-out-symbolic", t[10], "cinnamon-session-quit --logout"], ["weather-clear-night-symbolic", t[30], "systemctl suspend"],
+                ["view-refresh-symbolic", t[31], "cinnamon-session-quit --reboot"], ["system-shutdown-symbolic", t[11], "cinnamon-session-quit --power-off"]])
+            session.add(this.flat(icon, null, () => this.session(command), { padding: "8px", name: tip }), { expand: true, x_fill: false })
+        side.add(session)
+        body.add(side)
+
+        // middle: the apps
+        let widgets = 290
+        let room = box.width - (full ? 96 : 36) * scale - (210 + 14) * scale
+        this.cellWidth = Math.round((this.cfg.icon + 62) * scale)
+        let show = room - (widgets + 14) * scale >= 3 * this.cellWidth
+        if (show) room -= (widgets + 14) * scale
+        this.columns = Math.max(3, Math.floor((room - 12 * scale) / this.cellWidth))
+        let list = new St.BoxLayout({ vertical: true })
+        let holder = new St.BoxLayout()
+        holder.add(list, { expand: true, x_fill: false, x_align: St.Align.MIDDLE })
+        let scroll = new St.ScrollView({ hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC })
+        scroll.set_clip_to_allocation(true)
+        scroll.add_actor(holder)
+        body.add(scroll, { expand: true, x_fill: true, y_fill: true })
+
+        // right: the computer, the date, recent files
+        if (show) {
+            let right = new St.BoxLayout({ vertical: true, style: "spacing: 12px;" })
+            right.add(this.systemCard())
+            right.add(this.dateCard())
+            right.add(this.recentCard(5))
+            let rightScroll = new St.ScrollView({ style: `width: ${widgets}px;`, hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC })
+            rightScroll.set_clip_to_allocation(true)
+            rightScroll.add_actor(right)
+            body.add(rightScroll, { y_fill: true })
+        }
+        return [list, scroll]
+    }
+
+    fillSidebar() {
+        let t = this.t
+        this.categoryList = categories(this.apps)
+        this.navButtons = []
+        let add = (parent, view, icon, text) => {
+            let b = this.flat(icon, text, () => this.setView(view), { lit: () => this.view === view })
+            this.navButtons.push(b)
+            parent.add(b, { x_fill: true })
+        }
+        add(this.nav, "home", "go-home-symbolic", t[21])
+        add(this.nav, "all", "view-grid-symbolic", t[3])
+        add(this.nav, "favorites", "starred-symbolic", t[22])
+        add(this.nav, "recent", "document-open-recent-symbolic", t[23])
+        this.cats.add(new St.Label({ text: t[24], style: `color: ${this.c.dim}; padding: 4px 12px 6px 12px; font-size: 0.9em;` }))
+        for (let cat of this.categoryList) add(this.cats, cat.id, cat.icon || "folder-symbolic", cat.name)
+    }
+
+    setView(view) {
+        this.view = view
+        for (let b of this.navButtons) b.restyle()
+        if (this.entry.get_text()) this.entry.set_text("")     // which lists the new view
+        else this.fill("")
+        this.entry.clutter_text.grab_key_focus()
+    }
+
+    fillView() {
+        let t = this.t, byId = new Map(this.apps)
+        let pick = ids => ids.map(id => [id, byId.get(id) || folder(id)]).filter(x => x[1])
+        if (this.view === "home") {
+            this.section(t[1], pick(this.state.pinned), this.addFolderButton(), true)
+            let fresh = this.apps.filter(a => this.state.isNew(a[0]))
+            if (fresh.length) this.section(t[2], fresh)
+            let often = pick(Object.keys(this.state.uses).sort((a, b) => this.state.uses[b] - this.state.uses[a])).slice(0, this.columns * 2)
+            if (often.length >= 3) {
+                this.section(t[25], often)
+                let more = this.flat("view-grid-symbolic", t[26], () => this.setView("all"))
+                this.list.add(more, { x_fill: false, x_align: St.Align.END })
+            } else this.section(t[3], this.apps)      // nothing to go by yet
+        } else if (this.view === "all") this.section(t[3], this.apps)
+        else if (this.view === "favorites") {
+            let favorites = global.settings.get_strv("favorite-apps")
+            this.section(t[22], pick(favorites))
+        } else if (this.view === "recent") {
+            let card = this.recentCard(14)
+            card.set_width(this.columns * this.cellWidth)
+            this.list.add(card)
+        }
+        else {
+            let cat = this.categoryList.find(x => x.id === this.view)
+            if (cat) this.section(cat.name, cat.apps)
+        }
+    }
+
+    recentCard(most) {
+        let c = this.c, card = this.card("10px")
+        card.add(new St.Label({ text: this.t[23], style: `color: ${c.text}; font-weight: bold; padding: 2px 8px 6px 8px;${c.shadow}` }))
+        let files = recentFiles(most)
+        if (!files.length) card.add(new St.Label({ text: this.t[29], style: `color: ${c.dim}; padding: 4px 8px;` }))
+        for (let file of files) {
+            let icon = null
+            try { icon = file.query_info("standard::symbolic-icon", Gio.FileQueryInfoFlags.NONE, null).get_symbolic_icon() } catch (e) {}
+            let title = file.get_basename()
+            if (title.length > (most > 5 ? 60 : 28)) title = title.slice(0, most > 5 ? 58 : 26) + "…"
+            card.add(this.flat(icon || new Gio.ThemedIcon({ name: "text-x-generic-symbolic" }), title,
+                () => { this.close(); Util.spawn(["xdg-open", file.get_path()]) }, { padding: "6px 8px", size: 15, name: file.get_basename() }), { x_fill: true })
+        }
+        return card
+    }
+
+    dateCard() {
+        let c = this.c, card = this.card("12px 14px"), now = GLib.DateTime.new_now_local()
+        card.add(new St.Label({ text: now.format("%A, %-d %B"), style: `color: ${c.text}; font-weight: bold; font-size: 1.15em; padding-bottom: 8px;${c.shadow}` }))
+        let first = GLib.DateTime.new_local(now.get_year(), now.get_month(), 1, 12, 0, 0)
+        let lead = first.get_day_of_week() - 1       // weeks start on Monday
+        let days = first.add_months(1).add_days(-1).get_day_of_month()
+        let cell = (text, style) => new St.Label({ text: text, style: `width: 34px; padding: 3px 0; text-align: center; font-size: 0.9em; ${style}` })
+        let head = new St.BoxLayout()
+        for (let i = 0; i < 7; i++) head.add(cell(GLib.DateTime.new_local(2024, 1, 1 + i, 12, 0, 0).format("%a").slice(0, 3), `color: ${c.dim};`))
+        card.add(head)
+        for (let week = 0; week * 7 < lead + days; week++) {
+            let row = new St.BoxLayout()
+            for (let i = 0; i < 7; i++) {
+                let day = week * 7 + i - lead + 1
+                let today = day === now.get_day_of_month()
+                row.add(cell(day >= 1 && day <= days ? String(day) : "",
+                    today ? `color: #ffffff; font-weight: bold; background-color: #0a84ff; border-radius: 99px;` : `color: ${c.text};`))
+            }
+            card.add(row)
+        }
+        return card
+    }
+
+    // processor, memory and disk as three rings, kept current while the menu is open
+    systemCard() {
+        let c = this.c, card = this.card("10px 8px")
+        let row = new St.BoxLayout()
+        card.add(row)
+        let cpu = () => {
+            let f = readText("/proc/stat").split("\n")[0].trim().split(/\s+/).slice(1, 9).map(Number)
+            return [f.reduce((a, b) => a + b, 0), f[3] + f[4]]
+        }
+        let ram = () => {
+            let text = readText("/proc/meminfo"), get = k => { let m = new RegExp(k + ":\\s+(\\d+)").exec(text); return m ? Number(m[1]) : 0 }
+            return get("MemTotal") ? 1 - get("MemAvailable") / get("MemTotal") : 0
+        }
+        let disk = () => {
+            try {
+                let i = Gio.File.new_for_path("/").query_filesystem_info("filesystem::size,filesystem::free", null)
+                let size = i.get_attribute_uint64("filesystem::size")
+                return size ? 1 - i.get_attribute_uint64("filesystem::free") / size : 0
+            } catch (e) { return 0 }
+        }
+        let rings = [["CPU", [0.04, 0.75, 0.85]], ["RAM", [0.62, 0.5, 1]], [this.t[28], [1, 0.72, 0.1]]].map(([title, colour]) => {
+            let box = new St.BoxLayout({ vertical: true, style: "spacing: 4px;" })
+            let stack = new St.Widget({ layout_manager: new Clutter.BinLayout() })
+            let area = new St.DrawingArea({ style: "width: 66px; height: 66px;" })
+            let ring = { value: 0, area: area, label: new St.Label({ text: "", style: `color: ${c.text}; font-weight: bold;${c.shadow}`,
+                x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER }) }
+            area.connect("repaint", () => {
+                let cr = area.get_context(), [w, h] = area.get_surface_size(), line = w * 0.09, r = w / 2 - line
+                cr.setLineWidth(line); cr.setLineCap(Cairo.LineCap.ROUND)
+                cr.arc(w / 2, h / 2, r, 0, 2 * Math.PI); cr.setSourceRGBA(0.5, 0.5, 0.55, 0.3); cr.stroke()
+                if (ring.value > 0.005) {
+                    cr.arc(w / 2, h / 2, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.min(1, ring.value))
+                    cr.setSourceRGBA(colour[0], colour[1], colour[2], 1); cr.stroke()
+                }
+                cr.$dispose()
+            })
+            stack.add_child(area); stack.add_child(ring.label)
+            box.add(stack, { x_fill: false, x_align: St.Align.MIDDLE })
+            box.add(new St.Label({ text: title, style: `color: ${c.dim}; font-size: 0.85em;` }), { x_fill: false, x_align: St.Align.MIDDLE })
+            row.add(box, { expand: true })
+            return ring
+        })
+        let set = (ring, value) => { ring.value = value; ring.label.set_text(Math.round(value * 100) + "%"); ring.area.queue_repaint() }
+        let last = cpu()
+        set(rings[1], ram()); set(rings[2], disk())
+        let tick = () => {
+            let now = cpu(), total = now[0] - last[0]
+            if (total > 0) set(rings[0], 1 - (now[1] - last[1]) / total)
+            set(rings[1], ram())
+            last = now
+        }
+        if (this.meter) Mainloop.source_remove(this.meter)
+        let quick = true
+        this.meter = Mainloop.timeout_add(400, () => {
+            tick()
+            if (!quick) return true
+            quick = false
+            this.meter = Mainloop.timeout_add(1500, () => { tick(); return true })
+            return false
+        })
+        let button = new St.Button({ reactive: true, child: card, x_fill: true, accessible_name: this.t[27] })
+        button.connect("clicked", () => this.session(GLib.find_program_in_path("syspulse") ? "syspulse" : "gnome-system-monitor"))
+        return button
     }
 
     bottom() {
@@ -450,6 +760,9 @@ class Launcher {
             if (hits.length) this.section(null, hits)
             else this.list.add(new St.Label({ text: this.t[4], style: `color: ${this.c.dim}; padding: 30px;` }))
             this.select(0)
+        } else if (this.cfg.layout === "detailed") {
+            this.fillView()
+            this.selected = -1
         } else {
             let byId = new Map(this.apps)
             let pinned = this.state.pinned.map(id => [id, byId.get(id) || folder(id)]).filter(x => x[1])
@@ -462,7 +775,7 @@ class Launcher {
         this.scroll.get_vscroll_bar().get_adjustment().set_value(0)
     }
 
-    section(title, apps, extra) {
+    section(title, apps, extra, tiles) {
         if (title) {
             let head = new St.BoxLayout({ style: "padding: 8px 6px 6px 6px; spacing: 10px;" })
             head.add(new St.Label({ text: title, style: `color: ${this.c.shadow ? this.c.text : this.c.dim}; font-weight: bold;${this.c.shadow}` }), { y_fill: false, y_align: St.Align.MIDDLE })
@@ -470,8 +783,8 @@ class Launcher {
             this.list.add(head)
         }
         for (let i = 0; i < apps.length; i += this.columns) {
-            let row = new St.BoxLayout()
-            for (let [id, app] of apps.slice(i, i + this.columns)) row.add(this.cell(id, app))
+            let row = new St.BoxLayout({ style: tiles ? "spacing: 10px; padding-bottom: 10px;" : "" })
+            for (let [id, app] of apps.slice(i, i + this.columns)) row.add(this.cell(id, app, tiles))
             this.list.add(row, { x_fill: false, x_align: St.Align.START })
         }
     }
@@ -501,12 +814,13 @@ class Launcher {
         })
     }
 
-    cellStyle(on) {
-        return `width: ${this.cfg.icon + 40}px; padding: 10px 6px; ${on ? this.shape(this.c.hover, 14) : "background-color: transparent;"}`
+    cellStyle(on, tile) {
+        let back = on ? this.shape(this.c.hover, tile ? 18 : 14) : tile ? this.shape(this.c.field, 18) : "background-color: transparent;"
+        return `width: ${this.cfg.icon + 40}px; padding: ${tile ? "14px 6px 8px 6px" : "10px 6px"}; ${back}`
     }
 
-    cell(id, app) {
-        let b = new St.Button({ reactive: true, style: this.cellStyle(false) })
+    cell(id, app, tile) {
+        let b = new St.Button({ reactive: true, style: this.cellStyle(false, tile) })
         b.set_button_mask(St.ButtonMask.ONE | St.ButtonMask.THREE)
         let box = new St.BoxLayout({ vertical: true })
         let icon = new St.Bin({ x_align: St.Align.MIDDLE, child: app.create_icon_texture(this.cfg.icon) })
@@ -521,7 +835,7 @@ class Launcher {
         box.add(label)
         b.set_child(box)
         let index = this.cells.length
-        this.cells.push({ button: b, id: id, app: app })
+        this.cells.push({ button: b, id: id, app: app, tile: tile })
         b.connect("notify::hover", () => { if (b.hover && !this.popup) this.select(index, true) })
         b.connect("clicked", (actor, button) => {
             if (button === 3) this.context(id, app)
@@ -534,10 +848,10 @@ class Launcher {
         if (!this.cells.length) { this.selected = -1; return }
         index = Math.min(Math.max(index, 0), this.cells.length - 1)
         let old = this.cells[this.selected]
-        if (old) old.button.set_style(this.cellStyle(false))
+        if (old) old.button.set_style(this.cellStyle(false, old.tile))
         this.selected = index
         let cell = this.cells[index]
-        cell.button.set_style(this.cellStyle(true))
+        cell.button.set_style(this.cellStyle(true, cell.tile))
         if (!byPointer) {       // keep it in view
             let adj = this.scroll.get_vscroll_bar().get_adjustment()
             let row = cell.button.get_parent(), alloc = row.get_allocation_box(), height = alloc.y2 - alloc.y1
@@ -655,6 +969,7 @@ class Launcher {
         if (key === Clutter.KEY_Escape) {
             if (this.popup) { this.popup.destroy(); this.popup = null }
             else if (typed) this.entry.set_text("")
+            else if (this.cfg.layout === "detailed" && this.view !== "home") this.setView("home")
             else this.close()
         } else if (key === Clutter.KEY_Return || key === Clutter.KEY_KP_Enter) {
             let cell = this.cells[this.selected]
@@ -689,6 +1004,7 @@ class Launcher {
 
     destroyActors() {
         let overlay = this.overlay
+        if (this.meter) { Mainloop.source_remove(this.meter); this.meter = 0 }
         this.overlay = null; this.popup = null; this.cells = []
         if (overlay) overlay.destroy()
     }

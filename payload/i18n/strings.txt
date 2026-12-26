@@ -3827,3 +3827,27 @@ Matte: đặc · Clear: nhìn xuyên, viền bắt sáng · Portal: hiện hình
 Matte: 不透明 · Clear: 透けて縁が光る · Portal: 壁紙を映す
 Matte：实心 · Clear：通透，边缘带光 · Portal：显示壁纸
 Matte: 불투명 · Clear: 비치며 가장자리가 빛남 · Portal: 배경화면 표시
+
+Layout
+Bố cục
+レイアウト
+布局
+레이아웃
+
+Default
+Mặc định
+標準
+默认
+기본
+
+Detailed
+Chi tiết
+詳細
+详细
+상세
+
+Detailed adds categories, often used apps, the computer's load, a calendar and recent files
+Chi tiết có thêm danh mục, app hay dùng, mức tải máy, lịch và tệp mở gần đây
+詳細では分類、よく使うアプリ、負荷、カレンダー、最近のファイルを追加
+详细布局增加分类、常用应用、系统负载、日历和最近文件
+상세에는 분류, 자주 쓰는 앱, 시스템 부하, 달력, 최근 파일이 추가됩니다
