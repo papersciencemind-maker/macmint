@@ -95,10 +95,19 @@ _launcher = []
 _livewall = []
 
 
+_lockscreen = []
+
+
 def livewall_kit():
     if not _livewall:
         _livewall.append(_script(os.path.join(HERE, "macmint-livewall"), "macmint_livewall"))
     return _livewall[0]
+
+
+def lockscreen_kit():
+    if not _lockscreen:
+        _lockscreen.append(_script(os.path.join(HERE, "macmint-lockscreen"), "macmint_lockscreen"))
+    return _lockscreen[0]
 
 
 def launcher_kit():
@@ -568,6 +577,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         # ---- pages
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
         pages = [("appearance", "Appearance", "applications-graphics-symbolic", 0, self.page_appearance),
+                 ("login", "Login window", "system-lock-screen-symbolic", 4, self.page_login),
                  ("menubar", "Menu bar", "view-list-symbolic", 1, self.page_menubar),
                  ("fonts", "Fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
@@ -819,6 +829,180 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         one_of(list(btns.values()))
         btns.get(active, next(iter(btns.values()))).set_active(True)
         return box, (lambda: next(k for k, b in btns.items() if b.get_active())), btns
+
+    # ------------------------------------------------------------------ Login window (the lock screen)
+    def page_login(self):
+        box = self.page("Login window")
+        kit = lockscreen_kit()
+        now = kit.get()
+        saver, session, power = ("org.cinnamon.desktop.screensaver", "org.cinnamon.desktop.session",
+                                 "org.cinnamon.settings-daemon.plugins.power")
+
+        def has(schema, key):
+            found = Gio.SettingsSchemaSource.get_default().lookup(schema, True)
+            return found is not None and found.has_key(key)
+
+        def keep(settings, *_):
+            Gio.Settings.sync()
+
+        def switch(title, schema, key, sub=None):
+            if not has(schema, key):
+                return None
+            s = Gio.Settings.new(schema)
+            w = Gtk.Switch(active=s.get_boolean(key))
+            w.connect("notify::active", lambda *_: (s.set_boolean(key, w.get_active()), keep(s)))
+            return self.row(title, w, sub)
+
+        def choice(title, schema, key, options, sub=None, number=True):
+            if not has(schema, key):
+                return None
+            s = Gio.Settings.new(schema)
+            current = str(s.get_value(key).unpack())
+            w = Gtk.ComboBoxText()
+            for value, label in options:
+                w.append(value, label)
+            if current not in dict(options):       # set by hand or elsewhere: shown as it is
+                w.append(current, f"{current} s" if number else current)
+            w.set_active_id(current)
+
+            def changed(*_):
+                value = w.get_active_id()
+                if value is None:
+                    return
+                if number:
+                    s.set_value(key, GLib.Variant("u", int(value)))
+                else:
+                    s.set_string(key, value)
+                keep(s)
+            w.connect("changed", changed)
+            return self.row(title, w, sub)
+
+        def font(title, key):
+            s = Gio.Settings.new(saver)
+            w = Gtk.FontButton(); w.set_use_font(False); w.set_font(s.get_string(key)); w.set_size_request(230, -1)
+            w.connect("font-set", lambda *_: (s.set_string(key, w.get_font()), keep(s)))
+            return self.row(title, w)
+
+        def put(rows):
+            self.card(box, [r for r in rows if r is not None])
+
+        # ---- what is behind
+        pending = [0]
+
+        def write():
+            pending[0] = 0
+            d = kit.get()
+            d.update(picture=now["picture"], dim=int(dim.get_value()), blur=int(blur.get_value()))
+            kit.put(d)
+            kit.apply()
+            return False
+
+        def later(*_):      # a slider moves through many values: written once it rests
+            if pending[0]:
+                GLib.source_remove(pending[0])
+            pending[0] = GLib.timeout_add(400, write)
+
+        name = Gtk.Label(); name.get_style_context().add_class("mm-sub"); name.set_ellipsize(3); name.set_max_width_chars(24)
+        choose = Gtk.Button(label="Choose…")
+        same = Gtk.Button(label="Same as desktop")
+
+        def show_name():
+            name.set_text(os.path.basename(now["picture"]))
+            name.set_visible(bool(now["picture"])); name.set_no_show_all(not now["picture"])
+            same.set_sensitive(bool(now["picture"]))
+
+        def pick(*_):
+            d = Gtk.FileChooserNative(title="Choose a picture", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            f = Gtk.FileFilter(); f.set_name("Pictures"); f.add_pixbuf_formats(); d.add_filter(f)
+            pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+            if pictures:
+                d.set_current_folder(pictures)
+            if d.run() == Gtk.ResponseType.ACCEPT:
+                now["picture"] = d.get_filename(); show_name(); write()
+            d.destroy()
+        choose.connect("clicked", pick)
+        same.connect("clicked", lambda *_: (now.update(picture=""), show_name(), write()))
+        buttons = Gtk.Box(spacing=8)
+        for w in (name, same, choose):
+            buttons.add(w)
+
+        def slider(key, high):
+            w = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, high, 1)
+            w.set_value(now[key]); w.set_size_request(180, -1); w.set_value_pos(Gtk.PositionType.RIGHT)
+            w.connect("format-value", lambda sc, v: f"{int(v)}%" if key == "dim" else str(int(v)))
+            w.connect("value-changed", later)
+            return w
+        dim, blur = slider("dim", 90), slider("blur", 30)
+
+        self.lock_video = Gtk.Switch()
+        r_video = self.row("Video wallpaper here too", self.lock_video, "The video chosen on the Wallpaper page, without sound")
+        self.sync_lock_video()
+        self.lock_video.connect("notify::active", lambda *_: self.set_lock_video(self.lock_video.get_active()))
+
+        lock = Gtk.Button(label="Lock now")
+        lock.connect("clicked", lambda *_: subprocess.Popen(["cinnamon-screensaver-command", "--lock"]))
+
+        self.section(box, "Background")
+        put([self.row("Picture", buttons), r_video,
+             self.row("Darken", dim, "Mint's own is 70%"),
+             self.row("Soften", blur, "Blurs a picture, not a video"),
+             self.row("Try it", lock, "Your password or fingerprint opens it again")])
+
+        minutes = [("0", "Never")] + [(str(m * 60), f"{m} min") for m in (1, 2, 3, 5, 10, 15, 30, 60)]
+        delays = [("0", "At once"), ("15", "15 s"), ("30", "30 s"), ("60", "1 min"), ("300", "5 min"), ("600", "10 min")]
+        self.section(box, "When it locks")
+        put([choice("Screen goes dark after", session, "idle-delay", minutes, "Without touching keyboard or mouse"),
+             switch("Lock when the screen has gone dark", saver, "lock-enabled"),
+             choice("Wait before locking", saver, "lock-delay", delays),
+             switch("Lock on suspend", power, "lock-on-suspend")])
+
+        self.section(box, "Clock and message")
+        times = [("%H:%M", "14:05"), ("%H:%M:%S", "14:05:09"), ("%l:%M %p", "2:05 PM")]
+        dates = [("%A %B %-e", "Sunday December 27"), ("%A, %-d %B", "Sunday, 27 December"),
+                 ("%-d %B %Y", "27 December 2026"), ("%d/%m/%Y", "27/12/2026")]
+        message = Gtk.Entry(width_chars=28)
+        store = Gio.Settings.new(saver)
+        message.set_text(store.get_string("default-message"))
+        message.connect("changed", lambda *_: (store.set_string("default-message", message.get_text()), keep(store)))
+        put([switch("Show the clock", saver, "show-clock"),
+             switch("Own time and date format", saver, "use-custom-format", "Off: as the rest of the desktop"),
+             choice("Time format", saver, "time-format", times, number=False),
+             choice("Date format", saver, "date-format", dates, number=False),
+             font("Clock font", "font-time"), font("Date font", "font-date"),
+             self.row("Message", message, "Shown on the locked screen"),
+             font("Message font", "font-message"),
+             switch("Ask for a message when I lock", saver, "ask-for-away-message")])
+
+        self.section(box, "On the screen")
+        put([switch("Clock and music wander about", saver, "floating-widgets", "Off: they stay in the middle"),
+             switch("Cover of the music playing", saver, "show-album-art"),
+             switch("Music controls", saver, "allow-media-control"),
+             switch("Battery and notices", saver, "show-info-panel"),
+             switch("Count of new notifications", saver, "show-notifications"),
+             switch("Keyboard shortcuts work", saver, "allow-keyboard-shortcuts"),
+             switch("Switch user button", saver, "user-switch-enabled"),
+             switch("On-screen keyboard", saver, "embedded-keyboard-enabled")])
+
+        greeter = Gtk.Button(label="Open…")
+        greeter.connect("clicked", lambda *_: subprocess.Popen(["lightdm-settings"]))
+        self.section(box, "At start-up")
+        put([self.row("The screen you log in on", greeter, "A different screen from the lock screen · Mint's own Login Window settings, asks for your password")
+             if shutil.which("lightdm-settings") else None,
+             self.row("Changes here take effect at once", None, "The next time the screen locks")])
+        return box
+
+    def sync_lock_video(self):
+        d = livewall_kit().get()
+        if hasattr(self, "lock_video"):
+            self.lock_video.set_sensitive(bool(d["video"]))
+            self.lock_video.set_active(bool(d["lock"]))
+        if getattr(self, "lock_switch", None) is not None and self.lock_switch.get_active() != bool(d["lock"]):
+            self.lock_switch.set_active(bool(d["lock"]))
+
+    def set_lock_video(self, on):
+        if bool(livewall_kit().get()["lock"]) != on:
+            livewall_kit().main(["--lock", "on" if on else "off"])
+            self.sync_lock_video()
 
     # ------------------------------------------------------------------ Appearance
     def page_appearance(self):
@@ -2771,6 +2955,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             batt = Gtk.Switch(active=bool(livewall_kit().get()["pause_battery"]))
             batt.connect("notify::active", lambda *_: livewall_kit().main(["--pause-battery", "on" if batt.get_active() else "off"]))
             r_batt = self.row("Rest on battery", batt, "Stop the video while unplugged, to save power")
+        self.lock_switch = Gtk.Switch(active=bool(livewall_kit().get()["lock"]))
+        self.lock_switch.connect("notify::active", lambda *_: self.set_lock_video(self.lock_switch.get_active()))
+        r_lock = self.row("Use as lock screen", self.lock_switch, "The video plays behind the lock screen too · more on the Login window page")
         r_tip = Gtk.Label(label="Tip: a video of 30 frames a second, no larger than your screen, plays best", xalign=0, wrap=True, margin=12)
         r_tip.get_style_context().add_class("mm-sub")
         kit = livewall_kit()
@@ -2795,7 +2982,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.wmode_before = mode
             for r in (r_delay, r_shuf):
                 self.vis(r, mode == "slide")      # each mode shows only its own options
-            for r in (r_rest, r_batt, r_fps, r_card, r_tip):
+            for r in (r_lock, r_rest, r_batt, r_fps, r_card, r_tip):
                 if r is not None:
                     self.vis(r, mode == "video")
             self.vis(r_fit, mode != "video")      # a video always fills the screen
@@ -2803,7 +2990,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             button.connect("toggled", self.on_wmode, mode)
             button.connect("toggled", sync)
         self._fold = False
-        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_rest, r_batt, r_fps, r_card, r_fit, r_tip) if r is not None])
+        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_lock, r_rest, r_batt, r_fps, r_card, r_fit, r_tip) if r is not None])
         self._fold = True
         sync()
         showing = livewall_kit().get()["video"] or self.sel_path
@@ -3086,12 +3273,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.show_preview(path)
         self.set_wmode("video")
         self.mark_thumb(path)
+        self.sync_lock_video()
 
     def stop_video(self):
         if not livewall_kit().get()["video"]:
             return False
         livewall_kit().off()
         self.keep_desktop()
+        self.sync_lock_video()
         return True
 
     def mark_thumb(self, path):

@@ -7,6 +7,7 @@
   macmint-livewall --pause-battery on|off   rest while the computer runs on its battery (default off)
   macmint-livewall --fps 0|15|24|30         at most that many pictures a second (0: as the video has; default 30)
   macmint-livewall --card auto|second       which graphics card does the work, where there are two
+  macmint-livewall --lock on|off            show the video on the lock screen too (default off)
   macmint-livewall --restart      start the player again (after an update)
   macmint-livewall --status       print the settings
   macmint-livewall --daemon       the player itself (started by --set and at login)
@@ -48,7 +49,7 @@ LOOK = """(function () {
     }
     return covered
 })()"""
-DEFAULT = {"video": "", "last": "", "pause_covered": True, "pause_battery": False, "fps": 30, "card": "auto", "before": "", "slideshow_before": False}
+DEFAULT = {"video": "", "last": "", "pause_covered": True, "pause_battery": False, "lock": False, "fps": 30, "card": "auto", "before": "", "slideshow_before": False}
 
 
 def get():
@@ -117,6 +118,7 @@ def set_video(video):
         Gio.Settings.sync()
     d["video"] = d["last"] = video
     save(d)
+    lockscreen()
     os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
     with open(AUTOSTART, "w") as f:
         f.write("[Desktop Entry]\nType=Application\nName=MacMint video wallpaper\nExec=macmint-livewall --daemon\n"
@@ -139,6 +141,7 @@ def off():
         Gio.Settings.sync()
     d.update(video="", before="")
     save(d)
+    lockscreen()
     return 0
 
 
@@ -257,6 +260,12 @@ def back_to_first_card():
     os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), "--daemon"])
 
 
+def lockscreen():
+    """The lock screen is hooked in only while there is something for it to show."""
+    helper = os.path.join(os.path.dirname(os.path.realpath(__file__)), "macmint-lockscreen")
+    return subprocess.run([helper, "--apply"]).returncode if os.path.exists(helper) else 0
+
+
 def restart():
     """After an update: the running player is still the old one."""
     if get()["video"]:
@@ -265,24 +274,38 @@ def restart():
     return 0
 
 
-def daemon():
+def screen_off():
+    """Has the screen been switched off to save power?"""
+    try:
+        return "Monitor is Off" in subprocess.run(["xset", "q"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def daemon(plug=None):
+    """The player: a window under the icons on every monitor, or - given plug = (window id, width, height, dim) -
+    one picture inside another program's window (the lock screen)."""
     os.makedirs(MM, exist_ok=True)
-    lock = open(LOCK, "w")
-    for _ in range(30):         # the one being replaced may still be closing
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            break
-        except OSError:
-            GLib.usleep(100000)
-    else:
-        return 0
+    if plug is None:
+        lock = open(LOCK, "w")
+        for _ in range(30):         # the one being replaced may still be closing
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                GLib.usleep(100000)
+        else:
+            return 0
     d = get()
     if not os.path.isfile(d["video"]):
         return 1
-    with open(PID, "w") as f:
-        f.write(str(os.getpid()))
-    # (set by back_to_first_card: the other card was tried in this session and could not play)
-    second = use_second_card() if d["card"] == "second" and not os.environ.get("MACMINT_LIVEWALL_CARD_FAILED") else None
+    second = None
+    if plug is None:
+        with open(PID, "w") as f:
+            f.write(str(os.getpid()))
+        # (set by back_to_first_card: the other card was tried in this session and could not play)
+        if d["card"] == "second" and not os.environ.get("MACMINT_LIVEWALL_CARD_FAILED"):
+            second = use_second_card()
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
@@ -326,13 +349,14 @@ def daemon():
             sink.set_property("throttle-time", int(Gst.SECOND / (d["fps"] + 0.5)))
         play.connect("about-to-finish", lambda p: p.set_property("uri", uri))     # round again without a gap
 
-        win = Gtk.Window(title="MacMint video wallpaper")
-        win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
-        win.set_decorated(False)
-        win.set_accept_focus(False)
-        win.set_skip_taskbar_hint(True)
-        win.set_skip_pager_hint(True)
-        win.stick()
+        win = Gtk.Window(title="MacMint video wallpaper") if plug is None else Gtk.Plug.new(plug[0])
+        if plug is None:
+            win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+            win.set_decorated(False)
+            win.set_accept_focus(False)
+            win.set_skip_taskbar_hint(True)
+            win.set_skip_pager_hint(True)
+            win.stick()
         view = sink.get_property("widget")
         # fill the screen, cutting what sticks out: a picture larger than the window, placed in its middle. The
         # frames go straight to the graphics card - nothing is copied or cut on the processor
@@ -343,11 +367,22 @@ def daemon():
         view.set_size_request(width, height)
         frame_ = Gtk.Layout()
         frame_.put(view, (geo.width - width) // 2, (geo.height - height) // 2)
-        win.add(frame_)
-        win.move(geo.x, geo.y)
-        win.set_size_request(geo.width, geo.height)
-        win.show_all()
-        win.get_window().lower()                 # under the desktop icons (see TO_BOTTOM too)
+        if plug is None:
+            win.add(frame_)
+            win.move(geo.x, geo.y)
+            win.set_size_request(geo.width, geo.height)
+            win.show_all()
+            win.get_window().lower()             # under the desktop icons (see TO_BOTTOM too)
+        else:
+            over, shade = Gtk.Overlay(), Gtk.DrawingArea()      # darkened as much as the lock screen's picture
+            shade.connect("draw", lambda w, cr: (cr.set_source_rgba(0, 0, 0, plug[3] / 100), cr.paint(), False)[2])
+            over.add(frame_)
+            over.add_overlay(shade)
+            win.add(over)
+            win.set_size_request(geo.width, geo.height)
+            win.connect("delete-event", lambda *_: Gtk.main_quit())
+            win.connect("destroy", lambda *_: Gtk.main_quit())      # unlocked: the window we are in is gone
+            win.show_all()
 
         def message(bus, m):
             if m.type == Gst.MessageType.EOS:
@@ -368,6 +403,11 @@ def daemon():
             play.set_state(Gst.State.NULL)
             win.destroy()
         del players[:]
+        if plug is not None:
+            geo = Gdk.Rectangle()
+            geo.x, geo.y, geo.width, geo.height = 0, 0, plug[1], plug[2]
+            make(geo)
+            return
         for i in range(display.get_n_monitors()):
             make(display.get_monitor(i).get_geometry())
 
@@ -384,6 +424,8 @@ def daemon():
 
     resting = [False]                            # a player is paused because a window covers it
 
+    dark = [False]
+
     def apply():
         settings = get()
         unplugged = settings["pause_battery"] and on_battery()
@@ -392,12 +434,17 @@ def daemon():
             scale = display.get_monitor(0).get_scale_factor() or 1
             hidden = settings["pause_covered"] and (p[2].x * scale, p[2].y * scale) in covered
             resting[0] = resting[0] or hidden
-            want = not (locked[0] or unplugged or hidden)
+            want = not (locked[0] or unplugged or hidden or dark[0])
             if want != p[3]:
                 p[3] = want
                 p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
 
     def watch():
+        if plug is not None:                    # on the lock screen: rest only on battery, or with the screen off
+            dark[0] = screen_off()
+            apply()
+            GLib.timeout_add(2000, watch)
+            return False
         if session is not None:
             session.call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", (LOOK,)),
                          None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, looked)
@@ -408,9 +455,12 @@ def daemon():
         return False
 
     build()
-    screen.connect("monitors-changed", build)
-    screen.connect("size-changed", build)
+    if plug is None:
+        screen.connect("monitors-changed", build)
+        screen.connect("size-changed", build)
     try:
+        if plug is not None:
+            raise GLib.Error("not needed")
         session = bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         bus.signal_subscribe(None, "org.cinnamon.ScreenSaver", "ActiveChanged", None, None, Gio.DBusSignalFlags.NONE,
                              lambda *a: locked.__setitem__(0, bool(a[5].unpack()[0])))
@@ -449,6 +499,13 @@ def main(a):
         d["card"] = a[1]
         save(d)
         return restart()
+    if a[:1] == ["--lock"] and a[1:] in (["on"], ["off"]):
+        d = get()
+        d["lock"] = a[1] == "on"
+        save(d)
+        return lockscreen()
+    if a[:1] == ["--plug"] and len(a) == 5:
+        return daemon(tuple(int(x) for x in a[1:]))
     if a == ["--restart"]:
         return restart()
     if a == ["--status"]:

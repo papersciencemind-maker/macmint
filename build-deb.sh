@@ -14,6 +14,7 @@ install -m755 "$HERE/bin/macmint-buttons" "$P/usr/bin/macmint-buttons"
 install -m755 "$HERE/bin/macmint-panelbg" "$P/usr/bin/macmint-panelbg"
 install -m755 "$HERE/bin/macmint-launcher" "$P/usr/bin/macmint-launcher"
 install -m755 "$HERE/bin/macmint-livewall" "$P/usr/bin/macmint-livewall"
+install -m755 "$HERE/bin/macmint-lockscreen" "$P/usr/bin/macmint-lockscreen"
 install -Dm644 "$HERE/payload/extras/macmint-pin.nemo_action" "$P/usr/share/nemo/actions/macmint-pin.nemo_action"
 install -m755 "$HERE/bin/macmint-update" "$P/usr/bin/macmint-update"
 install -m755 "$HERE/bin/macmint-shelf" "$P/usr/bin/macmint-shelf"
@@ -53,7 +54,7 @@ Version: $VER
 Architecture: all
 Maintainer: MacMint <noreply@example.invalid>
 Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, dconf-cli, cinnamon, libglib2.0-bin, fontconfig
-Recommends: fonts-inter, papirus-icon-theme, python3-pil, libnotify-bin, policykit-1, poppler-utils, unrar, p7zip-full, gir1.2-gtksource-4, gstreamer1.0-gtk3, gstreamer1.0-plugins-good, gstreamer1.0-libav, gir1.2-gstreamer-1.0, ffmpeg
+Recommends: fonts-inter, papirus-icon-theme, python3-pil, libnotify-bin, policykit-1, poppler-utils, unrar, p7zip-full, gir1.2-gtksource-4, gstreamer1.0-gtk3, gstreamer1.0-plugins-good, gstreamer1.0-libav, gir1.2-gstreamer-1.0, ffmpeg, x11-xserver-utils
 Suggests: wavedock, glassdeck, glimmer
 Section: x11
 Priority: optional

@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""macmint-lockscreen — Mint's lock screen with a video or a picture of its own.
+
+  macmint-lockscreen --apply    hook it in, or take it out again, as the settings ask
+  macmint-lockscreen --off      take it out and forget the settings
+  macmint-lockscreen --set picture=FILE dim=0..90 blur=0..30
+  macmint-lockscreen --status   print the settings
+  (without arguments: run the lock screen; this is what the desktop starts)
+
+Nothing of the system is changed. A file in your home folder tells the session to start the lock screen through
+here; this runs Mint's own lock screen, which alone asks for and checks the password, and only changes what is
+behind it. A video plays in a separate process, so a fault in the player cannot touch the lock. Anything that
+goes wrong here ends in Mint's lock screen as it was.
+"""
+import json, os, subprocess, sys
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
+MM = os.path.join(CONF, "macmint")
+FILE = os.path.join(MM, "lockscreen.json")
+SERVICE = os.path.join(DATA, "dbus-1", "services", "org.cinnamon.ScreenSaver.service")
+SYSTEM = "/usr/share/cinnamon-screensaver"
+ORIGINAL = "/usr/bin/cinnamon-screensaver"
+LIBS = "/usr/libexec/cinnamon-screensaver"
+DEFAULT = {"picture": "", "dim": 70, "blur": 0}     # 70% is how dark Mint's lock screen makes the wallpaper
+MARK = "# MacMint: lock screen"
+
+
+def read(path, fallback):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return fallback
+
+
+def clean(d):
+    out = dict(DEFAULT)
+    if isinstance(d, dict):
+        if isinstance(d.get("picture"), str):
+            out["picture"] = d["picture"]
+        for key, high in (("dim", 90), ("blur", 30)):
+            try:
+                out[key] = min(max(int(d[key]), 0), high)
+            except (KeyError, TypeError, ValueError):
+                pass
+    return out
+
+
+def get():
+    return clean(read(FILE, {}))
+
+
+def put(d):
+    os.makedirs(MM, exist_ok=True)
+    with open(FILE + ".tmp", "w") as f:
+        json.dump(clean(d), f)
+    os.replace(FILE + ".tmp", FILE)
+
+
+def video():
+    """The video to show on the lock screen, if one is on and asked for there."""
+    d = read(os.path.join(MM, "livewall.json"), {})
+    return d["video"] if d.get("lock") and d.get("video") and os.path.isfile(d["video"]) else ""
+
+
+def needed():
+    return bool(video()) or get() != DEFAULT
+
+
+def apply():
+    """Write or remove the line that makes the session start the lock screen through here."""
+    mine = False
+    try:
+        with open(SERVICE) as f:
+            mine = MARK in f.read()
+    except OSError:
+        pass
+    if needed():
+        if os.path.exists(SERVICE) and not mine:
+            print("another program has its own lock screen service: " + SERVICE, file=sys.stderr)
+            return 1
+        me = os.path.realpath(__file__)
+        os.makedirs(os.path.dirname(SERVICE), exist_ok=True)
+        with open(SERVICE + ".tmp", "w") as f:
+            # should MacMint be removed, the same line still starts Mint's lock screen
+            f.write(f"{MARK}\n[D-BUS Service]\nName=org.cinnamon.ScreenSaver\n"
+                    f"Exec=/bin/sh -c \"test -x '{me}' && exec '{me}'; exec {ORIGINAL}\"\n")
+        os.replace(SERVICE + ".tmp", SERVICE)
+    elif mine:
+        os.remove(SERVICE)
+    else:
+        return 0
+    reload()
+    return 0
+
+
+def reload():
+    """Tell the session about the change, and let an idle lock screen program go (never one that is locking)."""
+    def call(*a):
+        try:
+            return subprocess.run(["gdbus", "call", "--session", *a], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    call("-d", "org.freedesktop.DBus", "-o", "/org/freedesktop/DBus", "-m", "org.freedesktop.DBus.ReloadConfig")
+    name = ["-d", "org.freedesktop.DBus", "-o", "/org/freedesktop/DBus", "-m", "org.freedesktop.DBus.NameHasOwner", "org.cinnamon.ScreenSaver"]
+    if "true" in call(*name):
+        saver = ["-d", "org.cinnamon.ScreenSaver", "-o", "/org/cinnamon/ScreenSaver"]
+        if "false" in call(*saver, "-m", "org.cinnamon.ScreenSaver.GetActive"):
+            call(*saver, "-m", "org.cinnamon.ScreenSaver.Quit")
+
+
+def soften(pixbuf, amount, how):
+    """Blurred by shrinking and growing again, no extra library. Growing by no more than a third at a time is
+    what keeps it smooth: stretched back in one go it shows as squares."""
+    width, height = pixbuf.get_width(), pixbuf.get_height()
+    k = 1 + amount * 0.8
+    w, h = max(16, int(width / k)), max(16, int(height / k))
+    small = pixbuf
+    while small.get_width() > 2 * w:
+        small = small.scale_simple(small.get_width() // 2, small.get_height() // 2, how)
+    small = small.scale_simple(w, h, how)
+    while small.get_width() < width:
+        small = small.scale_simple(min(width, int(small.get_width() * 1.3) + 1), min(height, int(small.get_height() * 1.3) + 1), how)
+    return small.scale_simple(width, height, how)
+
+
+# ---- inside the lock screen -------------------------------------------------------------------------------
+
+def patch():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("GdkX11", "3.0")
+    gi.require_version("CScreensaver", "1.0")
+    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+    import monitorView, singletons
+
+    settings = get()
+
+    def shade(self, widget, cr):
+        cr.set_source_rgba(0.0, 0.0, 0.0, settings["dim"] / 100)
+        cr.paint()
+        return False
+    monitorView.WallpaperStack.shade_wallpaper = shade
+
+    if settings["picture"] or settings["blur"]:
+        backgrounds = singletons.Backgrounds
+        theirs = backgrounds.create_and_set_gtk_image
+
+        def picture(image, width, height):
+            path = settings["picture"]
+            if not path:        # only blurred: the desktop's own picture
+                from gi.repository import Gio
+                uri = Gio.Settings.new("org.cinnamon.desktop.background").get_string("picture-uri")
+                path = GLib.filename_from_uri(uri)[0] if uri.startswith("file://") else ""
+            try:
+                _, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
+                zoom = max(width / w, height / h)
+                big = GdkPixbuf.Pixbuf.new_from_file_at_size(path, round(w * zoom), round(h * zoom))
+                cut = big.new_subpixbuf((big.get_width() - width) // 2, (big.get_height() - height) // 2, width, height)
+                if settings["blur"]:
+                    cut = soften(cut, settings["blur"], GdkPixbuf.InterpType.BILINEAR)
+                image.set_from_pixbuf(cut)
+            except Exception:
+                theirs(image, width, height)
+        backgrounds.create_and_set_gtk_image = picture
+
+    film = video()
+    if film:
+        player = os.path.join(os.path.dirname(os.path.realpath(__file__)), "macmint-livewall")
+        env = {k: v for k, v in os.environ.items() if k not in ("LD_LIBRARY_PATH", "GI_TYPELIB_PATH")}
+        made = monitorView.MonitorView.__init__
+
+        def with_video(self, index):
+            made(self, index)
+            try:
+                stack = self.wallpaper_stack
+                socket = Gtk.Socket()
+                over = Gtk.Overlay()
+                self.remove(stack)
+                over.add(stack)
+                over.add_overlay(socket)
+                self.add(over)
+                running = []
+
+                def start(*_):
+                    if running:
+                        return
+                    rect = self.rect
+                    running.append(subprocess.Popen(
+                        [sys.executable, player, "--plug", str(socket.get_id()), str(rect.width), str(rect.height),
+                         str(settings["dim"])], env=env, stdin=subprocess.DEVNULL))
+                    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, running[0].pid, lambda *_: None)
+
+                def stop(*_):
+                    for p in running:
+                        try:
+                            p.terminate()
+                        except OSError:
+                            pass
+                socket.connect("realize", start)
+                socket.connect("destroy", stop)
+                socket.connect("plug-removed", lambda s: (s.hide(), True)[1])   # the player died: the picture again
+                over.show_all()
+            except Exception as e:
+                print("MacMint: no video on the lock screen: %s" % e, flush=True)
+        monitorView.MonitorView.__init__ = with_video
+
+
+def run(args):
+    if os.environ.get("XDG_SESSION_TYPE") == "wayland" or not os.path.isdir(SYSTEM):
+        os.execv(ORIGINAL, [ORIGINAL] + args)
+    if os.environ.get("LD_LIBRARY_PATH") != LIBS:       # must be set before Python starts
+        env = dict(os.environ, LD_LIBRARY_PATH=LIBS, GI_TYPELIB_PATH=LIBS + "/girepository-1.0")
+        os.execve(sys.executable, [sys.executable, os.path.realpath(__file__)] + args, env)
+    main = os.path.join(SYSTEM, "cinnamon-screensaver-main.py")
+    try:
+        sys.path.insert(0, SYSTEM)
+        sys.dont_write_bytecode = True
+        import runpy
+        try:
+            patch()
+        except Exception as e:
+            print("MacMint: the lock screen as Mint has it (%s)" % e, flush=True)
+        sys.argv = [main] + args
+        runpy.run_path(main, run_name="__main__")
+    except Exception as e:      # whatever happens, there must be a lock screen
+        print("MacMint: starting Mint's lock screen instead (%s)" % e, flush=True)
+        os.environ.pop("LD_LIBRARY_PATH", None)
+        os.execv(ORIGINAL, [ORIGINAL] + args)
+
+
+def main(a):
+    if a == ["--apply"]:
+        return apply()
+    if a == ["--off"]:
+        put(DEFAULT)
+        try:
+            d = read(os.path.join(MM, "livewall.json"), {})
+            if d.get("lock"):
+                d["lock"] = False
+                with open(os.path.join(MM, "livewall.json"), "w") as f:
+                    json.dump(d, f)
+        except OSError:
+            pass
+        return apply()
+    if a[:1] == ["--set"]:
+        d = get()
+        for item in a[1:]:
+            key, _, value = item.partition("=")
+            d[key] = value
+        put(d)
+        return apply()
+    if a == ["--status"]:
+        print(json.dumps(dict(get(), video=video(), hooked=os.path.exists(SERVICE))))
+        return 0
+    if a[:1] and a[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    return run(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -4001,3 +4001,303 @@ Menu mờ dần và phóng nhẹ, các app phía dưới hiện nối tiếp · 
 メニューがフェードして拡大し、下のアプリが続いて表示・オフ：すべて一度に表示
 菜单淡入并放大，下方应用依次出现 · 关闭：一次全部显示
 메뉴가 서서히 커지며 나타나고 아래 앱이 이어서 표시 · 끄면: 한 번에 모두 표시
+
+Login window
+Màn hình khóa
+ロック画面
+锁屏
+잠금 화면
+
+Picture
+Hình
+画像
+图片
+그림
+
+Choose…
+Chọn…
+選択…
+选择…
+선택…
+
+Same as desktop
+Như desktop
+デスクトップと同じ
+同桌面
+바탕 화면과 동일
+
+Video wallpaper here too
+Video nền ở đây nữa
+ここでも動画壁紙
+锁屏也用视频壁纸
+여기도 동영상 배경
+
+The video chosen on the Wallpaper page, without sound
+Video đã chọn ở trang Wallpaper, không có tiếng
+壁紙ページで選んだ動画（無音）
+壁纸页面所选视频，无声
+배경화면 페이지에서 고른 동영상, 소리 없음
+
+Darken
+Làm tối
+暗くする
+调暗
+어둡게
+
+Mint's own is 70%
+Mặc định của Mint là 70%
+Mint の標準は70%
+Mint 默认 70%
+Mint 기본값은 70%
+
+Soften
+Làm mờ
+ぼかし
+柔化
+흐림
+
+Blurs a picture, not a video
+Làm mờ hình, không áp dụng cho video
+画像のみぼかします（動画は対象外）
+仅模糊图片，不作用于视频
+그림만 흐리게 하며 동영상은 제외
+
+Lock now
+Khóa ngay
+今すぐロック
+立即锁定
+지금 잠그기
+
+Your password or fingerprint opens it again
+Mở lại bằng mật khẩu hoặc vân tay
+パスワードか指紋で解除します
+用密码或指纹解锁
+암호 또는 지문으로 해제
+
+When it locks
+Khi nào khóa
+ロックするタイミング
+何时锁定
+잠그는 시점
+
+Screen goes dark after
+Tắt màn hình sau
+画面が暗くなるまで
+屏幕变暗时间
+화면이 꺼지는 시간
+
+Without touching keyboard or mouse
+Không chạm bàn phím hay chuột
+キーボードやマウスに触れない間
+未操作键盘鼠标时
+키보드와 마우스를 만지지 않을 때
+
+Never
+Không bao giờ
+しない
+从不
+안 함
+
+Lock when the screen has gone dark
+Khóa khi màn hình đã tắt
+画面が暗くなったらロック
+屏幕变暗后锁定
+화면이 꺼지면 잠금
+
+Wait before locking
+Chờ trước khi khóa
+ロックまでの猶予
+锁定前等待
+잠그기 전 대기
+
+At once
+Ngay lập tức
+すぐに
+立即
+즉시
+
+Lock on suspend
+Khóa khi ngủ (suspend)
+サスペンド時にロック
+挂起时锁定
+절전 시 잠금
+
+Clock and message
+Đồng hồ và lời nhắn
+時計とメッセージ
+时钟与留言
+시계와 메시지
+
+Show the clock
+Hiện đồng hồ
+時計を表示
+显示时钟
+시계 표시
+
+Own time and date format
+Định dạng giờ, ngày riêng
+独自の時刻と日付の形式
+自定义时间日期格式
+별도의 시간·날짜 형식
+
+Off: as the rest of the desktop
+Tắt: giống phần còn lại của desktop
+オフ：デスクトップと同じ
+关闭：与桌面一致
+끄면: 바탕 화면과 동일
+
+Time format
+Kiểu giờ
+時刻の形式
+时间格式
+시간 형식
+
+Date format
+Kiểu ngày
+日付の形式
+日期格式
+날짜 형식
+
+Clock font
+Font đồng hồ
+時計のフォント
+时钟字体
+시계 글꼴
+
+Date font
+Font ngày
+日付のフォント
+日期字体
+날짜 글꼴
+
+Message
+Lời nhắn
+メッセージ
+留言
+메시지
+
+Shown on the locked screen
+Hiện trên màn hình khóa
+ロック画面に表示
+显示在锁屏上
+잠금 화면에 표시
+
+Message font
+Font lời nhắn
+メッセージのフォント
+留言字体
+메시지 글꼴
+
+Ask for a message when I lock
+Hỏi lời nhắn mỗi khi khóa
+ロック時にメッセージを尋ねる
+锁定时询问留言
+잠글 때 메시지 묻기
+
+On the screen
+Trên màn hình
+画面の表示
+屏幕内容
+화면 표시 항목
+
+Clock and music wander about
+Đồng hồ và nhạc trôi quanh
+時計と音楽を移動させる
+时钟和音乐浮动
+시계와 음악이 떠다님
+
+Off: they stay in the middle
+Tắt: đứng yên
+オフ：固定表示
+关闭：固定不动
+끄면: 고정
+
+Cover of the music playing
+Bìa nhạc đang phát
+再生中の曲のジャケット
+正在播放的封面
+재생 중인 음악 표지
+
+Music controls
+Nút điều khiển nhạc
+音楽の操作
+音乐控制
+음악 컨트롤
+
+Battery and notices
+Pin và thông báo
+バッテリーと通知
+电量与提示
+배터리와 알림
+
+Count of new notifications
+Số thông báo mới
+新しい通知の数
+新通知数量
+새 알림 수
+
+Keyboard shortcuts work
+Phím tắt vẫn dùng được
+ショートカットを有効化
+键盘快捷键可用
+단축키 사용
+
+Switch user button
+Nút đổi người dùng
+ユーザー切り替えボタン
+切换用户按钮
+사용자 전환 버튼
+
+On-screen keyboard
+Bàn phím ảo
+スクリーンキーボード
+屏幕键盘
+화면 키보드
+
+At start-up
+Lúc khởi động
+起動時
+开机时
+시작 시
+
+The screen you log in on
+Màn hình đăng nhập
+ログインする画面
+登录界面
+로그인 화면
+
+A different screen from the lock screen · Mint's own Login Window settings, asks for your password
+Khác với màn hình khóa · mở cài đặt Login Window của Mint, cần nhập mật khẩu
+ロック画面とは別の画面・Mint のログイン画面設定（パスワードが必要）
+与锁屏不同 · Mint 自带的登录窗口设置，需要密码
+잠금 화면과 다른 화면 · Mint의 로그인 창 설정, 암호 필요
+
+Open…
+Mở…
+開く…
+打开…
+열기…
+
+Changes here take effect at once
+Thay đổi ở đây có hiệu lực ngay
+ここの変更はすぐに反映
+此处更改立即生效
+여기의 변경은 바로 적용
+
+The next time the screen locks
+Từ lần khóa màn hình tiếp theo
+次に画面をロックしたときから
+下次锁屏时生效
+다음에 화면을 잠글 때부터
+
+Use as lock screen
+Dùng làm màn hình khóa
+ロック画面にも使う
+用作锁屏
+잠금 화면으로 사용
+
+The video plays behind the lock screen too · more on the Login window page
+Video phát cả trên màn hình khóa · chỉnh thêm ở trang Màn hình khóa
+ロック画面でも動画を再生・詳細はロック画面ページ
+锁屏时也播放视频 · 更多设置见锁屏页面
+잠금 화면에서도 동영상 재생 · 자세한 설정은 잠금 화면 페이지

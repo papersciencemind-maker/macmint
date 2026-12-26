@@ -130,6 +130,8 @@ snap_restore(){
   [ -n "$ac" ] && "$ac" off || true   # a snapshot that had the block brings it back with its files
   local lw="$SELF_DIR/macmint-livewall"; [ -x "$lw" ] || lw="$(command -v macmint-livewall || true)"
   [ -n "$lw" ] && "$lw" --off || true   # a video wallpaper stops; the snapshot's own picture comes with its settings
+  local ls_="$SELF_DIR/macmint-lockscreen"; [ -x "$ls_" ] || ls_="$(command -v macmint-lockscreen || true)"
+  [ -n "$ls_" ] && "$ls_" --off || true   # the lock screen as Mint has it
   rm -rf "$HOME/.config/cinnamon/spices"
   tar -C "$HOME" -xzf "$d/files.tar.gz" 2>/dev/null || true
   dconf reset -f /org/cinnamon/
