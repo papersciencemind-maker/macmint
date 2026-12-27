@@ -2867,9 +2867,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
     def mediadeck_load(self):
         try:
-            return {"size": "medium", "style": "artwork", **json.load(open(self.MEDIADECK_CFG))}
+            d = {"size": "medium", "style": "artwork", **json.load(open(self.MEDIADECK_CFG))}
         except (OSError, ValueError, TypeError):
-            return {"size": "medium", "style": "artwork"}
+            d = {"size": "medium", "style": "artwork"}
+        d["style"] = {"glass": "clear", "solid": "matte"}.get(d["style"], d["style"])   # names before Media Deck 2.2
+        return d
 
     def mediadeck_set(self, key, val):
         if running("bin/media-deck"):            # the running widget applies and saves it
@@ -3826,8 +3828,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             return self.sub_card([self.row("Open Lumi", b, "Right-click a picture for Open with, Mark up and Edit."), self.update_row("lumi")])
         if key == "media-deck":
             d = self.mediadeck_load(); rows = []
-            for k, label, choices in (("size", "Size", (("small", "Small"), ("medium", "Medium"), ("large", "Large"))),
-                                      ("style", "Style", (("artwork", "Cover colours"), ("glass", "Glass"), ("solid", "Solid")))):
+            for k, label, choices in (("size", "Layout", (("small", "Square"), ("medium", "Horizontal"), ("tall", "Vertical"), ("large", "Vertical, large"))),
+                                      ("style", "Style", (("artwork", "Cover colours"), ("clear", "Clear"), ("matte", "Matte")))):
                 c = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
                 for val, name in choices:
                     c.append(val, name)
@@ -3837,6 +3839,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             b = Gtk.Button(label="Open Shortcuts", valign=Gtk.Align.CENTER); b.get_style_context().add_class("mm-soft")
             b.connect("clicked", lambda *_: self.side.select_row(next(r for r in self.side.get_children() if r.key == "shortcuts")))
             rows.append(self.row("Shortcut key", b, "Give show / hide a key under Shortcuts, in MacMint apps."))
+            a = Gtk.Button(label="Open Media Deck settings", valign=Gtk.Align.CENTER); a.get_style_context().add_class("mm-soft")
+            a.connect("clicked", lambda *_: self.open_app_settings(["media-deck", "--settings"]) if shutil.which("media-deck") else None)
+            rows.append(self.row("All Media Deck settings", a, "Player, scale, light or dark, tint and more."))
             return self.sub_card(rows + [self.update_row("media-deck")])
         if key == "syspulse":
             b = Gtk.Button(label="Open SysPulse"); b.get_style_context().add_class("mm-soft")

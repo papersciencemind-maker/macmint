@@ -4806,29 +4806,11 @@ Media Deck：ログイン時の起動を変更できませんでした。
 Media Deck：无法更改登录时启动设置。
 Media Deck: 로그인 시 시작 설정을 바꿀 수 없습니다.
 
-Small
-Nhỏ
-小
-小
-작게
-
-Large
-Lớn
-大
-大
-크게
-
 Cover colours
 Màu theo ảnh bìa
 カバーの色
 封面颜色
 커버 색상
-
-Solid
-Đặc
-不透明
-纯色
-단색
 
 Open Shortcuts
 Mở Phím tắt
@@ -4847,3 +4829,45 @@ Now playing (Media Deck)
 再生中（Media Deck）
 正在播放（Media Deck）
 지금 재생 중(Media Deck)
+
+Square
+Vuông
+正方形
+方形
+정사각형
+
+Horizontal
+Ngang
+横型
+横向
+가로
+
+Vertical
+Dọc
+縦型
+竖向
+세로
+
+Vertical, large
+Dọc, lớn
+縦型（大）
+竖向（大）
+세로 (크게)
+
+Open Media Deck settings
+Mở cài đặt Media Deck
+Media Deck の設定を開く
+打开 Media Deck 设置
+Media Deck 설정 열기
+
+All Media Deck settings
+Toàn bộ cài đặt Media Deck
+Media Deck のすべての設定
+全部 Media Deck 设置
+Media Deck의 모든 설정
+
+Player, scale, light or dark, tint and more.
+Trình phát, tỉ lệ, sáng hay tối, độ phủ màu và nhiều hơn.
+プレーヤー、拡大率、ライト／ダーク、色合いなど。
+播放器、缩放、浅色或深色、色调等。
+플레이어, 배율, 밝게/어둡게, 색조 등.
