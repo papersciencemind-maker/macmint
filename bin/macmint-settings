@@ -2220,6 +2220,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         theme, self.get_ltheme, tbtns = self.segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], now["theme"])
         look, self.get_llook, kbtns = self.segmented([("matte", "Matte"), ("clear", "Clear"), ("portal", "Portal")], now["style"])
         layout, self.get_llayout, ybtns = self.segmented([("default", "Default"), ("detailed", "Detailed")], now["layout"])
+        ink, self.get_link, ibtns = self.segmented([("auto", "Auto"), ("white", "White"), ("black", "Black")], now["ink"])
+        self.l_auto = Gtk.Switch(active=now["auto_tint"])
         self.l_clear = Gtk.Switch(active=now["clear_dark"])
         self.l_ready = Gtk.Switch(active=now["ready"])
         self.l_anim = Gtk.Switch(active=now["animation"])
@@ -2244,6 +2246,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.row("Style of the panel", look, "Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
                 self.row("Clear in Dark mode", self.l_clear, "Switch to Clear by itself whenever the desktop is dark"),
                 self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
+                self.row("Text colour", ink, "Auto: black letters only where everything behind is light, white otherwise"),
+                self.row("Adjust tint by itself", self.l_auto, "Deepens the tint when the wallpaper or video behind would make the letters hard to read"),
                 self.row("Width", self.l_width), self.row("Height", self.l_height),
                 self.row("Icon size", self.l_icon), self.row("Search box size", self.l_search),
                 self.row("Keep the menu ready", self.l_ready, "Built once, then only shown: appears a little sooner, and a video wallpaper stops for less time · uses a little more memory, and is built anew after a change"),
@@ -2262,18 +2266,22 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             self.vis(rows[5], own and self.get_llook() == "matte")
             self.vis(rows[6], own and self.get_llook() != "matte")
             for r in rows[7:9]:
+                self.vis(r, own and self.get_llook() == "portal")
+            for r in rows[9:11]:
                 self.vis(r, self.get_lmode() == "grid")
-        for b in [*lbtns.values(), *tbtns.values(), *kbtns.values(), *ybtns.values()]:
+        for b in [*lbtns.values(), *tbtns.values(), *kbtns.values(), *ybtns.values(), *ibtns.values()]:
             b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_launcher()))
         self.l_clear.connect("notify::active", lambda *_: self.preview_launcher())
         self.l_ready.connect("notify::active", lambda *_: self.preview_launcher())
         self.l_anim.connect("notify::active", lambda *_: self.preview_launcher())
+        self.l_auto.connect("notify::active", lambda *_: self.preview_launcher())
         GLib.idle_add(lambda: sync() and False)
 
     def launcher_value(self):
         return {"mode": self.get_lmode(), "layout": self.get_llayout(), "theme": self.get_ltheme(), "style": self.get_llook(),
                 "clear_dark": self.l_clear.get_active(), "search": int(self.l_search.get_value()), "tint": int(self.l_tint.get_value()), "width": int(self.l_width.get_value()),
-                "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value()), "ready": self.l_ready.get_active(), "animation": self.l_anim.get_active()}
+                "height": int(self.l_height.get_value()), "icon": int(self.l_icon.get_value()), "ready": self.l_ready.get_active(), "animation": self.l_anim.get_active(),
+                "ink": self.get_link(), "auto_tint": self.l_auto.get_active()}
 
     def write_launcher(self):
         if getattr(self, "launcher_orig", None) is None:
@@ -2313,6 +2321,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             k = wide / mon.width
             dark = v["style"] == "portal" or v["theme"] == "dark" or (v["theme"] == "auto" and self.desktop_is_dark())
             look = "clear" if dark and v["clear_dark"] and v["style"] == "matte" else v["style"]
+            if look == "portal" and v["ink"] == "black":
+                dark = False
             tint = {"matte": (100, 100), "clear": (35, 30), "portal": (22, 24)}[look][1 if dark else 0]
             if look != "matte" and v["tint"] >= 0:
                 tint = v["tint"]

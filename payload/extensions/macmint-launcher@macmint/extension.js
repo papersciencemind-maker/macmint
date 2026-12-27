@@ -18,7 +18,7 @@ const Util = imports.misc.util
 const Mainloop = imports.mainloop
 
 const DIR = GLib.get_user_config_dir() + "/macmint"
-const DEFAULT = { layout: "default", mode: "grid", width: 60, height: 72, theme: "auto", style: "matte", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false, animation: true }
+const DEFAULT = { layout: "default", mode: "grid", width: 60, height: 72, theme: "auto", style: "matte", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false, animation: true, ink: "auto", auto_tint: true }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
 // portal: a way through the windows - the wallpaper itself, sharp, and live if it ever moves
 const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0] }
@@ -143,8 +143,8 @@ function framesOf(path, key) {
     return SEEN[key]
 }
 
-// how light the brighter parts are (four fifths are darker) of what lies behind a panel covering wide x high of the
-// screen, in the middle of it: 0 black .. 1 white. null when it cannot be told
+// how light what lies behind a panel covering wide x high of the screen, in the middle of it, is: [its darker parts
+// (a fifth are darker still), its brighter parts (a fifth are brighter)], 0 black .. 1 white. null when it cannot be told
 function lightBehind(wide, high) {
     let video = readJson(DIR + "/livewall.json", {}).video, path = video
     if (!path) {
@@ -175,17 +175,30 @@ function lightBehind(wide, high) {
     }
     if (!all.length) return null
     all.sort((a, b) => a - b)
-    return Math.round(all[Math.floor(all.length * 0.8)] * 20) / 20
+    return [0.2, 0.8].map(at => Math.round(all[Math.floor(all.length * at)] * 20) / 20)
 }
 
-// the panel's colours for that much light; veil: how much of it the black sheet over the screen lets through
-function readable(c, light, veil) {
+// white or black letters: as chosen, or black only where even the darker parts are light (snow, fog, cream)
+function inkFor(choice, light) {
+    return choice === "white" || choice === "black" ? choice : light && light[0] > 0.62 ? "black" : "white"
+}
+
+// the panel's colours for that much light; veil: how much of it the black sheet over the screen lets through;
+// auto: the tint may be raised (never lowered) until the letters read
+function readable(c, light, veil, auto) {
     if (light === null) return c
-    let seen = light * veil, most = 0.36                  // white names read well on anything darker than this
-    if (seen > most) c.alpha = Math.max(c.alpha, Math.min(0.75, (seen - most) / (seen - c.base[0])))
-    if (seen > 0.3) {                                     // bright: the quieter words are made firmer
+    let raise = need => { if (auto && need > 0) c.alpha = Math.max(c.alpha, Math.min(0.75, need)) }
+    if (c.base[0] > 0.5) {                                  // black letters: the dark parts are the trouble
+        let least = 0.68, dark = light[0]
+        if (dark < least) raise((least - dark) / (c.base[0] - dark))
+        c.dim = "rgba(28,28,30,0.82)"
+        return c
+    }
+    let seen = light[1] * veil, most = 0.36                 // white names read well on anything darker than this
+    if (seen > most) raise((seen - most) / (seen - c.base[0]))
+    if (seen > 0.3) {                                       // bright: the quieter words are made firmer
         c.dim = "rgba(242,242,244,0.86)"
-    } else if (seen < 0.15) {                             // nearly black: boxes and quiet words would sink into it
+    } else if (seen < 0.15) {                               // nearly black: boxes and quiet words would sink into it
         c.base = [0.2, 0.2, 0.22]
         c.dim = "rgba(242,242,244,0.74)"
         c.field = "rgba(255,255,255,0.16)"
@@ -415,7 +428,12 @@ class Launcher {
         }
         let style = LOOKS[this.cfg.style] ? this.cfg.style : "clear"
         // over a wallpaper of any colour: white names with a shadow, as on the desktop - whatever the theme
-        let dark = theme === "dark" || style === "portal"
+        let dark = theme === "dark" || style === "portal", light = null, full = this.cfg.mode === "full"
+        if (style === "portal") {       // what is behind decides the letters
+            let share = v => full ? 1 : Math.min(96, Math.max(30, v)) / 100
+            light = lightBehind(share(this.cfg.width), share(this.cfg.height))
+            dark = inkFor(this.cfg.ink, light) === "white"
+        }
         if (dark && this.cfg.clear_dark && style === "matte") style = "clear"
         let look = LOOKS[style]
         let tint = style !== "matte" && this.cfg.tint >= 0 ? this.cfg.tint : look[dark ? 1 : 0]
@@ -425,9 +443,8 @@ class Launcher {
         c.line = dark ? [1, 1, 1, 0.14] : [0, 0, 0, 0.12]     // the hairline of Matte
         Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
         if (style !== "portal") return c
-        let full = this.cfg.mode === "full", share = v => full ? 1 : Math.min(96, Math.max(30, v)) / 100
-        let veil = full || readJson(DIR + "/livewall.json", {}).video ? 1 : 0.75
-        return readable(c, lightBehind(share(this.cfg.width), share(this.cfg.height)), veil)
+        let veil = !dark || full || readJson(DIR + "/livewall.json", {}).video ? 1 : 0.75
+        return readable(c, light, veil, this.cfg.auto_tint !== false)
     }
 
     paint(area, c, radius, squircle) {
@@ -512,7 +529,7 @@ class Launcher {
         this.round = round
         let radius = full ? 0 : round.r * scale
 
-        let overlay = new St.Widget({ reactive: true, style: full || readJson(DIR + "/livewall.json", {}).video ? "" : "background-color: rgba(0,0,0,0.25);" })
+        let overlay = new St.Widget({ reactive: true, style: full || readJson(DIR + "/livewall.json", {}).video || (c.style === "portal" && c.base[0] > 0.5) ? "" : "background-color: rgba(0,0,0,0.25);" })
         overlay.set_position(monitor.x, monitor.y)
         overlay.set_size(monitor.width, monitor.height)
         let panel = new St.Widget({ reactive: true, layout_manager: new Clutter.BinLayout() })
