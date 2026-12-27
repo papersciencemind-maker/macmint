@@ -566,10 +566,37 @@ def media_card(holder, d, g):
     card.connect("destroy", lambda *_: GLib.source_remove(timer))
 
 
+def keyboard_up(osk):
+    """Is the on-screen keyboard itself out, not only its button?"""
+    return bool(osk is not None and osk.get_visible() and osk.base_stack.get_visible_child_name() == "enabled")
+
+
 def custom_look(settings):
     """Inside the lock screen: the clock and the password box rearranged. The checking stays Mint's own."""
     from gi.repository import Gdk, Gtk
     import clock, unlock, stage, status, albumArt, audioPanel
+
+    def make_way(osk, *_):
+        """The keyboard came or went: the sign-in moves up for it, and the music card steps aside."""
+        card = getattr(osk.get_toplevel(), "albumart_widget", None)
+        if card is not None:
+            card.set_opacity(0.0 if keyboard_up(osk) else 1.0)
+            card.set_sensitive(not keyboard_up(osk))
+        if osk.get_parent() is not None:
+            osk.get_parent().queue_resize()
+
+    try:
+        import osk as keys
+        had_keys = keys.OnScreenKeyboard.__init__
+
+        def keyboard(self, *a, **k):
+            had_keys(self, *a, **k)
+            self.base_stack.connect("notify::visible-child-name", lambda *_: make_way(self))
+            self.connect("show", make_way)
+            self.connect("hide", make_way)
+        keys.OnScreenKeyboard.__init__ = keyboard
+    except Exception as e:                  # Mint goes without its keyboard where Caribou is missing
+        print("MacMint: the on-screen keyboard as Mint has it (%s)" % e, flush=True)
 
     had_art = albumArt.AlbumArt.__init__
 
@@ -622,6 +649,8 @@ def custom_look(settings):
                 allocation.width, allocation.height = size.width, size.height
                 allocation.x = int(m.x + left_of(settings["clock_x" if is_clock else "login_x"], m.width, size.width))
                 top = g["clock_y"] - 12 if is_clock else min(g["login_y"], m.height - size.height - 72)
+                if not is_clock and keyboard_up(getattr(self, "osk", None)):      # it has the lowest third
+                    top = min(top, m.height - m.height // 3 - size.height)
                 allocation.y = int(m.y + max(0, top))
                 return True
             if isinstance(child, albumArt.AlbumArt) and settings["media"] != "none":

@@ -96,9 +96,23 @@ function placeDialog() {
     let tall = actor => actor ? actor.get_preferred_height(-1)[1] : 0
     let used = tall(dialog._userWidget) + tall(dialog._passwordEntry) + 8
     let top = Math.max(0, Math.min(px(look.login_y, monitor), monitor.height - used - tall(shield._bottomButtonLayout) - 40 * global.ui_scale))
+    let bottom = monitor.height
+    if (shield._oskVisible) {                       // the sign-in stays clear of the keyboard, wherever that is
+        let keys = shield._keyboardBox
+        if (keys.y > monitor.y) {
+            bottom = keys.y - monitor.y
+            top = Math.max(0, Math.min(top, bottom - used - 8 * global.ui_scale))
+        } else
+            top = Math.max(top, keys.height)
+    }
+    for (let widget of shield._widgets || [])       // and the music card steps aside for it
+        if (widget._titleLabel && widget._trackInfoBox) {
+            widget.opacity = shield._oskVisible ? 0 : 255
+            widget.box.reactive = !shield._oskVisible
+        }
     let [, width] = dialog._dialogBox.get_preferred_width(-1)
     shield._dialogBin.set_position(monitor.x + across(look.login_x, monitor, width), monitor.y + top)
-    shield._dialogBin.set_size(monitor.width, monitor.height - top)
+    shield._dialogBin.set_size(monitor.width, bottom - top)
 }
 
 function styleDialog() {
