@@ -116,6 +116,80 @@ void main() {
 }`
 }
 
+// Portal shows the wallpaper as it is, so it may be white as snow or black as night behind the names. What is there
+// is measured, from a small copy of the picture or of a few frames of the video, and the panel is tinted to suit.
+const SEEN = {}                     // file + its time -> small pictures of it
+
+function small(path) {
+    try { return imports.gi.GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 160, -1, true) } catch (e) { return null }
+}
+
+// three frames of a video, taken once, aside; until they are there the menu is tinted for a middling picture
+function framesOf(path, key) {
+    if (SEEN[key]) return SEEN[key]
+    SEEN[key] = []
+    let dir = GLib.get_user_cache_dir() + "/macmint"
+    GLib.mkdir_with_parents(dir, 0o700)
+    let names = [1, 8, 20].map(at => [String(at), dir + "/portal-" + at + ".png"])
+    let script = 'f="$1"; shift; while [ $# -gt 0 ]; do rm -f "$2"; nice ffmpeg -nostdin -loglevel error -y -ss "$1" -i "$f" -frames:v 1 -vf scale=160:-1 "$2"; shift 2; done'
+    try {
+        let p = Gio.Subprocess.new(["sh", "-c", script, "sh", path].concat(...names), Gio.SubprocessFlags.STDERR_SILENCE)
+        p.wait_async(null, () => { SEEN[key] = names.map(n => small(n[1])).filter(p => p) })
+    } catch (e) { global.logError(e) }
+    return SEEN[key]
+}
+
+// how light the brighter parts are (four fifths are darker) of what lies behind a panel covering wide x high of the
+// screen, in the middle of it: 0 black .. 1 white. null when it cannot be told
+function lightBehind(wide, high) {
+    let video = readJson(DIR + "/livewall.json", {}).video, path = video
+    if (!path) {
+        try {
+            let back = new Gio.Settings({ schema_id: "org.cinnamon.desktop.background" }), uri = ""
+            if (back.list_keys().includes("picture-uri-list")) {      // 6.8 keeps one a monitor, and empties the old key
+                let list = back.get_value("picture-uri-list").recursiveUnpack()
+                uri = list.length ? list[0]["picture-uri"] || "" : ""
+            }
+            uri = uri || back.get_string("picture-uri")
+            path = uri ? Gio.File.new_for_uri(uri).get_path() : ""
+        } catch (e) { return null }
+    }
+    if (!path) return null
+    let info
+    try { info = Gio.File.new_for_path(path).query_info("time::modified", 0, null) } catch (e) { return null }
+    let key = path + ":" + info.get_attribute_uint64("time::modified")
+    let pictures = video ? framesOf(path, key) : SEEN[key] || (SEEN[key] = [small(path)].filter(p => p))
+    let sw = global.screen_width, sh = global.screen_height, all = []
+    for (let pix of pictures) {
+        let iw = pix.get_width(), ih = pix.get_height(), bytes = pix.get_pixels(), n = pix.get_n_channels(), row = pix.get_rowstride()
+        let s = Math.max(sw / iw, sh / ih), w = sw / s * wide, h = sh / s * high
+        for (let y = Math.floor((ih - h) / 2); y < (ih + h) / 2; y += 2)
+            for (let x = Math.floor((iw - w) / 2); x < (iw + w) / 2; x += 2) {
+                let i = Math.max(0, Math.min(ih - 1, y)) * row + Math.max(0, Math.min(iw - 1, x)) * n
+                all.push((0.2126 * bytes[i] + 0.7152 * bytes[i + 1] + 0.0722 * bytes[i + 2]) / 255)
+            }
+    }
+    if (!all.length) return null
+    all.sort((a, b) => a - b)
+    return Math.round(all[Math.floor(all.length * 0.8)] * 20) / 20
+}
+
+// the panel's colours for that much light; veil: how much of it the black sheet over the screen lets through
+function readable(c, light, veil) {
+    if (light === null) return c
+    let seen = light * veil, most = 0.36                  // white names read well on anything darker than this
+    if (seen > most) c.alpha = Math.max(c.alpha, Math.min(0.75, (seen - most) / (seen - c.base[0])))
+    if (seen > 0.3) {                                     // bright: the quieter words are made firmer
+        c.dim = "rgba(242,242,244,0.86)"
+    } else if (seen < 0.15) {                             // nearly black: boxes and quiet words would sink into it
+        c.base = [0.2, 0.2, 0.22]
+        c.dim = "rgba(242,242,244,0.74)"
+        c.field = "rgba(255,255,255,0.16)"
+        c.hover = "rgba(255,255,255,0.19)"
+    }
+    return c
+}
+
 function glassBehind(monitor, box, step, saturation, radius, squircle, withWindows) {
     let effect = (actor, name, source) => {
         let fx = new Clutter.ShaderEffect({ shader_type: Clutter.ShaderType.FRAGMENT_SHADER })
@@ -345,7 +419,11 @@ class Launcher {
             ? { base: [0.11, 0.11, 0.12], text: "#f2f2f4", dim: "rgba(242,242,244,0.6)", field: "rgba(255,255,255,0.11)", hover: "rgba(255,255,255,0.13)", solid: "#2a2a2d" }
             : { base: [0.96, 0.96, 0.97], text: "#1c1c1e", dim: "rgba(28,28,30,0.6)", field: "rgba(0,0,0,0.07)", hover: "rgba(0,0,0,0.08)", solid: "#ffffff" }
         c.line = dark ? [1, 1, 1, 0.14] : [0, 0, 0, 0.12]     // the hairline of Matte
-        return Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
+        Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
+        if (style !== "portal") return c
+        let full = this.cfg.mode === "full", share = v => full ? 1 : Math.min(96, Math.max(30, v)) / 100
+        let veil = full || readJson(DIR + "/livewall.json", {}).video ? 1 : 0.75
+        return readable(c, lightBehind(share(this.cfg.width), share(this.cfg.height)), veil)
     }
 
     paint(area, c, radius, squircle) {
