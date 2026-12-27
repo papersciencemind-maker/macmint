@@ -16,7 +16,7 @@
 The video plays in a window below the desktop icons, without sound, over and over. A frame of it becomes the
 ordinary wallpaper, so that blurred panels, the lock screen and the first seconds after login match.
 """
-import fcntl, json, math, mmap, os, signal, struct, subprocess, sys, time
+import ctypes, fcntl, json, math, mmap, os, shutil, signal, socket, struct, subprocess, sys, time
 import gi
 from gi.repository import Gio, GLib
 
@@ -468,6 +468,65 @@ def frames(path, width, height):
     return 0
 
 
+class Mpv:
+    """One monitor's picture drawn by mpv inside our window: about a third of the processor time of the GStreamer
+    way. It is told what to do over its socket, one short connection for each order."""
+
+    def __init__(self, path, window, limit, on_exit):
+        xdg = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        self.socket = os.path.join(xdg, "macmint-mpv-%d-%d" % (os.getpid(), window))
+        self.waiting, self.timer, self.leaving = {}, 0, False
+        args = ["mpv", "--no-config", "--load-scripts=no", "--wid=%d" % window, "--input-ipc-server=" + self.socket,
+                "--no-audio", "--no-sub", "--loop-file=inf", "--panscan=1.0", "--vo=gpu", "--gpu-context=x11egl", "--hwdec=auto-safe",
+                "--profile=fast", "--osd-level=0", "--no-osc", "--input-cursor=no", "--no-input-default-bindings",
+                "--input-vo-keyboard=no", "--cursor-autohide=no", "--stop-screensaver=no", "--msg-level=all=warn",
+                "--vf=" + limit, "--", path]
+
+        def with_us():                       # should the player be killed, its mpv goes too
+            ctypes.CDLL(None).prctl(1, signal.SIGTERM)
+        self.process = subprocess.Popen(args, stdin=subprocess.DEVNULL, preexec_fn=with_us)
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.process.pid, lambda *_: None if self.leaving else on_exit())
+
+    def order(self, name, *command):
+        """Kept until mpv takes it (it may still be starting); a newer order of the same name replaces it."""
+        self.waiting[name] = list(command)
+        if not self.timer and self.send():
+            self.timer = GLib.timeout_add(100, self.send)
+
+    def send(self):
+        try:
+            with socket.socket(socket.AF_UNIX) as link:
+                link.settimeout(0.5)
+                link.connect(self.socket)
+                for command in self.waiting.values():
+                    link.sendall((json.dumps({"command": command}) + "\n").encode())
+                    link.recv(4096)          # its answer: closing before it can drop the order
+            self.waiting.clear()
+            self.timer = 0
+            return False
+        except OSError:
+            return not self.leaving          # try again shortly
+
+    def run(self, on):
+        self.order("pause", "set_property", "pause", not on)
+
+    def change(self, path, limit, on):
+        self.order("vf", "set_property", "vf", limit)
+        self.order("file", "loadfile", path, "replace")
+
+    def stop(self):
+        self.leaving = True
+        self.process.terminate()
+        try:
+            self.process.wait(3)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+        try:
+            os.remove(self.socket)
+        except OSError:
+            pass
+
+
 def daemon():
     os.makedirs(MM, exist_ok=True)
     lock = open(LOCK, "w")
@@ -497,12 +556,19 @@ def daemon():
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    gi.require_version("Gst", "1.0")
-    from gi.repository import Gdk, Gst, Gtk
+    use_mpv = bool(shutil.which("mpv")) and not os.environ.get("MACMINT_LIVEWALL_NO_MPV")
+    from gi.repository import Gdk, Gtk
+    if use_mpv:
+        gi.require_version("GdkX11", "3.0")
+        from gi.repository import GdkX11         # noqa: the windows' numbers, for mpv
+    else:
+        gi.require_version("Gst", "1.0")
+        from gi.repository import Gst
     GLib.set_prgname("MacMintLiveWall")
     Gdk.set_program_class("MacMintLiveWall")     # the app menu's Portal looks for this name
-    Gst.init(None)
-    choose_decoder(Gst, second)
+    if not use_mpv:
+        Gst.init(None)
+        choose_decoder(Gst, second)
     now = {"uri": GLib.filename_to_uri(d["video"]), "size": None, "rate": 0}    # what is playing
     display = Gdk.Display.get_default()
     screen = display.get_default_screen()
@@ -536,7 +602,43 @@ def daemon():
         limit = int(Gst.SECOND / (d["fps"] + 0.5)) if d["fps"] and rate > d["fps"] + 1 else 0
         sink.set_property("throttle-time", limit)
 
-    def make(geo):
+    def new_window(geo):
+        win = Gtk.Window(title="MacMint video wallpaper")
+        win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        win.set_decorated(False)
+        win.set_accept_focus(False)
+        win.set_skip_taskbar_hint(True)
+        win.set_skip_pager_hint(True)
+        win.stick()
+        return win
+
+    def place(win, geo):
+        win.move(geo.x, geo.y)
+        win.set_size_request(geo.width, geo.height)
+        win.show_all()
+        win.get_window().lower()                 # under the desktop icons (see TO_BOTTOM too)
+
+    def limit():
+        """mpv's filter: only a faster video is limited."""
+        return "fps=%d" % d["fps"] if d["fps"] and now["rate"] > d["fps"] + 1 else ""
+
+    def without_mpv():
+        """mpv could not do it: start over with the other way, rather than leave no wallpaper."""
+        print("mpv stopped; using GStreamer", file=sys.stderr, flush=True)
+        for _win, engine, _geo, _on in players:
+            engine.stop()
+        os.environ["MACMINT_LIVEWALL_NO_MPV"] = "1"
+        os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), "--daemon"])
+
+    def make_mpv(geo):
+        win = new_window(geo)
+        win.set_app_paintable(True)              # black until the first picture
+        win.connect("draw", lambda w, cr: (cr.set_source_rgb(0, 0, 0), cr.paint(), False)[-1])
+        place(win, geo)
+        engine = Mpv(GLib.filename_from_uri(now["uri"])[0], win.get_window().get_xid(), limit(), without_mpv)
+        players.append([win, engine, geo, True])
+
+    def make_gst(geo):
         play = Gst.ElementFactory.make("playbin", None)
         sink, out = video_sink()
         if not play or not sink:
@@ -548,23 +650,14 @@ def daemon():
         # round again without a gap - and where the playlist's next one is taken up
         play.connect("about-to-finish", lambda p: p.set_property("uri", now["uri"]))
 
-        win = Gtk.Window(title="MacMint video wallpaper")
-        win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
-        win.set_decorated(False)
-        win.set_accept_focus(False)
-        win.set_skip_taskbar_hint(True)
-        win.set_skip_pager_hint(True)
-        win.stick()
+        win = new_window(geo)
         view = sink.get_property("widget")
         # the frames go straight to the graphics card - nothing is copied or cut on the processor
         frame_ = Gtk.Layout()
         frame_.put(view, 0, 0)
         fit(view, frame_, sink, geo)
         win.add(frame_)
-        win.move(geo.x, geo.y)
-        win.set_size_request(geo.width, geo.height)
-        win.show_all()
-        win.get_window().lower()                 # under the desktop icons (see TO_BOTTOM too)
+        place(win, geo)
 
         def message(bus, m):
             if m.type == Gst.MessageType.STREAM_START:
@@ -580,15 +673,30 @@ def daemon():
         bus.add_signal_watch()
         bus.connect("message", message)
         play.set_state(Gst.State.PLAYING)
-        players.append([win, play, geo, True])
+
+        class Engine:
+            def run(self, on):
+                play.set_state(Gst.State.PLAYING if on else Gst.State.PAUSED)
+
+            def change(self, path, limit, on):
+                ok, length = play.query_duration(Gst.Format.TIME)
+                # a short video is changed where it comes round, without a blink; a long or a resting one at once
+                if not on or not ok or length > 45 * Gst.SECOND:
+                    play.set_state(Gst.State.READY)
+                    play.set_property("uri", now["uri"])
+                    self.run(on)
+
+            def stop(self):
+                play.set_state(Gst.State.NULL)
+        players.append([win, Engine(), geo, True])
 
     def build(*_):
-        for win, play, _geo, _on in players:
-            play.set_state(Gst.State.NULL)
+        for win, engine, _geo, _on in players:
+            engine.stop()
             win.destroy()
         del players[:]
         for i in range(display.get_n_monitors()):
-            make(display.get_monitor(i).get_geometry())
+            (make_mpv if use_mpv else make_gst)(display.get_monitor(i).get_geometry())
 
     def turn():
         """The playlist: change the video when it is time to."""
@@ -603,13 +711,8 @@ def daemon():
         wanted = state["video"]
         if wanted and os.path.isfile(wanted) and GLib.filename_to_uri(wanted) != now["uri"]:
             now["uri"], now["size"], now["rate"] = GLib.filename_to_uri(wanted), video_size(wanted), video_rate(wanted)
-            for _win, play, _geo, on in players:
-                ok, length = play.query_duration(Gst.Format.TIME)
-                # a short video is changed where it comes round, without a blink; a long or a resting one at once
-                if not on or not ok or length > 45 * Gst.SECOND:
-                    play.set_state(Gst.State.READY)
-                    play.set_property("uri", now["uri"])
-                    play.set_state(Gst.State.PLAYING if on else Gst.State.PAUSED)
+            for _win, engine, _geo, on in players:
+                engine.change(wanted, limit(), on)
             subprocess.Popen([sys.executable, os.path.realpath(__file__), "--poster"])
         return True
 
@@ -639,7 +742,7 @@ def daemon():
                 want = not (unplugged or screen_off())
             if want != p[3]:
                 p[3] = want
-                p[1].set_state(Gst.State.PLAYING if want else Gst.State.PAUSED)
+                p[1].run(want)
 
     def watch():
         if session is not None:
@@ -664,8 +767,8 @@ def daemon():
     GLib.timeout_add_seconds(5, turn)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: Gtk.main_quit())
     Gtk.main()
-    for _win, play, _geo, _on in players:
-        play.set_state(Gst.State.NULL)
+    for _win, engine, _geo, _on in players:
+        engine.stop()
     return 0
 
 
