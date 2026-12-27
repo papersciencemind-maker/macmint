@@ -17,3 +17,6 @@ vte-terminal { padding: 4px 10px 9px 10px; }
 
 /* MacMint: File / Edit / View in black on light windows, white on dark ones */
 .menubar, .menubar:backdrop, menubar > menuitem label { color: #ffffff; }
+
+/* MacMint: black title bars for apps that are black (Spotify); only the frame the window manager draws */
+window.ssd headerbar, window.ssd headerbar:backdrop { background-color: #000000; background-image: none; border-bottom-color: #000000; }
