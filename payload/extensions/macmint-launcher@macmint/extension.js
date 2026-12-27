@@ -130,7 +130,11 @@ function framesOf(path, key) {
     SEEN[key] = []
     let dir = GLib.get_user_cache_dir() + "/macmint"
     GLib.mkdir_with_parents(dir, 0o700)
-    let names = [1, 8, 20].map(at => [String(at), dir + "/portal-" + at + ".png"])
+    // kept from one login to the next, under a name of the video's own: only the first time has nothing to go by
+    let own = dir + "/portal-" + GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, key, -1)
+    let names = [1, 8, 20].map(at => [String(at), own + "-" + at + ".png"])
+    SEEN[key] = names.map(n => GLib.file_test(n[1], GLib.FileTest.EXISTS) ? small(n[1]) : null).filter(p => p)
+    if (SEEN[key].length) return SEEN[key]
     let script = 'f="$1"; shift; while [ $# -gt 0 ]; do rm -f "$2"; nice ffmpeg -nostdin -loglevel error -y -ss "$1" -i "$f" -frames:v 1 -vf scale=160:-1 "$2"; shift 2; done'
     try {
         let p = Gio.Subprocess.new(["sh", "-c", script, "sh", path].concat(...names), Gio.SubprocessFlags.STDERR_SILENCE)
@@ -1318,6 +1322,7 @@ class Controller {
         this.apps = Cinnamon.AppSystem.get_default()
         this.installed = this.apps.connect("installed-changed", () => this.launcher.forget())
         this.tick = Mainloop.timeout_add_seconds(2, () => { this.hook(); return true })   // the menu applet may load later, or again
+        if (this.launcher.cfg.style === "portal") lightBehind(1, 1)     // measured ahead, for the first opening
         this.hook()
     }
 
