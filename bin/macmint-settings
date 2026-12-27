@@ -724,6 +724,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         return self.differences(self.baseline, self.collect(), self.NAMES) if self.baseline is not None else []
 
     def on_close(self, *_):
+        if not self.apply_btn.get_sensitive():     # still writing: close when that is done, ask nothing
+            self.close_after = True
+            return True
         changed = self.unsaved()
         if not changed:
             return False
