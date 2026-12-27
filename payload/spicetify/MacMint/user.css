@@ -1,0 +1,59 @@
+/* MacMint for Spotify (a Spicetify theme): Inter, rounder corners, a floating player, fewer boxes. */
+* { font-family: "Inter", "SF Pro Text", system-ui, sans-serif !important; }
+h1, h2, h3 { letter-spacing: -0.02em; }
+
+.Root__nav-bar, .Root__main-view, .Root__right-sidebar > div { border-radius: 14px !important; }
+
+/* the player floats, like the music card on the lock screen */
+.Root__now-playing-bar {
+  margin: 0 10px 8px !important;
+  border-radius: 18px;
+  background: var(--spice-player);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.Root__now-playing-bar [data-testid="now-playing-bar"],
+.Root__now-playing-bar .main-nowPlayingBar-nowPlayingBar { border: 0 !important; background: transparent !important; }
+
+/* covers and cards */
+.cover-art, .cover-art img, .main-cardImage-image, .main-image-image { border-radius: 10px; }
+[data-testid="now-playing-widget"] .cover-art { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
+.main-card-card { border-radius: 14px; }
+.main-trackList-trackListRow { border-radius: 10px; }
+
+/* the green glow and the noise over page headers */
+.main-actionBarBackground-background, .main-home-homeHeader { opacity: 0.35; }
+
+/* thinner sliders, scrollbars */
+[data-testid="progress-bar"] { --progress-bar-height: 5px; }
+.os-scrollbar-handle { border-radius: 999px !important; }
+
+/* the boxes that ask to create a playlist or browse podcasts (found by the podcasts link: class names change) */
+#Desktop_LeftSidebar_Id section:has(a[href="/genre/podcasts-web"]):not(:has(section)),
+#Desktop_LeftSidebar_Id section:has(+ section a[href="/genre/podcasts-web"]),
+[data-testid="left-sidebar-legal-links"], [data-testid="left-sidebar-footer"] { display: none !important; }
+
+/* the playing cover, blurred, behind the whole window; the panels let it through */
+.Root__top-container { position: relative; isolation: isolate; }
+.Root__top-container::before {
+  content: ""; position: absolute; inset: -90px; z-index: -1; pointer-events: none;
+  background: var(--mm-cover, none) center / cover no-repeat;
+  filter: blur(70px) saturate(1.4); opacity: 0.55;
+}
+.Root__nav-bar, .Root__main-view, .Root__right-sidebar, .Root__globalNav, .Root__now-playing-bar {
+  --background-base: rgba(var(--spice-rgb-main), 0.62) !important;
+}
+.Root__nav-bar > *, .Root__main-view, .Root__right-sidebar > *, .Root__right-sidebar aside,
+.Root__nav-bar .main-yourLibraryX-library, #Desktop_LeftSidebar_Id > *, #global-nav-bar {
+  background-color: rgba(var(--spice-rgb-main), 0.55) !important;
+}
+.Root__globalNav, #global-nav-bar { background-color: transparent !important; }
+.Root__main-view * { --background-base: transparent; }
+.Root__now-playing-bar { background: rgba(var(--spice-rgb-player), 0.7) !important; }
+.Root__nav-bar *, .Root__right-sidebar * { --background-base: transparent; }
+.Root__nav-bar nav, .Root__nav-bar nav > div, #Desktop_PanelContainer_Id, #Desktop_PanelContainer_Id > div, #Desktop_PanelContainer_Id > div > div {
+  background-color: transparent !important;
+}
+.Root__nav-bar, .Root__right-sidebar > div { background-color: rgba(var(--spice-rgb-main), 0.5) !important; }
+.main-home-homeHeader, [class*="homeHeader"] { display: none !important; }
