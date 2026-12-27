@@ -23,6 +23,8 @@ In **Settings → Wallpaper** videos sit in the album beside pictures: click one
 
 The video keeps moving behind the app menu. **Frames a second** limits the work, and where the computer has two graphics cards, **Graphics card** chooses which one does it (the integrated one is the cooler choice); if the separate card cannot play, the player goes back to the integrated one.
 
+**Change video** makes a playlist: the videos take turns every so often, or each starts at its own hour of the day (`--rotate` from a terminal). The player changes the video itself, a short one where it comes round, so there is no extra program running.
+
 It can also rest on battery. A video of 30 frames a second, no larger than the screen, plays best. If opening the app menu makes the video stutter, turn on **Menu bar → App menu → Keep the menu ready**: the menu is built once and only shown after that. The opening animation can be switched off there too.
 
 ## Lock screen

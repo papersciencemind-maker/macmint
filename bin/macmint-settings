@@ -2975,6 +2975,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.lock_switch = Gtk.Switch(active=bool(livewall_kit().get()["lock"]))
         self.lock_switch.connect("notify::active", lambda *_: self.set_lock_video(self.lock_switch.get_active()))
         r_lock = self.row("Use as lock screen", self.lock_switch, "The video plays behind the lock screen too · more on the Login window page")
+        r_change, r_playlist = self.playlist_rows()
         r_tip = Gtk.Label(label="Tip: a video of 30 frames a second, no larger than your screen, plays best", xalign=0, wrap=True, margin=12)
         r_tip.get_style_context().add_class("mm-sub")
         kit = livewall_kit()
@@ -2999,15 +3000,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.wmode_before = mode
             for r in (r_delay, r_shuf):
                 self.vis(r, mode == "slide")      # each mode shows only its own options
-            for r in (r_lock, r_rest, r_batt, r_fps, r_card, r_tip):
+            for r in (r_change, r_lock, r_rest, r_batt, r_fps, r_card, r_tip):
                 if r is not None:
                     self.vis(r, mode == "video")
+            self.vis(r_playlist, mode == "video" and livewall_kit().get()["change"] != "off")
+            self.playlist_sync = sync
             self.vis(r_fit, mode != "video")      # a video always fills the screen
         for mode, button in btns.items():
             button.connect("toggled", self.on_wmode, mode)
             button.connect("toggled", sync)
         self._fold = False
-        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_lock, r_rest, r_batt, r_fps, r_card, r_fit, r_tip) if r is not None])
+        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_change, r_playlist, r_lock, r_rest, r_batt, r_fps, r_card, r_fit, r_tip) if r is not None])
         self._fold = True
         sync()
         showing = livewall_kit().get()["video"] or self.sel_path
@@ -3281,6 +3284,98 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             if now not in (None, ""):
                 self.live_initial[key] = now
             self.live_cur.pop(key, None)
+
+    # ---- the video playlist (macmint-livewall --rotate) -----------------------------------------------
+    CHANGES = (("off", "Off"), ("15", "Every 15 minutes"), ("30", "Every 30 minutes"), ("60", "Every hour"),
+               ("180", "Every 3 hours"), ("360", "Every 6 hours"), ("1440", "Every day"), ("time", "At set times"))
+    HOURS = (6, 18, 12, 22, 9, 15, 0, 3)          # what new entries start at, in turn
+
+    def playlist_rows(self):
+        kit = livewall_kit()
+        d = kit.get()
+        how = Gtk.ComboBoxText()
+        for k, v in self.CHANGES:
+            how.append(k, v)
+        how.set_active_id("off" if d["change"] == "off" else "time" if d["change"] == "time" else str(d["every"]))
+        if how.get_active_id() is None:
+            how.set_active_id("60")
+        listed = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+
+        def keep(entries, **more):
+            kit.main(["--rotate", json.dumps(dict(more, list=entries))])
+
+        def fill():
+            for c in listed.get_children():
+                listed.remove(c)
+            d = kit.get()
+            entries, by_clock = kit.playlist(d), d["change"] == "time"
+            add = Gtk.Button(label="Add videos…")
+            add.connect("clicked", lambda *_: choose())
+            listed.pack_start(self.row("Playlist", add, "Each video starts at its hour and stays until the next one"
+                                       if by_clock else "The videos take turns, in this order"), False, False, 0)
+            for i, e in enumerate(entries):
+                controls = Gtk.Box(spacing=8)
+                if by_clock:
+                    hour = Gtk.ComboBoxText()
+                    for h in range(24):
+                        hour.append(str(h), "%02d:00" % h)
+                    hour.set_active_id(str(e["at"]))
+                    hour.connect("changed", lambda w, i=i: change(i, int(w.get_active_id())))
+                    controls.add(hour)
+                drop = Gtk.Button.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.BUTTON)
+                drop.set_tooltip_text("Remove from the playlist")
+                drop.connect("clicked", lambda *_, i=i: (keep([x for n, x in enumerate(entries) if n != i]), fill()))
+                controls.add(drop)
+                name = os.path.basename(e["path"])
+                listed.pack_start(self.row(name if len(name) <= 46 else name[:30] + "…" + name[-14:], controls), False, False, 0)
+            listed.show_all()
+
+        def change(i, hour):
+            entries = kit.playlist(kit.get())
+            if i < len(entries):
+                entries[i]["at"] = hour
+                keep(entries)
+
+        def add_paths(paths):
+            entries = kit.playlist(kit.get())
+            for path in paths:
+                if path not in [e["path"] for e in entries]:
+                    entries.append({"path": path, "at": self.HOURS[len(entries) % len(self.HOURS)]})
+            keep(entries)
+
+        def choose():
+            dlg = Gtk.FileChooserDialog(title="Choose videos for the playlist", transient_for=self,
+                                        action=Gtk.FileChooserAction.OPEN)
+            dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
+            dlg.set_select_multiple(True)
+            films = Gtk.FileFilter(); films.set_name("Videos")
+            for ext in self.VIDEO_EXT:
+                films.add_pattern("*" + ext); films.add_pattern("*" + ext.upper())
+            dlg.add_filter(films)
+            now = kit.get()["video"] or kit.get()["last"]
+            if now:
+                dlg.set_current_folder(os.path.dirname(now))
+            paths = dlg.get_filenames() if dlg.run() == Gtk.ResponseType.OK else []
+            dlg.destroy()
+            if paths:
+                add_paths(paths)
+                fill()
+
+        def chosen(*_):
+            value = how.get_active_id()
+            d = kit.get()
+            now = {"change": value if value in ("off", "time") else "every"}
+            if value not in ("off", "time"):
+                now["every"] = int(value)
+            if value != "off" and not kit.playlist(d) and d["video"]:
+                now["list"] = [{"path": d["video"], "at": self.HOURS[0]}]
+            kit.main(["--rotate", json.dumps(now)])
+            fill()
+            if getattr(self, "playlist_sync", None):
+                self.playlist_sync()
+        how.connect("changed", chosen)
+        fill()
+        return self.row("Change video", how, "Several videos take turns, or follow the time of day"), listed
 
     def play_video(self, path):
         if livewall_kit().set_video(path):

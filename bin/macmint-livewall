@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """macmint-livewall — a video as the desktop wallpaper.
 
+  macmint-livewall --rotate JSON   playlist: {"list": [{"path", "at": hour}], "change": "off"|"every"|"time", "every": minutes}
   macmint-livewall --set VIDEO    use a video (it starts now and again at every login)
   macmint-livewall --off          stop, and put the previous picture back
   macmint-livewall --pause-covered on|off   rest while a window covers the screen (default on)
@@ -15,7 +16,7 @@
 The video plays in a window below the desktop icons, without sound, over and over. A frame of it becomes the
 ordinary wallpaper, so that blurred panels, the lock screen and the first seconds after login match.
 """
-import fcntl, json, math, mmap, os, signal, struct, subprocess, sys
+import fcntl, json, math, mmap, os, signal, struct, subprocess, sys, time
 import gi
 from gi.repository import Gio, GLib
 
@@ -50,7 +51,8 @@ LOOK = """(function () {
     if (global.macmint_video_on_shield) return []          // the lock screen is showing the video
     return covered
 })()"""
-DEFAULT = {"video": "", "last": "", "pause_covered": True, "pause_battery": False, "lock": False, "fps": 30, "card": "auto", "before": "", "slideshow_before": False}
+DEFAULT = {"video": "", "last": "", "pause_covered": True, "pause_battery": False, "lock": False, "fps": 30, "card": "auto", "before": "", "slideshow_before": False,
+           "list": [], "change": "off", "every": 60, "since": 0, "slot": ""}      # the playlist: [{"path", "at": hour}]
 
 
 def get():
@@ -69,6 +71,65 @@ def save(d):
     with open(FILE + ".tmp", "w") as f:
         json.dump(d, f)
     os.replace(FILE + ".tmp", FILE)
+
+
+def playlist(d):
+    """The listed videos that are still there."""
+    out = []
+    for e in d["list"] if isinstance(d["list"], list) else []:
+        if isinstance(e, dict) and isinstance(e.get("path"), str) and os.path.isfile(e["path"]):
+            at = e.get("at")
+            out.append({"path": e["path"], "at": at if isinstance(at, int) and 0 <= at < 24 else 0})
+    return out
+
+
+def at_this_hour(entries, hour):
+    """By the clock: the video whose hour came last (before the first one of the day, yesterday's last)."""
+    ordered = sorted(entries, key=lambda e: e["at"])
+    return ([e for e in ordered if e["at"] <= hour] or ordered)[-1]
+
+
+def due(d, now):
+    """What the playlist wants now: (video to change to or "", what to remember)."""
+    entries = playlist(d)
+    if not entries or d["change"] not in ("every", "time"):
+        return "", {}
+    if d["change"] == "time":
+        e = at_this_hour(entries, time.localtime(now).tm_hour)
+        slot = "%d %s" % (e["at"], e["path"])
+        if slot == d["slot"]:                    # already dealt with: a video picked by hand stays until the next hour
+            return "", {}
+        return (e["path"] if e["path"] != d["video"] else ""), {"slot": slot}
+    every = max(1, int(d["every"] or 60)) * 60
+    if 0 <= now - d["since"] < every:
+        return "", {}
+    paths = [e["path"] for e in entries]
+    path = paths[(paths.index(d["video"]) + 1) % len(paths)] if d["video"] in paths else paths[0]
+    return (path if path != d["video"] else ""), {"since": now}
+
+
+def poster():
+    """After the playlist changed the video: the still picture under it follows (not if another was picked)."""
+    d = get()
+    bg = Gio.Settings.new(BG)
+    if d["video"] and wallpaper(bg) == GLib.filename_to_uri(FRAME) and frame(d["video"]):
+        bg.set_string("picture-uri", "")
+        bg.set_string("picture-uri", GLib.filename_to_uri(FRAME))
+        Gio.Settings.sync()
+    return 0
+
+
+def rotate(change):
+    """Store the playlist and how it changes; the running player follows within a few seconds."""
+    d = get()
+    d.update({k: change[k] for k in ("list", "change", "every") if k in change})
+    paths = [e["path"] for e in playlist(d)]
+    d["slot"] = ""                               # by the clock: look again at once
+    d["since"] = time.time() if d["video"] in paths else 0
+    save(d)
+    if d["change"] != "off" and not d["video"] and paths:
+        return set_video(due(d, time.time())[0] or paths[0])
+    return 0
 
 
 def stop():
@@ -118,6 +179,11 @@ def set_video(video):
         bg.set_string("picture-uri", GLib.filename_to_uri(FRAME))
         Gio.Settings.sync()
     d["video"] = d["last"] = video
+    d["since"] = time.time()                     # picked by hand: the playlist goes on from here
+    entries = playlist(d)
+    if entries:
+        e = at_this_hour(entries, time.localtime().tm_hour)
+        d["slot"] = "%d %s" % (e["at"], e["path"])
     save(d)
     lockscreen()
     os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
@@ -414,6 +480,14 @@ def daemon():
     else:
         return 0
     d = get()
+    new, remember = due(d, time.time())          # at login: the video of this hour
+    if remember:
+        d.update(remember)
+        if new:
+            d["video"] = d["last"] = new
+        save(d)
+        if new:
+            subprocess.Popen([sys.executable, os.path.realpath(__file__), "--poster"])
     if not os.path.isfile(d["video"]):
         return 1
     with open(PID, "w") as f:
@@ -429,7 +503,7 @@ def daemon():
     Gdk.set_program_class("MacMintLiveWall")     # the app menu's Portal looks for this name
     Gst.init(None)
     choose_decoder(Gst, second)
-    uri = GLib.filename_to_uri(d["video"])
+    now = {"uri": GLib.filename_to_uri(d["video"]), "size": None, "rate": 0}    # what is playing
     display = Gdk.Display.get_default()
     screen = display.get_default_screen()
     players = []                                 # (window, playbin, geometry)
@@ -447,8 +521,20 @@ def daemon():
         plain = Gst.ElementFactory.make("gtksink", None)
         return plain, plain
 
-    size = video_size(d["video"])
-    rate = video_rate(d["video"])
+    now["size"], now["rate"] = video_size(d["video"]), video_rate(d["video"])
+
+    def fit(view, box, sink, geo):
+        """Fill the screen, cutting what sticks out: a picture larger than the window, placed in its middle."""
+        size, rate = now["size"], now["rate"]
+        width, height = geo.width, geo.height
+        if size:
+            zoom = max(geo.width / size[0], geo.height / size[1])
+            width, height = math.ceil(size[0] * zoom), math.ceil(size[1] * zoom)
+        view.set_size_request(width, height)
+        box.move(view, (geo.width - width) // 2, (geo.height - height) // 2)
+        # only a faster video is limited: frames above the limit are dropped before they are drawn
+        limit = int(Gst.SECOND / (d["fps"] + 0.5)) if d["fps"] and rate > d["fps"] + 1 else 0
+        sink.set_property("throttle-time", limit)
 
     def make(geo):
         play = Gst.ElementFactory.make("playbin", None)
@@ -456,12 +542,11 @@ def daemon():
         if not play or not sink:
             print("GStreamer's GTK video output is missing (gstreamer1.0-gtk3)", file=sys.stderr)
             sys.exit(1)
-        play.set_property("uri", uri)
+        play.set_property("uri", now["uri"])
         play.set_property("flags", 0x1)          # picture only: no sound, no subtitles
         play.set_property("video-sink", out)
-        if d["fps"] and rate > d["fps"] + 1:     # only a faster video is limited: frames above the limit are dropped before they are drawn
-            sink.set_property("throttle-time", int(Gst.SECOND / (d["fps"] + 0.5)))
-        play.connect("about-to-finish", lambda p: p.set_property("uri", uri))     # round again without a gap
+        # round again without a gap - and where the playlist's next one is taken up
+        play.connect("about-to-finish", lambda p: p.set_property("uri", now["uri"]))
 
         win = Gtk.Window(title="MacMint video wallpaper")
         win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
@@ -471,15 +556,10 @@ def daemon():
         win.set_skip_pager_hint(True)
         win.stick()
         view = sink.get_property("widget")
-        # fill the screen, cutting what sticks out: a picture larger than the window, placed in its middle. The
-        # frames go straight to the graphics card - nothing is copied or cut on the processor
-        width, height = geo.width, geo.height
-        if size:
-            zoom = max(geo.width / size[0], geo.height / size[1])
-            width, height = math.ceil(size[0] * zoom), math.ceil(size[1] * zoom)
-        view.set_size_request(width, height)
+        # the frames go straight to the graphics card - nothing is copied or cut on the processor
         frame_ = Gtk.Layout()
-        frame_.put(view, (geo.width - width) // 2, (geo.height - height) // 2)
+        frame_.put(view, 0, 0)
+        fit(view, frame_, sink, geo)
         win.add(frame_)
         win.move(geo.x, geo.y)
         win.set_size_request(geo.width, geo.height)
@@ -487,7 +567,9 @@ def daemon():
         win.get_window().lower()                 # under the desktop icons (see TO_BOTTOM too)
 
         def message(bus, m):
-            if m.type == Gst.MessageType.EOS:
+            if m.type == Gst.MessageType.STREAM_START:
+                fit(view, frame_, sink, geo)             # the new video may have another shape
+            elif m.type == Gst.MessageType.EOS:
                 play.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0)
             elif m.type == Gst.MessageType.ERROR:
                 print(m.parse_error()[0].message, file=sys.stderr, flush=True)
@@ -507,6 +589,29 @@ def daemon():
         del players[:]
         for i in range(display.get_n_monitors()):
             make(display.get_monitor(i).get_geometry())
+
+    def turn():
+        """The playlist: change the video when it is time to."""
+        state = get()
+        new, remember = due(state, time.time())
+        if remember:
+            state.update(remember)
+            if new:
+                state["video"] = state["last"] = new
+            save(state)
+        # also picks up a video that was changed by another hand while this player stayed
+        wanted = state["video"]
+        if wanted and os.path.isfile(wanted) and GLib.filename_to_uri(wanted) != now["uri"]:
+            now["uri"], now["size"], now["rate"] = GLib.filename_to_uri(wanted), video_size(wanted), video_rate(wanted)
+            for _win, play, _geo, on in players:
+                ok, length = play.query_duration(Gst.Format.TIME)
+                # a short video is changed where it comes round, without a blink; a long or a resting one at once
+                if not on or not ok or length > 45 * Gst.SECOND:
+                    play.set_state(Gst.State.READY)
+                    play.set_property("uri", now["uri"])
+                    play.set_state(Gst.State.PLAYING if on else Gst.State.PAUSED)
+            subprocess.Popen([sys.executable, os.path.realpath(__file__), "--poster"])
+        return True
 
     session = None
     covered = []                                 # monitor corners, as Cinnamon last said
@@ -556,6 +661,7 @@ def daemon():
     except GLib.Error:
         pass
     watch()
+    GLib.timeout_add_seconds(5, turn)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: Gtk.main_quit())
     Gtk.main()
     for _win, play, _geo, _on in players:
@@ -568,6 +674,13 @@ def main(a):
         return set_video(a[1])
     if a == ["--off"]:
         return off()
+    if a[:1] == ["--rotate"] and len(a) == 2:
+        try:
+            return rotate(json.loads(a[1]))
+        except (ValueError, TypeError, AttributeError):
+            return 2
+    if a == ["--poster"]:
+        return poster()
     if a[:1] == ["--pause-covered"] and a[1:] in (["on"], ["off"]):
         d = get()
         d["pause_covered"] = a[1] == "on"

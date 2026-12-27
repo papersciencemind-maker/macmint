@@ -4301,3 +4301,93 @@ Video phát cả trên màn hình khóa · chỉnh thêm ở trang Màn hình kh
 ロック画面でも動画を再生・詳細はロック画面ページ
 锁屏时也播放视频 · 更多设置见锁屏页面
 잠금 화면에서도 동영상 재생 · 자세한 설정은 잠금 화면 페이지
+
+Change video
+Đổi video
+動画の切り替え
+切换视频
+동영상 바꾸기
+
+Several videos take turns, or follow the time of day
+Nhiều video luân phiên, hoặc theo giờ trong ngày
+複数の動画を順番に、または時刻に合わせて再生
+多个视频轮流播放，或按时段切换
+여러 동영상을 번갈아, 또는 시간대에 맞춰 재생
+
+Every 15 minutes
+Mỗi 15 phút
+15分ごと
+每15分钟
+15분마다
+
+Every 30 minutes
+Mỗi 30 phút
+30分ごと
+每30分钟
+30분마다
+
+Every hour
+Mỗi giờ
+1時間ごと
+每小时
+1시간마다
+
+Every 3 hours
+Mỗi 3 giờ
+3時間ごと
+每3小时
+3시간마다
+
+Every 6 hours
+Mỗi 6 giờ
+6時間ごと
+每6小时
+6시간마다
+
+Every day
+Mỗi ngày
+毎日
+每天
+매일
+
+At set times
+Theo giờ đã đặt
+指定した時刻
+按设定时间
+정한 시각에
+
+Playlist
+Danh sách phát
+再生リスト
+播放列表
+재생 목록
+
+Add videos…
+Thêm video…
+動画を追加…
+添加视频…
+동영상 추가…
+
+Each video starts at its hour and stays until the next one
+Mỗi video bắt đầu vào giờ của nó và giữ tới giờ tiếp theo
+各動画は指定の時刻に始まり、次の時刻まで再生します
+每个视频在设定时间开始，持续到下一个时间
+각 동영상은 정한 시각에 시작해 다음 시각까지 재생됩니다
+
+The videos take turns, in this order
+Các video phát luân phiên theo thứ tự này
+動画はこの順番で切り替わります
+视频按此顺序轮流播放
+동영상이 이 순서대로 바뀝니다
+
+Remove from the playlist
+Bỏ khỏi danh sách phát
+再生リストから外す
+从播放列表移除
+재생 목록에서 빼기
+
+Choose videos for the playlist
+Chọn video cho danh sách phát
+再生リストの動画を選択
+选择播放列表视频
+재생 목록에 넣을 동영상 선택
