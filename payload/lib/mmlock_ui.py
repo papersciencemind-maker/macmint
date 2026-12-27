@@ -169,7 +169,7 @@ class LockLook:
 
     def paint(self, cr, d, width, height):
         return self.kit.draw_preview(cr, width, height, d, self.behind(width, height),
-                                     (self.tr("Song title"), self.tr("Artist")))
+                                     (self.tr("Song title"), self.tr("Artist"), self.tr("Music").upper()))
 
     def preview(self, width=None):
         """width: a fixed one; without, the picture fills the room it is given."""

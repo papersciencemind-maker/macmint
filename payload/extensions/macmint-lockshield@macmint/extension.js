@@ -138,7 +138,7 @@ function mediaSize(monitor) {
     let column = look.media === "column", w = px(look.media_width, monitor)
     if (column) w = Math.round(w * 0.62)
     let pad = Math.max(1, Math.round(w * (column ? 0.08 : 0.04)))
-    return { column, w, pad, art: column ? w - 2 * pad : Math.round(w * 0.25) }
+    return { column, w, pad, art: column ? w - 2 * pad : Math.round(w * 0.3) }
 }
 
 function styleMedia(widget, monitor) {
@@ -149,8 +149,8 @@ function styleMedia(widget, monitor) {
     box.vertical = g.column
     // the theme asks for more width than a card has: every part is told its own
     paint(box, 'min-width: 0; padding: ' + logical(g.pad) + 'px; spacing: ' + logical(g.pad) +
-        'px; border: 0; box-shadow: none; background-image: none; border-radius: ' + logical(g.w * (g.column ? 0.09 : 0.05)) +
-        'px; background-color: rgba(20,20,26,' + look.media_bg / 100 + ');')
+        'px; background-image: none; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 8px 28px rgba(0,0,0,0.35); border-radius: ' +
+        logical(g.w * (g.column ? 0.11 : 0.06)) + 'px; background-color: rgba(20,20,26,' + look.media_bg / 100 + ');')
     box.set_width(g.w)
     paint(words, 'min-width: 0; padding: 0;')
     words.set_width(room)
@@ -158,8 +158,15 @@ function styleMedia(widget, monitor) {
     paint(widget._titleLabel, font + logical(px(2, monitor)) + 'px; font-weight: 600;')
     for (let label of [widget._artistLabel, widget._albumLabel])
         paint(label, font + logical(px(1.6, monitor)) + 'px; font-weight: 400; color: rgba(255,255,255,0.72);')
+    if (widget._artBin) paint(widget._artBin, 'border-radius: ' + logical(g.art * 0.14) + 'px; box-shadow: 0 4px 14px rgba(0,0,0,0.35);')
     for (let label of [widget._titleLabel, widget._artistLabel, widget._albumLabel])
         label.set_width(g.column ? -1 : room)        // beside the cover it reads from the left, below it is centred
+    // a round white button to play and pause, the two others plain around it
+    let side = px(4, monitor), round = 'min-width: 0; padding: 0; border: 0; box-shadow: none; border-radius: 999px; width: ' +
+        logical(side) + 'px; height: ' + logical(side) + 'px; '
+    for (let button of [widget._prevButton, widget._nextButton])
+        paint(button, round + 'background-color: transparent; color: white;')
+    paint(widget._playPauseButton, round + 'background-color: rgba(255,255,255,0.95); color: #1a1a20;')
     if (widget._volumeSlider) {
         paint(widget._volumeSlider.actor, 'min-width: 0;')
         widget._volumeSlider.actor.set_width(Math.max(1, room - Math.round(28 * scale)))
