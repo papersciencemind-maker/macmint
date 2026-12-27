@@ -654,7 +654,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         subprocess.run([APPCSS, "refresh"], capture_output=True)
         self.sync_out()
         # what was here when the window opened, to say on closing what has been changed
-        self.baseline = self.video_before = None
+        self.baseline = self.video_open = None
+        self.video_touched = set()                  # which parts of the video wallpaper were changed here
         self.close_after = False
         GLib.timeout_add(1500, self.remember)       # some lists fill themselves a moment after opening
         self.connect("delete-event", self.on_close)
@@ -679,15 +680,45 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
     def remember(self):
         self.baseline = self.collect()
-        self.video_before = self.video_now()
+        self.video_open = self.video_now()
+        self.desk_open = dict(self.live_initial)
+        self.video_touched.clear()
         return False
 
     def video_now(self):
         try:
-            d = livewall_kit().get()
+            return dict(livewall_kit().get())
         except Exception:
             return {}
-        return {k: d.get(k) for k in self.VIDEO_NAMES}
+
+    def video_changes(self):
+        """The changes made here to the video wallpaper (not the playlist moving on by itself)."""
+        now, was = self.video_now(), self.video_open or {}
+        keys = [k for k in self.VIDEO_NAMES if k in self.video_touched]
+        return self.differences({k: was.get(k) for k in keys}, {k: now.get(k) for k in keys}, self.VIDEO_NAMES)
+
+    def video_put_back(self):
+        """Closing without saving: the video wallpaper and the desktop picture as they were on opening."""
+        kit, was = livewall_kit(), self.video_open
+        if not was or not self.video_touched:
+            return
+        if "video" in self.video_touched:
+            if was["video"] and kit.get()["video"] != was["video"]:
+                kit.set_video(was["video"])
+            elif not was["video"] and kit.get()["video"]:
+                kit.off()
+        d = kit.get()
+        d.update({k: was[k] for k in was if k != "video"})
+        kit.save(d)
+        kit.restart()
+        kit.lockscreen()
+        for key in ((BG, "picture-uri"), (BG, "picture-options"), (SS, "slideshow-enabled")):
+            self.live_initial[key] = self.desk_open.get(key)      # closing puts these back
+        self.video_touched.clear()
+
+    def video_cmd(self, key, value):
+        self.video_touched.add(key)
+        livewall_kit().main(["--" + key.replace("_", "-"), value])
 
     @staticmethod
     def said(v):
@@ -727,7 +758,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         if not self.apply_btn.get_sensitive():     # still writing: close when that is done, ask nothing
             self.close_after = True
             return True
-        changed = self.unsaved()
+        settings = self.unsaved()
+        changed = settings + self.video_changes()
         if not changed:
             return False
         t = i18n.tr if i18n else (lambda x: x)
@@ -747,12 +779,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 line.set_markup("<b>%s</b>\n%s → %s" % tuple(GLib.markup_escape_text(x) for x in (name, old, new)))
                 lines.pack_start(line, False, False, 0)
         add(changed)
-        done = self.differences(self.video_before or {}, self.video_now(), self.VIDEO_NAMES)
-        if done:
-            note = Gtk.Label(label="Already in effect", xalign=0, margin_top=8)
-            note.get_style_context().add_class("mm-sub")
-            lines.pack_start(note, False, False, 0)
-            add(done)
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
                                     max_content_height=320, min_content_width=420)
         scroll.add(lines)
@@ -763,7 +789,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         answer = dlg.run()
         dlg.destroy()
         if answer == Gtk.ResponseType.REJECT:
-            return False                       # closing puts the previews back
+            self.video_put_back()
+            return False                       # closing puts the other previews back
+        if answer == Gtk.ResponseType.ACCEPT and not settings:
+            return False                       # only the video, which is already as wanted
         if answer == Gtk.ResponseType.ACCEPT:
             self.close_after = True            # done() closes the window once everything is written
             self.on_apply()
@@ -1131,7 +1160,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
     def set_lock_video(self, on):
         if bool(livewall_kit().get()["lock"]) != on:
-            livewall_kit().main(["--lock", "on" if on else "off"])
+            self.video_cmd("lock", "on" if on else "off")
             self.sync_lock_video()
 
     # ------------------------------------------------------------------ Appearance
@@ -3079,13 +3108,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.fit.connect("changed", lambda c: self.live_set(BG, "picture-options", c.get_active_id()))
         r_delay = self.row("Change picture", self.delay, "Every…"); r_shuf = self.row("Shuffle", self.shuffle)
         rest = Gtk.Switch(active=bool(livewall_kit().get()["pause_covered"]))
-        rest.connect("notify::active", lambda *_: livewall_kit().main(["--pause-covered", "on" if rest.get_active() else "off"]))
+        rest.connect("notify::active", lambda *_: self.video_cmd("pause_covered", "on" if rest.get_active() else "off"))
         r_rest = self.row("Rest while covered", rest, "Pause while a window fills the screen, to save power")
         r_fit = self.row("Picture fit", self.fit)
         r_batt = None
         if livewall_kit().batteries():
             batt = Gtk.Switch(active=bool(livewall_kit().get()["pause_battery"]))
-            batt.connect("notify::active", lambda *_: livewall_kit().main(["--pause-battery", "on" if batt.get_active() else "off"]))
+            batt.connect("notify::active", lambda *_: self.video_cmd("pause_battery", "on" if batt.get_active() else "off"))
             r_batt = self.row("Rest on battery", batt, "Stop the video while unplugged, to save power")
         self.lock_switch = Gtk.Switch(active=bool(livewall_kit().get()["lock"]))
         self.lock_switch.connect("notify::active", lambda *_: self.set_lock_video(self.lock_switch.get_active()))
@@ -3098,14 +3127,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         for k, v in (("0", "As the video"), ("30", "30"), ("24", "24"), ("15", "15")):
             fps.append(k, v)
         fps.set_active_id(str(kit.get()["fps"]))
-        fps.connect("changed", lambda c: kit.main(["--fps", c.get_active_id()]))
+        fps.connect("changed", lambda c: self.video_cmd("fps", c.get_active_id()))
         r_fps = self.row("Frames a second", fps, "Fewer: cooler and longer on battery")
         r_card = None
         if kit.second_card():                     # only where there is a second card to choose
             card = Gtk.ComboBoxText()
             card.append("auto", "Integrated (recommended)"); card.append("second", "Separate card")
             card.set_active_id(kit.get()["card"])
-            card.connect("changed", lambda c: kit.main(["--card", c.get_active_id()]))
+            card.connect("changed", lambda c: self.video_cmd("card", c.get_active_id()))
             r_card = self.row("Graphics card", card, "The separate card takes the load off the processor, but is often warmer and uses more power")
         self.wmode_buttons = btns; self.wmode_before = self.get_wmode(); self._mode_by_code = False; self._selecting = False
 
@@ -3375,7 +3404,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
     FEATURE_APP = {"dock": "wavedock", "controlcenter": "glassdeck", "spotlight": "glimmer"}
 
-    # ---- a video as the wallpaper (macmint-livewall): works at once, without Apply
+    # ---- a video as the wallpaper (macmint-livewall): shown at once; closing without Apply can put it back
     def is_video(self, path):
         return path.lower().endswith(self.VIDEO_EXT)
 
@@ -3417,6 +3446,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         listed = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
         def keep(entries, **more):
+            self.video_touched.update(("video", "list", "change", "every"))   # the list moves the video
             kit.main(["--rotate", json.dumps(dict(more, list=entries))])
 
         def fill():
@@ -3484,6 +3514,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 now["every"] = int(value)
             if value != "off" and not kit.playlist(d) and d["video"]:
                 now["list"] = [{"path": d["video"], "at": self.HOURS[0]}]
+            self.video_touched.update(("video", "list", "change", "every"))   # the list moves the video
             kit.main(["--rotate", json.dumps(now)])
             fill()
             if getattr(self, "playlist_sync", None):
@@ -3495,6 +3526,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
     def play_video(self, path):
         if livewall_kit().set_video(path):
             return
+        self.video_touched.add("video")
         self.sel_path = self.wall_initial      # Apply must not put a picture over the video
         self.keep_desktop()
         self.show_preview(path)
@@ -3506,6 +3538,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         if not livewall_kit().get()["video"]:
             return False
         livewall_kit().off()
+        self.video_touched.add("video")
         self.keep_desktop()
         self.sync_lock_video()
         return True
@@ -4349,8 +4382,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         threading.Thread(target=work, daemon=True).start()
 
     def remember_saved(self):
-        """After Apply nothing is unsaved; what took effect by itself stays listed from the opening."""
-        self.baseline = self.collect()
+        """After Apply nothing is unsaved."""
+        self.remember()
 
     def done(self, rc, out):
         self.apply_btn.set_sensitive(True); self.spinner.stop()
