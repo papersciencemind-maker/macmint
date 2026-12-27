@@ -1,0 +1,1132 @@
+#!/usr/bin/python3
+"""Hold a key and drag along an edge of the touchpad: volume, brightness, the video, workspaces or a row of actions.
+A double tap in a corner runs an action, and another key with a two finger pinch magnifies the screen.
+
+  macmint-edges            run (does nothing and quits when switched off in MacMint Settings > Touchpad)
+  macmint-edges --check    say whether the touchpad can be read
+
+It only wakes when the touchpad is touched. The touchpad is read directly (a udev rule in the package lets the
+logged-in user do that), because the desktop does not say where on the pad a finger is.
+"""
+import ctypes, ctypes.util, fcntl, glob, json, math, os, shlex, shutil, struct, subprocess, sys, time
+
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "macmint", "edges.json")
+EDGES = ("left", "right", "top", "bottom")
+DEFAULTS = {"enabled": False, "key": "ctrl", "width": 12,
+            "left": "brightness", "right": "volume", "top": "actions", "bottom": "media",
+            "corner_key": "same", "magnify": "alt"}
+CORNERS = ("tl", "tr", "bl", "br")
+KEYS = [("ctrl", "Ctrl"), ("alt", "Alt"), ("super", "Super"), ("shift", "Shift")]
+FUNCTIONS = [("volume", "Volume"), ("brightness", "Brightness"), ("keyboard", "Keyboard light"), ("media", "Move through the video"),
+             ("workspaces", "Change workspace"), ("actions", "Row of actions"), ("", "Nothing")]
+# (program it needs, command, label, icon)
+ACTIONS = [("glassdeck", "glassdeck --snip", "Screenshot", "applets-screenshooter-symbolic"),
+           ("macmint-gesture", "macmint-gesture windows", "Windows", "view-grid-symbolic"),
+           ("macmint-gesture", "macmint-gesture workspaces", "Workspaces", "view-app-grid-symbolic"),
+           ("glimmer", "glimmer --toggle", "Search", "system-search-symbolic"),
+           ("glassdeck", "glassdeck --toggle", "Control Center", "preferences-system-symbolic"),
+           ("cinnamon-screensaver-command", "cinnamon-screensaver-command --lock", "Lock", "system-lock-screen-symbolic")]
+MOST_ACTIONS = 8
+# done by this program itself: (command, label, icon)
+OWN = [("@mute", "Mute", "audio-volume-muted-symbolic"),
+       ("@playpause", "Play / pause", "media-playback-start-symbolic"),
+       ("@next", "Next track", "media-skip-forward-symbolic"),
+       ("@previous", "Previous track", "media-skip-backward-symbolic")]
+# the corners as they come: the command of a ready-made action
+CORNER_DEFAULTS = {"tl": "@mute", "tr": "glassdeck --snip", "bl": "@playpause", "br": "@next"}
+
+# linux/input-event-codes.h
+EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+SYN_REPORT = 0
+BTN_TOOL_FINGER, BTN_TOUCH, BTN_LEFT = 0x145, 0x14a, 0x110
+BTN_MORE = (0x14d, 0x14e, 0x14f, 0x148)     # two, three, four, five fingers
+ABS_X, ABS_Y = 0, 1
+ABS_MT_SLOT, ABS_MT_X, ABS_MT_Y, ABS_MT_TRACKING_ID = 0x2f, 0x35, 0x36, 0x39
+EVENT = struct.Struct("llHHi")
+
+
+def load(path=None):
+    try:
+        with open(path or CONFIG, encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        saved = {}
+    c = dict(DEFAULTS)
+    if isinstance(saved, dict) and isinstance(saved.get("corner_key"), bool):     # as first written
+        saved = dict(saved, corner_key="same" if saved["corner_key"] else "")
+    if isinstance(saved, dict):
+        c.update({k: v for k, v in saved.items() if k in c and isinstance(v, type(c[k]))})
+    functions = [f for f, _label in FUNCTIONS]
+    for edge in EDGES:
+        if c[edge] not in functions:
+            c[edge] = DEFAULTS[edge]
+    if c["key"] not in dict(KEYS):
+        c["key"] = "ctrl"
+    c["width"] = min(25, max(5, c["width"]))
+    if c["corner_key"] not in ("", "same") and c["corner_key"] not in dict(KEYS):
+        c["corner_key"] = "same"
+    if c["magnify"] and c["magnify"] not in dict(KEYS):
+        c["magnify"] = DEFAULTS["magnify"]
+    chosen = saved.get("corners") if isinstance(saved, dict) else None
+    chosen = chosen if isinstance(chosen, dict) else {}
+    ready = {a["command"]: a for a in every_ready_made()}
+    c["corners"] = {}
+    for corner in CORNERS:      # not said: the usual one; said to be null: nothing
+        a = chosen[corner] if corner in chosen else ready.get(CORNER_DEFAULTS[corner])
+        c["corners"][corner] = action_from(a)
+    row = saved.get("actions") if isinstance(saved, dict) else None
+    if isinstance(row, list):       # the user's own row; absent means the ready-made one
+        c["actions"] = [a for a in map(action_from, row) if a][:MOST_ACTIONS]
+    return c
+
+
+def action_from(a):
+    """A clean copy of a stored action, or None when it is not one."""
+    if isinstance(a, dict) and isinstance(a.get("label"), str) and isinstance(a.get("command"), str) \
+            and a["command"].strip():
+        return {"label": a["label"], "command": a["command"], "icon": str(a.get("icon") or "")}
+    return None
+
+
+def save(c, path=None):
+    path = path or CONFIG
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(c, f)
+    os.replace(path + ".tmp", path)
+
+
+class Recognizer:
+    """Turns the touchpad's events into: begin(edges), move(edge, fraction), end(edge, fraction, tapped), cancel().
+    A fraction is the distance travelled as part of the pad, positive to the right and upwards; for the row of
+    actions it is where the finger is, from the left."""
+
+    SLOP = 0.025        # this far before the finger counts as moving
+    TAP = 0.3           # seconds
+    DOUBLE = 0.45       # from one tap in a corner to the next
+
+    def __init__(self, x_range, y_range, config, allowed, listener, clock=time.monotonic):
+        self.x_range, self.y_range = x_range, y_range
+        self.config, self.allowed, self.listener, self.clock = config, allowed, listener, clock
+        self.x = self.y = 0
+        self.touch = self.started = self.many = False
+        self.candidates, self.edge, self.origin = [], None, None
+        self.corner, self.moved, self.tapped = None, False, (None, 0.0)
+
+    def _unit(self):
+        (x0, x1), (y0, y1) = self.x_range, self.y_range
+        return ((self.x - x0) / max(1, x1 - x0), (self.y - y0) / max(1, y1 - y0))
+
+    def _edges_at(self, u, v):
+        w = self.config["width"] / 100
+        here = {"left": u <= w, "right": u >= 1 - w, "top": v <= w * 1.4, "bottom": v >= 1 - w * 1.4}
+        return [e for e in EDGES if here[e] and self.config[e]]
+
+    def _corner_at(self, u, v):
+        w = self.config["width"] * 1.4 / 100
+        name = ("t" if v <= w else "b" if v >= 1 - w else "") + ("l" if u <= w else "r" if u >= 1 - w else "")
+        return name if len(name) == 2 and self.config.get("corners", {}).get(name) else None
+
+    def feed(self, kind, code, value):
+        if kind == EV_ABS and code == ABS_X:
+            self.x = value
+        elif kind == EV_ABS and code == ABS_Y:
+            self.y = value
+        elif kind == EV_KEY and code == BTN_TOUCH:
+            self.touch = bool(value)
+        elif kind == EV_KEY and (code in BTN_MORE and value or code == BTN_LEFT and value):
+            self.many = True        # a second finger, or a press of the pad: not for us
+        elif kind == EV_SYN and code == SYN_REPORT:
+            self._frame()
+
+    def _frame(self):
+        if not self.touch:
+            corner = self.corner if self.started and not self.moved and not self.many \
+                and self.clock() - self.since <= self.TAP else None
+            double = corner and self.tapped[0] == corner and self.clock() - self.tapped[1] <= self.DOUBLE
+            if self.candidates:
+                self._finish(corner)
+            if self.started:
+                self.tapped = (None, 0.0) if double or not corner else (corner, self.clock())
+            if double:
+                self.listener.corner(corner)
+            self.started = self.many = False
+            self.corner = None
+            return
+        u, v = self._unit()
+        if not self.started:
+            self.started = True
+            self.moved, self.since, self.origin, self.last = False, self.clock(), (u, v), (u, v)
+            here = self._edges_at(u, v) if self.allowed() else []
+            corner, key = self._corner_at(u, v), self.config.get("corner_key", "same")
+            held = bool(corner and key) and self.allowed(None if key == "same" else key)
+            self.corner = corner if held or not key else None
+            if (here or held) and not self.many:
+                self.candidates, self.edge = here or [""], None
+                self.listener.begin(here)
+            return
+        if max(abs(u - self.origin[0]), abs(v - self.origin[1])) >= self.SLOP:
+            self.moved = True
+        if not self.candidates:
+            return
+        if self.many:
+            self._drop()
+            return
+        self.last = (u, v)
+        du, dv = u - self.origin[0], self.origin[1] - v
+        if self.edge is None:
+            if max(abs(du), abs(dv)) < self.SLOP:
+                return
+            along = ("top", "bottom") if abs(du) >= abs(dv) else ("left", "right")
+            fits = [e for e in self.candidates if e in along]
+            if not fits:
+                self._drop()        # across the edge: an ordinary movement
+                return
+            self.edge = fits[0]
+        self.listener.move(self.edge, *self._amount(u, v))
+
+    def _amount(self, u, v):
+        if self.config[self.edge] == "actions":
+            return (u, self._left_the_edge(u, v))
+        travelled = u - self.origin[0] if self.edge in ("top", "bottom") else self.origin[1] - v
+        travelled = math.copysign(max(0.0, abs(travelled) - self.SLOP), travelled)
+        return (travelled, False)
+
+    def _left_the_edge(self, u, v):
+        """Pulling well away from the edge puts the row of actions away again."""
+        away = {"top": v, "bottom": 1 - v, "left": u, "right": 1 - u}[self.edge]
+        return away > 0.45
+
+    def _drop(self):
+        self.candidates, self.edge = [], None
+        self.listener.cancel()
+
+    def _finish(self, corner=None):
+        u, v = self.last
+        if self.edge is None:
+            # a tap in a corner belongs to the corner, not to the edge under it
+            tapped = not corner and self.clock() - self.since <= self.TAP
+            self.listener.end(self.candidates[0], 0.0, False, tapped)
+        else:
+            self.listener.end(self.edge, *self._amount(u, v), False)
+        self.candidates, self.edge = [], None
+
+
+class Pinch:
+    """Two fingers: pinch_begin(way), pinch_move(how far apart compared with the start), pinch_end(). `allowed()` says
+    which way counts: "both" (the key is held), "in" (only closing, to leave magnification) or None."""
+
+    START = 0.06        # this much closer or wider before it counts
+
+    def __init__(self, allowed, listener):
+        self.allowed, self.listener = allowed, listener
+        self.slot, self.fingers, self.first, self.moving, self.on = 0, {}, None, False, False
+
+    def feed(self, kind, code, value):
+        if kind == EV_ABS:
+            if code == ABS_MT_SLOT:
+                self.slot = value
+            elif code == ABS_MT_TRACKING_ID:
+                if value < 0:
+                    self.fingers.pop(self.slot, None)
+                else:
+                    self.fingers[self.slot] = [None, None]
+            elif code in (ABS_MT_X, ABS_MT_Y) and self.slot in self.fingers:
+                self.fingers[self.slot][code == ABS_MT_Y] = value
+        elif kind == EV_SYN and code == SYN_REPORT:
+            self._frame()
+
+    def _frame(self):
+        points = [p for p in self.fingers.values() if None not in p]
+        if len(points) != 2:
+            if self.on:
+                self.on = False
+                self.listener.pinch_end()
+            self.first, self.moving = None, False
+            return
+        apart = max(1.0, math.dist(*points))
+        if self.first is None:
+            self.first = apart
+            self.way = self.allowed()
+            self.on = bool(self.way)
+            if self.on:
+                self.listener.pinch_begin(self.way)
+        elif self.on:
+            ratio = apart / self.first
+            change = 1 - ratio if self.way == "in" else abs(ratio - 1)
+            if not self.moving and change >= self.START:
+                self.moving, self.first = True, apart       # measured from here, so nothing jumps
+                ratio = 1.0
+            if self.moving:
+                self.listener.pinch_move(ratio)
+
+
+# ---- the touchpad
+
+def touchpads():
+    """/dev/input/eventN of every touchpad, as udev names them."""
+    found = []
+    for path in sorted(glob.glob("/dev/input/event*")):
+        try:
+            number = os.stat(path).st_rdev
+            with open(f"/run/udev/data/c{os.major(number)}:{os.minor(number)}", encoding="utf-8") as f:
+                if "E:ID_INPUT_TOUCHPAD=1\n" in f.read():
+                    found.append(path)
+        except OSError:
+            pass
+    return found
+
+
+def find_light(subsystem, root="/sys/class"):
+    """The screen's backlight ("backlight") or the keyboard's ("leds"): (subsystem, name, highest value), or None."""
+    pattern = "*" if subsystem == "backlight" else "*kbd_backlight*"
+    found = []
+    for path in sorted(glob.glob(os.path.join(root, subsystem, pattern))):
+        try:
+            with open(os.path.join(path, "max_brightness"), encoding="ascii") as f:
+                highest = int(f.read())
+        except (OSError, ValueError):
+            continue
+        try:
+            with open(os.path.join(path, "type"), encoding="ascii") as f:
+                kind = f.read().strip()
+        except OSError:
+            kind = ""
+        if highest > 0:       # the maker's own interface before the raw one
+            order = {"firmware": 0, "platform": 1}.get(kind, 2)
+            found.append((order, subsystem, os.path.basename(path), highest))
+    return min(found)[1:] if found else None
+
+
+def light_value(light, root="/sys/class"):
+    try:
+        with open(os.path.join(root, light[0], light[1], "brightness"), encoding="ascii") as f:
+            return int(f.read())
+    except (OSError, ValueError):
+        return None
+
+
+def screen_raw(fraction, highest):
+    """Never fully dark: a black screen cannot be found again by looking."""
+    return max(1, highest // 100, round(fraction * highest))
+
+
+def axis(fd, code):
+    info = bytearray(24)        # struct input_absinfo
+    fcntl.ioctl(fd, 0x80184540 + code, info)      # EVIOCGABS
+    _value, low, high = struct.unpack_from("iii", info)
+    return low, high
+
+
+class Freeze:
+    """Keeps the pointer where it is (and swallows the tap) while a finger is on an edge. An X grab: the server drops
+    it by itself if this program ends."""
+
+    def __init__(self):
+        self.x = None
+        try:
+            x = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+        except OSError:
+            return
+        x.XOpenDisplay.restype = ctypes.c_void_p
+        x.XDefaultRootWindow.restype = ctypes.c_ulong
+        x.XCreateWindow.restype = ctypes.c_ulong
+        self.display = x.XOpenDisplay(None)
+        if not self.display:
+            return
+        self.x, self.window = x, 0
+        self.d = ctypes.c_void_p(self.display)
+        self.root = ctypes.c_ulong(x.XDefaultRootWindow(self.d))
+
+    def hold(self):
+        if self.x is None or self.window:
+            return
+        x, d = self.x, self.d
+        r, c = ctypes.c_ulong(), ctypes.c_ulong()
+        rx, ry, wx, wy, mask = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_uint()
+        x.XQueryPointer(d, self.root, ctypes.byref(r), ctypes.byref(c), ctypes.byref(rx), ctypes.byref(ry),
+                        ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask))
+        attributes = (ctypes.c_byte * 112)()
+        ctypes.c_int.from_buffer(attributes, 88).value = 1      # override_redirect
+        self.window = x.XCreateWindow(d, self.root, rx.value, ry.value, 1, 1, 0, 0, 2, None,     # InputOnly
+                                      ctypes.c_ulong(1 << 9), ctypes.byref(attributes))
+        w = ctypes.c_ulong(self.window)
+        x.XMapRaised(d, w)
+        x.XSync(d, 0)
+        x.XGrabPointer(d, self.root, 0, 0, 1, 1, w, ctypes.c_ulong(0), ctypes.c_ulong(0))
+        x.XFlush(d)
+
+    def release(self):
+        if self.x is None or not self.window:
+            return
+        self.x.XUngrabPointer(self.d, ctypes.c_ulong(0))
+        self.x.XDestroyWindow(self.d, ctypes.c_ulong(self.window))
+        self.x.XFlush(self.d)
+        self.window = 0
+
+
+def type_keys(accelerator):
+    """Presses a key combination such as <Primary><Shift>t, as if typed (XTest)."""
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk
+    keyval, mods = Gtk.accelerator_parse(accelerator)
+    if not keyval:
+        return False
+    try:
+        x = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+        test = ctypes.CDLL(ctypes.util.find_library("Xtst") or "libXtst.so.6")
+    except OSError:
+        return False
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    display = x.XOpenDisplay(None)
+    if not display:
+        return False
+    d = ctypes.c_void_p(display)
+    held = [(Gdk.ModifierType.CONTROL_MASK, 0xffe3), (Gdk.ModifierType.SHIFT_MASK, 0xffe1),
+            (Gdk.ModifierType.MOD1_MASK, 0xffe9), (Gdk.ModifierType.SUPER_MASK, 0xffeb)]
+    codes = [x.XKeysymToKeycode(d, sym) for mask, sym in held if mods & mask]
+    codes.append(x.XKeysymToKeycode(d, keyval))
+    for code, down in [(c, 1) for c in codes] + [(c, 0) for c in reversed(codes)]:
+        if code:
+            test.XTestFakeKeyEvent(d, code, down, ctypes.c_ulong(0))
+    x.XFlush(d)
+    x.XCloseDisplay(d)
+    return True
+
+
+# ---- what the edges do
+
+def run(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def spawn(command):
+    try:
+        subprocess.Popen(shlex.split(command), start_new_session=True)
+    except (OSError, ValueError):
+        pass
+
+
+def ready_made():
+    return [{"label": label, "command": command, "icon": icon}
+            for program, command, label, icon in ACTIONS if shutil.which(program)]
+
+
+def every_ready_made():
+    return ready_made() + [{"label": label, "command": command, "icon": icon} for command, label, icon in OWN]
+
+
+def row_of(config):
+    return config["actions"] if "actions" in config else ready_made()
+
+
+class Latest:
+    """Sends values one at a time without waiting: while one is on its way only the newest is kept, so the thing
+    being changed never lags behind the finger. `send(value, done)` must call done() when it has arrived."""
+
+    def __init__(self, send):
+        self.send, self.busy, self.waiting = send, False, []
+
+    def push(self, value):
+        self.waiting = [value]
+        self._next()
+
+    def _next(self):
+        if self.busy or not self.waiting:
+            return
+        self.busy = True
+        self.send(self.waiting.pop(), self._done)
+
+    def _done(self):
+        self.busy = False
+        self._next()
+
+
+class Service:
+    def __init__(self):
+        import gi
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gtk, Gdk, Gio, GLib
+        self.Gtk, self.Gdk, self.Gio, self.GLib = Gtk, Gdk, Gio, GLib
+        self.config = load()
+        self.freeze = Freeze()
+        self.pads, self.hud, self.release_timer = {}, None, 0
+        self.volume = Latest(self.send_volume)
+        self.lights = {"brightness": find_light("backlight"), "keyboard": find_light("leds")}
+        self.senders = {kind: Latest(lambda value, done, kind=kind: self.send_light(kind, value, done))
+                        for kind in self.lights}
+        self.seek = Latest(self.send_seek)
+        self.zoom = Latest(self.send_zoom)
+        self.zoom_from, self.zoomed, self.zoom_way, self.turned_on = None, 1.0, None, False
+        self.a11y = self.mag = None
+        source = Gio.SettingsSchemaSource.get_default()
+        if source.lookup("org.cinnamon.desktop.a11y.applications", True):
+            self.a11y = Gio.Settings.new("org.cinnamon.desktop.a11y.applications")
+            self.mag = Gio.Settings.new("org.cinnamon.desktop.a11y.magnifier")
+            self.mag.connect("changed::mag-factor", lambda *_: self.magnifier_closed())
+            self.mag.get_double("mag-factor")       # (changes are only told for keys that have been read)
+        self.kind, self.state = None, None
+        self.seat = Gdk.Display.get_default().get_default_seat()
+        os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+        self.monitor = Gio.File.new_for_path(CONFIG).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.monitor.connect("changed", self.reload)
+        self.scan()
+        GLib.timeout_add_seconds(30, self.scan)       # a touchpad that comes back after sleep
+
+    def reload(self, *_):
+        new = load()
+        if not new["enabled"] or not new["magnify"]:
+            self.unmagnify()        # nothing would be left to bring the screen back with
+        if not new["enabled"]:
+            self.Gtk.main_quit()
+        self.config.clear()      # (a row set back to the ready-made one is absent from the new settings)
+        self.config.update(new)
+
+    def scan(self):
+        for path in touchpads():
+            if path in self.pads:
+                continue
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                ranges = axis(fd, ABS_X), axis(fd, ABS_Y)
+            except OSError:
+                continue
+            recognizers = (Recognizer(*ranges, self.config, self.key_held, self), Pinch(self.magnify_held, self))
+            self.pads[path] = fd
+            self.GLib.io_add_watch(fd, self.GLib.PRIORITY_DEFAULT,
+                                   self.GLib.IO_IN | self.GLib.IO_HUP | self.GLib.IO_ERR, self.read, recognizers, path)
+        return True
+
+    def read(self, fd, condition, recognizers, path):
+        try:
+            data = os.read(fd, EVENT.size * 64)
+        except BlockingIOError:
+            return True
+        except OSError:
+            data = b""
+        if not data:
+            os.close(fd)
+            del self.pads[path]
+            self.cancel()
+            return False
+        for offset in range(0, len(data) - EVENT.size + 1, EVENT.size):
+            _s, _u, kind, code, value = EVENT.unpack_from(data, offset)
+            for recognizer in recognizers:
+                recognizer.feed(kind, code, value)
+        return True
+
+    def magnify_held(self):
+        if not self.config["magnify"]:
+            return None
+        if self.key_held(self.config["magnify"]):
+            return "both"
+        # without the key, two fingers closing leave the magnification (asked only while the magnifier is on)
+        if self.a11y is not None and self.a11y.get_boolean("screen-magnifier-enabled") and self.magnification() > 1:
+            return "in"
+        return None
+
+    def magnification(self):
+        try:
+            return float(self.cinnamon("const m = imports.ui.main.magnifier; "
+                                       "m.isActive() ? m.getZoomRegions()[0].getMagFactor()[0] : 1"))
+        except (TypeError, ValueError):
+            return 1.0
+
+    def unmagnify(self):
+        if self.turned_on:
+            self.zoom_from = None
+            self.mag.set_double("mag-factor", 1.0)
+            self.magnifier_closed()
+
+    def magnifier_closed(self):
+        """Back to normal size (by us, or by a screenshot): leave the system's magnifier switch as we found it."""
+        if self.turned_on and self.zoom_from is None and self.mag.get_double("mag-factor") <= 1:
+            self.turned_on = False
+            self.a11y.set_boolean("screen-magnifier-enabled", False)
+
+    def key_held(self, key=None):
+        masks = self.Gdk.ModifierType
+        want = {"ctrl": masks.CONTROL_MASK, "alt": masks.MOD1_MASK, "super": masks.MOD4_MASK,
+                "shift": masks.SHIFT_MASK}[key or self.config["key"]]
+        root = self.Gdk.get_default_root_window()
+        _window, _x, _y, held = root.get_device_position(self.seat.get_pointer())
+        return bool(held & want)
+
+    # -- the recognizer's calls
+
+    def begin(self, edges):
+        if self.release_timer:
+            self.GLib.source_remove(self.release_timer)
+            self.release_timer = 0
+        self.kind, self.state = None, None
+        self.freeze.hold()
+
+    def cancel(self):
+        self.freeze.release()
+        self.kind = None
+        self.close_hud(0)
+
+    def corner(self, name):
+        action = self.config["corners"].get(name)
+        if action:
+            self.do(action)
+
+    def do(self, action):
+        command = action["command"]
+        if command == "@mute":
+            self.toggle_mute()
+        elif command in ("@playpause", "@next", "@previous"):
+            if not self.player():
+                self.panel().message("media", "Nothing is playing")
+            else:
+                self.media_call({"@playpause": "PlayPause", "@next": "Next", "@previous": "Previous"}[command])
+                self.panel().message("media", action["label"], action.get("icon"))
+        elif command.startswith("@key:"):
+            self.close_hud(0)
+            self.press_later(command[5:])
+            return
+        else:
+            self.close_hud(0)
+            self.GLib.timeout_add(90, lambda: spawn(command) and False)      # after the panel is off the screen
+            return
+        self.close_hud(900)
+
+    def press_later(self, accelerator):
+        """Once the held key is let go, or the program would get Ctrl (or so) on top of the shortcut."""
+        masks = self.Gdk.ModifierType
+        any_held = masks.CONTROL_MASK | masks.SHIFT_MASK | masks.MOD1_MASK | masks.SUPER_MASK | masks.MOD4_MASK
+        tries = [0]
+
+        def press():
+            root = self.Gdk.get_default_root_window()
+            tries[0] += 1
+            if root.get_device_position(self.seat.get_pointer())[3] & any_held:
+                return tries[0] < 100       # five seconds, then forget it
+            type_keys(accelerator)
+            return False
+        self.GLib.timeout_add(50, press)
+
+    def toggle_mute(self):
+        run("pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle")
+        muted = "yes" in run("pactl", "get-sink-mute", "@DEFAULT_SINK@")
+        self.panel().message("volume", "Muted" if muted else "Sound on",
+                             "audio-volume-muted-symbolic" if muted else "audio-volume-high-symbolic")
+
+    # -- magnifying: Cinnamon's own magnifier, driven from here
+
+    def cinnamon(self, script):
+        out = self.bus("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", self.GLib.Variant("(s)", (script,)))
+        return out[1] if out and out[0] else None
+
+    def hold_pointer(self):
+        if self.release_timer:
+            self.GLib.source_remove(self.release_timer)
+            self.release_timer = 0
+        self.freeze.hold()
+
+    def pinch_begin(self, way):
+        self.zoom_way = way
+        if way == "both":
+            self.hold_pointer()         # without the key only once the fingers close, so that scrolling still works
+        self.zoom_from = self.magnification()
+        self.zoomed = self.zoom_from
+
+    def pinch_move(self, ratio):
+        if self.zoom_from is None:
+            return
+        if self.zoom_way == "in":
+            self.hold_pointer()
+        factor = min(8.0, max(1.0, self.zoom_from * min(ratio, 1.0 if self.zoom_way == "in" else ratio)
+                              ** (2.5 if self.zoom_way == "in" else 1.8)))
+        factor = 1.0 if factor < 1.04 else round(factor, 2)
+        if factor != self.zoomed:
+            self.zoomed = factor
+            if factor > 1 and self.a11y is not None and not self.a11y.get_boolean("screen-magnifier-enabled"):
+                # Cinnamon drops a magnification after a second unless its magnifier is switched on
+                self.mag.set_double("mag-factor", 1.0)
+                self.a11y.set_boolean("screen-magnifier-enabled", True)
+                self.turned_on = True
+            self.zoom.push(factor)
+
+    def pinch_end(self):
+        self.zoom_from = None
+        if self.zoomed is not None and self.zoomed <= 1 and self.mag is not None:
+            self.mag.set_double("mag-factor", 1.0)
+            self.magnifier_closed()
+        self.release_timer = self.GLib.timeout_add(150, self.released)
+
+    def send_zoom(self, factor, done):
+        script = ("const m = imports.ui.main.magnifier; "
+                  + (f"m.setActive(true); m.setMagFactor({factor}, {factor});" if factor > 1
+                     else "m.setMagFactor(1, 1); m.setActive(false);"))
+        self.call_later("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval",
+                        self.GLib.Variant("(s)", (script,)), done)
+
+    def move(self, edge, amount, away):
+        kind = self.config[edge]
+        if self.kind != kind:
+            self.kind, self.state = kind, self.start(kind)
+        if self.state is None:
+            return
+        s = self.state
+        if kind in ("volume", "brightness", "keyboard"):
+            raw = s["from"] + amount * (200 if kind == "keyboard" else 120)
+            value = min(100.0, max(0.0, raw))
+            s["from"] += value - raw      # past the end: turning back answers at once
+            if kind == "volume":
+                if round(value) != s["value"]:
+                    s["value"] = round(value)
+                    self.volume.push(s["value"])
+                self.panel().level(kind, value / 100, f"{round(value)}%")
+            elif kind == "brightness":
+                highest = self.lights[kind][2]
+                # the screen follows the bar frame by frame, so the two move as one
+                self.panel().level(kind, value / 100, f"{round(value)}%",
+                                   lambda shown: self.set_light(kind, screen_raw(shown, highest)))
+            else:       # a keyboard has only a few levels
+                highest = self.lights[kind][2]
+                level = round(value / 100 * highest)
+                self.set_light(kind, level)
+                words = "Off" if not level else f"{round(level / highest * 100)}%"
+                self.panel().level(kind, level / highest, words)
+        elif kind == "media":
+            offset = amount * 120
+            if s["length"]:
+                offset = min(s["length"] - s["position"], max(-s["position"], offset))
+            s["offset"] = round(offset)
+            if s["offset"] != s["asked"]:
+                s["asked"] = s["offset"]
+                self.seek.push((s, s["offset"]))      # the video follows the finger
+            self.show_media(s)
+        elif kind == "workspaces":
+            step = int(amount / 0.18)
+            if step != s["step"]:
+                spawn(f"macmint-gesture {'right' if step > s['step'] else 'left'}")
+                s["step"] = step
+        elif kind == "actions":
+            count = len(s["items"])
+            index = None if away or not count else min(count - 1, max(0, int((amount - 0.08) / 0.84 * count)))
+            s["index"] = index
+            self.panel().row(s["items"], index)
+
+    def show_media(self, s):
+        at = s["position"] + s["offset"]
+        sign = f"{s['offset']:+d} s"
+        if s["length"]:
+            clock = lambda t: f"{int(t) // 60}:{int(t) % 60:02d}"
+            self.panel().level("media", at / s["length"], f"{clock(at)}  {sign}")
+        else:
+            self.panel().message("media", f"{sign}   {s['title']}")
+
+    def end(self, edge, amount, away, tapped):
+        if not edge:        # a touch in a corner, away from any edge that does something
+            self.release_timer = self.GLib.timeout_add(150, self.released)
+            return
+        kind = self.config[edge]
+        if tapped:
+            if kind == "media" and self.player():
+                self.media_call("PlayPause")
+                self.panel().message("media", "Play / pause")
+            elif kind == "volume":
+                self.toggle_mute()
+        elif self.state is not None and kind == "actions" and self.state.get("index") is not None and not away:
+            chosen = self.state["items"][self.state["index"]]
+            self.close_hud(0)
+            self.do(chosen)
+            self.kind, kind = None, "done"
+        self.kind = None
+        if kind != "done":
+            self.close_hud(700 if kind != "actions" else 0)
+        # a little later, so the tap's click is still swallowed
+        self.release_timer = self.GLib.timeout_add(150, self.released)
+
+    def released(self):
+        self.release_timer = 0
+        self.freeze.release()
+        return False
+
+    def start(self, kind):
+        if kind == "volume":
+            out = run("pactl", "get-sink-volume", "@DEFAULT_SINK@")
+            percent = next((int(p[:-1]) for p in out.split() if p.endswith("%")), None)
+            if percent is None:
+                return None
+            run("pactl", "set-sink-mute", "@DEFAULT_SINK@", "0")
+            return {"from": float(percent), "value": percent}
+        if kind in ("brightness", "keyboard"):
+            light = self.lights[kind]
+            now = light_value(light) if light else None
+            if now is None:
+                self.panel().message(kind, "No light to change")
+                return None
+            return {"from": now / light[2] * 100, "sent": now}
+        if kind == "media":
+            if not self.player():
+                self.panel().message("media", "Nothing is playing")
+                return None
+            data = self.property(self.chosen_player, "Metadata") or {}
+            position = self.property(self.chosen_player, "Position") or 0
+            title = str(data.get("xesam:title", ""))
+            return {"offset": 0, "asked": 0, "sent": 0, "length": data.get("mpris:length", 0) / 1e6,
+                    "position": position / 1e6, "title": title if len(title) <= 30 else title[:29] + "…"}
+        if kind == "workspaces":
+            return {"step": 0}
+        if kind == "actions":
+            return {"items": row_of(self.config), "index": None}
+        return None
+
+    # -- sending without waiting
+
+    def send_volume(self, value, done):
+        try:
+            process = self.Gio.Subprocess.new(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{value}%"],
+                                              self.Gio.SubprocessFlags.STDERR_SILENCE)
+        except self.GLib.Error:
+            done()
+            return
+        process.wait_async(None, lambda p, result: done())
+
+    def call_later(self, name, path, interface, method, args, done, which=None):
+        def finished(bus, result):
+            try:
+                bus.call_finish(result)
+            except self.GLib.Error:
+                pass
+            done()
+        bus = self.Gio.bus_get_sync(self.Gio.BusType.SESSION if which is None else which)
+        bus.call(name, path, interface, method, args, None, self.Gio.DBusCallFlags.NONE, 1000, None, finished)
+
+    def set_light(self, kind, value):
+        state = self.state
+        if state is None or value != state.get("sent"):
+            if state is not None:
+                state["sent"] = value
+            self.senders[kind].push(value)
+
+    def send_light(self, kind, value, done):
+        """Through logind, which lets the person at the screen change it: fast, and no password."""
+        subsystem, name, _highest = self.lights[kind]
+        self.call_later("org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                        "org.freedesktop.login1.Session", "SetBrightness",
+                        self.GLib.Variant("(ssu)", (subsystem, name, value)), done, self.Gio.BusType.SYSTEM)
+
+    def send_seek(self, wanted, done):
+        state, offset = wanted
+        step, state["sent"] = offset - state["sent"], offset
+        # a player needs a moment to seek: asking faster only makes it stutter
+        self.call_later(self.chosen_player, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Seek",
+                        self.GLib.Variant("(x)", (step * 1000000,)),
+                        lambda: self.GLib.timeout_add(120, lambda: done() and False))
+
+    def bus(self, name, path, interface, method, args=None):
+        try:
+            bus = self.Gio.bus_get_sync(self.Gio.BusType.SESSION)
+            return bus.call_sync(name, path, interface, method, args, None, self.Gio.DBusCallFlags.NONE,
+                                 1000, None).unpack()
+        except self.GLib.Error:
+            return None
+
+    def property(self, name, prop):
+        out = self.bus(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
+                       self.GLib.Variant("(ss)", ("org.mpris.MediaPlayer2.Player", prop)))
+        return out[0] if out else None
+
+    def player(self):
+        """The player that is playing, or else the first one there is."""
+        out = self.bus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames")
+        names = [n for n in (out[0] if out else []) if n.startswith("org.mpris.MediaPlayer2.")]
+        playing = [n for n in names if self.property(n, "PlaybackStatus") == "Playing"]
+        self.chosen_player = (playing or names or [None])[0]
+        return self.chosen_player
+
+    def media_call(self, method, args=None):
+        self.bus(self.chosen_player, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", method, args)
+
+    # -- the little panel that says what is happening
+
+    def panel(self):
+        if self.hud is None:
+            self.hud = Hud(self.Gtk, self.Gdk, self.GLib)
+        return self.hud
+
+    def close_hud(self, delay):
+        if self.hud is not None:
+            self.hud.close(delay)
+
+
+class Hud:
+    """One window, drawn by hand. What is on it glides towards what was last asked for, a frame at a time; when it
+    has arrived nothing runs any more."""
+
+    HEIGHT, BAR_WIDTH, CELL = 52, 390, 108        # the slider; a message is only as wide as its words
+    NOTE = 42
+    ICONS = {"volume": "audio-volume-high-symbolic", "brightness": "display-brightness-symbolic",
+             "keyboard": "input-keyboard-symbolic", "media": "media-playback-start-symbolic"}
+    picture = None
+    NAMES = {"volume": "Volume", "brightness": "Brightness", "keyboard": "Keyboard", "media": "Video"}
+    follow = None       # told where the bar is, on every frame
+
+    def __init__(self, Gtk, Gdk, GLib):
+        import gi
+        gi.require_version("PangoCairo", "1.0")
+        from gi.repository import Pango, PangoCairo
+        self.Gtk, self.Gdk, self.GLib, self.Pango, self.PangoCairo = Gtk, Gdk, GLib, Pango, PangoCairo
+        self.window = Gtk.Window(type=Gtk.WindowType.POPUP)
+        screen = self.window.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual:
+            self.window.set_visual(visual)
+        self.window.set_app_paintable(True)
+        self.window.connect("draw", self.draw)
+        display = Gdk.Display.get_default()
+        self.area = (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
+        self.what, self.items, self.words, self.kind = None, [], "", ""
+        self.target = self.shown = 0.0
+        self.alpha, self.fade_to, self.tick, self.timer, self.last = 0.0, 0.0, 0, 0, 0
+        self.icons = {}
+
+    # -- what to show
+
+    def level(self, kind, fraction, words, follow=None):
+        jump = self.what != "level" or self.kind != kind
+        self.follow = follow
+        self.kind, self.words, self.target = kind, words, min(1.0, max(0.0, fraction))
+        if jump:
+            self.shown = self.target
+        self.appear("level", self.BAR_WIDTH)
+
+    def message(self, kind, words, icon=None):
+        self.kind, self.words, self.follow = kind, words, None
+        self.picture = icon or self.ICONS.get(kind)
+        text = self.layout(words, 10).get_pixel_size()[0]
+        self.appear("message", min(self.BAR_WIDTH, text + (26 if self.picture else 0) + 40))
+
+    def row(self, items, chosen):
+        first = self.what != "row"
+        self.follow = None
+        self.items = items
+        if chosen is None:
+            self.chosen = None
+        else:
+            if first or self.chosen is None:
+                self.shown = float(chosen)
+            self.chosen, self.target = chosen, float(chosen)
+        self.appear("row", max(1, len(items)) * self.CELL + 16)
+
+    chosen = None
+
+    def appear(self, what, width):
+        if self.timer:
+            self.GLib.source_remove(self.timer)
+            self.timer = 0
+        if self.what != what or width != self.window.get_allocated_width():
+            self.what = what
+            height = {"row": 92, "message": self.NOTE}.get(what, self.HEIGHT)
+            self.window.set_size_request(width, height)       # first, or the window could not get smaller
+            self.window.resize(width, height)
+            self.window.move(self.area.x + (self.area.width - width) // 2, self.area.y + 56)
+        self.fade_to = 1.0
+        self.window.show()
+        self.animate()
+
+    def close(self, delay):
+        if self.timer:
+            self.GLib.source_remove(self.timer)
+            self.timer = 0
+
+        def away():
+            self.timer = 0
+            self.fade_to = 0.0
+            self.animate()
+            return False
+        if delay:
+            self.timer = self.GLib.timeout_add(delay, away)
+        else:                               # something is about to happen on the screen: gone at once
+            self.alpha = self.fade_to = 0.0
+            self.what = self.follow = None
+            self.window.hide()
+
+    # -- moving
+
+    def animate(self):
+        self.window.queue_draw()
+        if not self.tick:
+            self.last = 0
+            self.tick = self.window.add_tick_callback(self.step)
+
+    def step(self, _widget, clock):
+        now = clock.get_frame_time()
+        dt = min(0.05, (now - self.last) / 1e6) if self.last else 0.016
+        self.last = now
+        glide = 1 - math.exp(-dt / 0.04)
+        self.shown += (self.target - self.shown) * glide
+        self.alpha += (self.fade_to - self.alpha) * (1 - math.exp(-dt / 0.05))
+        near = abs(self.target - self.shown) < 0.002 and abs(self.fade_to - self.alpha) < 0.02
+        if near:
+            self.shown, self.alpha = self.target, self.fade_to
+        if self.follow:
+            self.follow(self.shown)
+        self.window.queue_draw()
+        if near:
+            self.tick = 0
+            if not self.alpha:
+                self.what = None
+                self.window.hide()
+            return False
+        return True
+
+    # -- drawing
+
+    def rounded(self, cr, x, y, w, h, r):
+        r = min(r, w / 2, h / 2)
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+        cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+        cr.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+        cr.close_path()
+
+    def squircle(self, cr, x, y, w, h, r, n=3.0, k=1.5):
+        """The same superellipse corners as the dock, GlassDeck and Glimmer."""
+        s = min(r * k, w / 2, h / 2)
+        cr.new_sub_path()
+        for cx, cy, sx, sy, from_top in ((x + w - s, y + s, 1, -1, True), (x + w - s, y + h - s, 1, 1, False),
+                                         (x + s, y + h - s, -1, 1, True), (x + s, y + s, -1, -1, False)):
+            for i in range(17):
+                t = math.pi / 2 * (1 - i / 16 if from_top else i / 16)
+                cr.line_to(cx + sx * s * math.cos(t) ** (2 / n), cy + sy * s * math.sin(t) ** (2 / n))
+        cr.close_path()
+
+    def layout(self, words, size):
+        layout = self.window.create_pango_layout(words)
+        font = self.window.get_style_context().get_font(self.Gtk.StateFlags.NORMAL).copy()
+        font.set_size(size * self.Pango.SCALE)
+        font.set_weight(self.Pango.Weight.SEMIBOLD)
+        layout.set_font_description(font)
+        return layout
+
+    def text(self, cr, words, x, y, width, align="center", size=10):
+        layout = self.layout(words, size)
+        layout.set_width(int(width * self.Pango.SCALE))
+        layout.set_ellipsize(self.Pango.EllipsizeMode.END)
+        layout.set_alignment({"left": self.Pango.Alignment.LEFT, "center": self.Pango.Alignment.CENTER,
+                              "right": self.Pango.Alignment.RIGHT}[align])
+        cr.move_to(x, y - layout.get_pixel_size()[1] / 2)
+        cr.set_source_rgb(1, 1, 1)
+        self.PangoCairo.show_layout(cr, layout)
+
+    def icon(self, name, size=26):
+        if (name, size) not in self.icons:
+            theme = self.Gtk.IconTheme.get_default()
+            pixbuf = None
+            try:
+                if name.startswith("/"):
+                    from gi.repository import GdkPixbuf
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(name, size, size)
+                else:
+                    info = theme.lookup_icon(name or "system-run-symbolic", size, self.Gtk.IconLookupFlags.FORCE_SIZE)
+                    if info:
+                        white = self.Gdk.RGBA(1, 1, 1, 1)
+                        pixbuf = (info.load_symbolic(white, None, None, None)[0] if name.endswith("-symbolic")
+                                  else info.load_icon())
+            except self.GLib.Error:
+                pass
+            self.icons[name, size] = pixbuf
+        return self.icons[name, size]
+
+    def draw(self, _window, cr):
+        import cairo
+        w, h = self.window.get_allocated_width(), self.window.get_allocated_height()
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.push_group()
+        if self.what == "row":                  # a panel: squircle corners; a strip: round at both ends
+            self.squircle(cr, 0.5, 0.5, w - 1, h - 1, 20)
+        else:
+            self.rounded(cr, 0.5, 0.5, w - 1, h - 1, h / 2)
+        cr.set_source_rgba(0.11, 0.11, 0.12, 0.93)
+        cr.fill_preserve()
+        cr.set_source_rgba(1, 1, 1, 0.18)
+        cr.set_line_width(1)
+        cr.stroke()
+        if self.what == "row":
+            if self.chosen is not None:
+                self.squircle(cr, 8 + self.shown * self.CELL + 3, 8, self.CELL - 6, h - 16, 13)
+                cr.set_source_rgb(0.04, 0.52, 1.0)
+                cr.fill()
+            for i, item in enumerate(self.items):
+                x = 8 + i * self.CELL
+                pixbuf = self.icon(item["icon"])
+                if pixbuf:
+                    self.Gdk.cairo_set_source_pixbuf(cr, pixbuf, x + (self.CELL - pixbuf.get_width()) // 2, 19)
+                    cr.paint()
+                self.text(cr, item["label"], x + 6, 67, self.CELL - 12, size=9)
+            if not self.items:
+                self.text(cr, "Nothing in the row yet", 8, h / 2, w - 16)
+        elif self.what == "message":
+            x = 20
+            pixbuf = self.icon(self.picture, 18) if self.picture else None
+            if pixbuf:
+                self.Gdk.cairo_set_source_pixbuf(cr, pixbuf, x, (h - pixbuf.get_height()) // 2)
+                cr.paint()
+            if self.picture:
+                x += 26
+            self.text(cr, self.words, x, h / 2, w - x - 20, "left")
+        else:
+            self.text(cr, self.NAMES.get(self.kind, ""), 24, h / 2, 82, "left")
+            x, width = 112, w - 112 - (136 if self.kind == "media" else 76)
+            self.rounded(cr, x, h / 2 - 4, width, 8, 4)
+            cr.set_source_rgba(1, 1, 1, 0.2)
+            cr.fill()
+            if self.shown > 0.001:
+                self.rounded(cr, x, h / 2 - 4, max(8, width * self.shown), 8, 4)
+                cr.set_source_rgb(1, 1, 1)
+                cr.fill()
+            self.text(cr, self.words, x + width + 6, h / 2, w - x - width - 30, "right")
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(self.alpha)
+        return True
+
+
+def main():
+    if "--check" in sys.argv:
+        pads = touchpads()
+        readable = [p for p in pads if os.access(p, os.R_OK)]
+        print("no touchpad" if not pads else "ready" if readable else "no permission")
+        return 0 if readable else 1
+    if not load()["enabled"]:
+        return 0
+    lock = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", f"macmint-edges-{os.getuid()}.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0        # already running
+    service = Service()
+    program = os.path.abspath(__file__)
+    stamp = os.stat(program).st_mtime_ns
+
+    def upgraded():
+        try:
+            if os.stat(program).st_mtime_ns != stamp:
+                service.freeze.release()
+                os.execv(sys.executable, [sys.executable, program])     # the lock closes with the old image
+        except OSError:
+            pass
+        return True
+    service.GLib.timeout_add_seconds(60, upgraded)
+    try:
+        service.Gtk.main()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

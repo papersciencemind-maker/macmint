@@ -20,6 +20,27 @@ install -m755 "$HERE/bin/macmint-update" "$P/usr/bin/macmint-update"
 install -m755 "$HERE/bin/macmint-shelf" "$P/usr/bin/macmint-shelf"
 install -m755 "$HERE/bin/macmint-preview" "$P/usr/bin/macmint-preview"
 install -m755 "$HERE/bin/macmint-gesture" "$P/usr/bin/macmint-gesture"
+install -m755 "$HERE/bin/macmint-edges" "$P/usr/bin/macmint-edges"
+# the logged-in user may read the touchpad (only the touchpad), for the edge slides
+mkdir -p "$P/usr/lib/udev/rules.d"
+echo 'ACTION!="remove", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"' > "$P/usr/lib/udev/rules.d/70-macmint-touchpad.rules"
+cat > "$P/DEBIAN/postinst" <<'D'
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && command -v udevadm >/dev/null; then
+  udevadm control --reload || true
+  udevadm trigger --subsystem-match=input --action=change || true
+fi
+D
+chmod 755 "$P/DEBIAN/postinst"
+cat > "$P/etc/xdg/autostart/macmint-edges.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=MacMint touchpad edges
+Exec=macmint-edges
+OnlyShowIn=X-Cinnamon;
+NoDisplay=true
+D
 echo "$VER" > "$P/usr/share/macmint/VERSION"
 cat > "$P/etc/xdg/autostart/macmint-firstrun.desktop" <<D
 [Desktop Entry]

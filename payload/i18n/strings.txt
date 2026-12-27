@@ -4895,3 +4895,357 @@ Tăng độ phủ khi hình nền hoặc video phía sau làm chữ khó đọc
 背後の壁紙や動画で文字が読みにくいとき、色合いを濃くします
 当背后的壁纸或视频使文字难以辨认时加深色调
 뒤의 배경화면이나 영상 때문에 글자가 읽기 어려우면 틴트를 진하게 합니다
+
+Keys in the window views
+Phím trong màn xem cửa sổ
+ウィンドウ表示のキー
+窗口视图中的按键
+창 보기의 키
+
+A key on every window and workspace
+Mỗi cửa sổ và workspace một phím
+各ウィンドウとワークスペースにキー
+每个窗口和工作区一个按键
+창과 작업 공간마다 키
+
+While all windows or all workspaces are showing, press Z X C V… (or F1–F12) to go there.
+Khi đang xem tất cả cửa sổ hoặc workspace, nhấn Z X C V… (hoặc F1–F12) để tới đó.
+すべてのウィンドウやワークスペースの表示中に Z X C V…（または F1–F12）で移動します。
+显示所有窗口或工作区时，按 Z X C V…（或 F1–F12）即可跳转。
+모든 창이나 작업 공간이 보일 때 Z X C V…(또는 F1–F12)를 눌러 이동합니다.
+
+Edges of the touchpad
+Cạnh của touchpad
+タッチパッドの端
+触摸板边缘
+터치패드 가장자리
+
+Slide along the edges
+Vuốt dọc các cạnh
+端をスライド
+沿边缘滑动
+가장자리 밀기
+
+Hold a key, then slide one finger along an edge of the touchpad.
+Giữ một phím rồi vuốt một ngón dọc theo cạnh touchpad.
+キーを押しながら、指1本でタッチパッドの端をなぞります。
+按住一个键，用一根手指沿触摸板边缘滑动。
+키를 누른 채 한 손가락으로 터치패드 가장자리를 밉니다.
+
+The touchpad cannot be read yet
+Chưa đọc được touchpad
+タッチパッドをまだ読み取れません
+暂时无法读取触摸板
+아직 터치패드를 읽을 수 없습니다
+
+Installing the MacMint package allows it. If it was just installed, log out and in once.
+Cài gói MacMint sẽ cấp quyền. Nếu vừa cài, hãy đăng xuất rồi đăng nhập lại.
+MacMint パッケージをインストールすると許可されます。直後の場合は一度ログアウトしてください。
+安装 MacMint 软件包即可获得权限。若刚安装，请注销后重新登录。
+MacMint 패키지를 설치하면 허용됩니다. 방금 설치했다면 로그아웃 후 다시 로그인하세요.
+
+This works on a laptop or with a touchpad plugged in.
+Dùng được trên laptop hoặc khi có cắm touchpad.
+ノートPCか、タッチパッドを接続した場合に使えます。
+适用于笔记本电脑或接入了触摸板的电脑。
+노트북이나 터치패드를 연결한 경우에 작동합니다.
+
+Key to hold
+Phím cần giữ
+押すキー
+需按住的键
+누르고 있을 키
+
+Left edge
+Cạnh trái
+左端
+左边缘
+왼쪽 가장자리
+
+Right edge
+Cạnh phải
+右端
+右边缘
+오른쪽 가장자리
+
+Top edge
+Cạnh trên
+上端
+上边缘
+위쪽 가장자리
+
+Bottom edge
+Cạnh dưới
+下端
+下边缘
+아래쪽 가장자리
+
+For the video: a tap on this edge plays or pauses.
+Với video: chạm vào cạnh này để phát hoặc tạm dừng.
+動画用：この端をタップすると再生／一時停止します。
+用于视频：轻点此边缘可播放或暂停。
+동영상용: 이 가장자리를 탭하면 재생 또는 일시정지합니다.
+
+The row of actions: slide to one and lift the finger.
+Hàng tác vụ: vuốt tới mục cần rồi nhấc ngón tay.
+操作の列：選びたい項目まで滑らせて指を離します。
+操作栏：滑到某项后抬起手指。
+작업 목록: 원하는 항목까지 민 뒤 손가락을 뗍니다.
+
+Width of the edges
+Độ rộng của cạnh
+端の幅
+边缘宽度
+가장자리 너비
+
+Wider is easier to hit.
+Rộng hơn thì dễ trúng hơn.
+広いほど触れやすくなります。
+越宽越容易碰到。
+넓을수록 맞추기 쉽습니다.
+
+Brightness
+Độ sáng
+明るさ
+亮度
+밝기
+
+Move through the video
+Tua video
+動画を移動
+快进快退视频
+동영상 탐색
+
+Row of actions
+Hàng tác vụ
+操作の列
+操作栏
+작업 목록
+
+Volume
+Âm lượng
+音量
+音量
+볼륨
+
+Add to the row
+Thêm vào hàng
+列に追加
+添加到操作栏
+목록에 추가
+
+Up to eight.
+Tối đa tám mục.
+最大8個。
+最多八个。
+최대 8개.
+
+Add a ready-made action…
+Thêm tác vụ có sẵn…
+用意された操作を追加…
+添加预设操作…
+기본 작업 추가…
+
+App…
+Ứng dụng…
+アプリ…
+应用…
+앱…
+
+Command…
+Câu lệnh…
+コマンド…
+命令…
+명령…
+
+Add a command
+Thêm câu lệnh
+コマンドを追加
+添加命令
+명령 추가
+
+Add an application
+Thêm ứng dụng
+アプリを追加
+添加应用
+앱 추가
+
+Start over
+Làm lại từ đầu
+最初に戻す
+重新开始
+처음부터
+
+Ready-made row
+Hàng mặc định
+既定の列
+默认操作栏
+기본 목록
+
+Move left
+Chuyển sang trái
+左へ移動
+左移
+왼쪽으로
+
+Move right
+Chuyển sang phải
+右へ移動
+右移
+오른쪽으로
+
+Keyboard light
+Độ sáng bàn phím
+キーボードの明るさ
+键盘背光
+키보드 밝기
+
+Double tap in a corner
+Nhấn đúp ở góc
+隅をダブルタップ
+双击角落
+모서리 두 번 탭
+
+Top left corner
+Góc trên bên trái
+左上の隅
+左上角
+왼쪽 위 모서리
+
+Top right corner
+Góc trên bên phải
+右上の隅
+右上角
+오른쪽 위 모서리
+
+Bottom left corner
+Góc dưới bên trái
+左下の隅
+左下角
+왼쪽 아래 모서리
+
+Only while holding the key
+Chỉ khi giữ phím
+キーを押している間のみ
+仅在按住按键时
+키를 누르고 있을 때만
+
+Off: two taps are enough, but they also click what is under the pointer.
+Tắt: chỉ cần chạm hai lần, nhưng cũng sẽ bấm vào thứ nằm dưới con trỏ.
+オフ：2回タップだけで動きますが、ポインター下もクリックされます。
+关闭：双击即可，但也会点击指针下的内容。
+끄면 두 번 탭만으로 작동하지만 포인터 아래도 클릭됩니다.
+
+Magnify the screen
+Phóng to màn hình
+画面の拡大
+放大屏幕
+화면 확대
+
+Pinch with two fingers while holding
+Chụm, mở hai ngón khi giữ
+押しながら2本指でピンチ
+按住此键并用双指捏合
+누른 채 두 손가락 오므리기
+
+Spread to magnify the whole screen, pinch to go back. Without the key, apps zoom as usual.
+Mở hai ngón để phóng to cả màn hình, chụm lại để trở về. Không giữ phím thì ứng dụng zoom như thường.
+指を広げると画面全体を拡大し、つまむと戻ります。キーなしではアプリの通常の拡大縮小です。
+张开双指放大整个屏幕，捏合返回。不按键时应用照常缩放。
+벌리면 화면 전체가 확대되고 오므리면 돌아옵니다. 키 없이는 앱이 평소처럼 확대합니다.
+
+Edges and corners
+Cạnh và góc
+端と隅
+边缘和角落
+가장자리와 모서리
+
+Scrolling
+Cuộn
+スクロール
+滚动
+스크롤
+
+Clicking and pointer
+Bấm và con trỏ
+クリックとポインタ
+点按与指针
+클릭과 포인터
+
+Key…
+Phím…
+キー…
+按键…
+키…
+
+Add a keyboard shortcut
+Thêm phím tắt
+ショートカットキーを追加
+添加快捷键
+단축키 추가
+
+Press the keys now…
+Nhấn tổ hợp phím…
+キーを押してください…
+请按下按键…
+키를 누르세요…
+
+Same as the edges
+Giống phím cho cạnh
+端と同じ
+与边缘相同
+가장자리와 동일
+
+No key
+Không cần phím
+キーなし
+无需按键
+키 없음
+
+Key to hold while tapping
+Phím giữ khi chạm
+タップ時に押すキー
+点击时按住的键
+탭할 때 누르는 키
+
+With no key, the two taps also click what is under the pointer.
+Không giữ phím thì hai lần chạm cũng bấm vào thứ dưới con trỏ.
+キーなしでは2回のタップでポインター下もクリックされます。
+不按键时，双击也会点击指针下的内容。
+키가 없으면 두 번 탭이 포인터 아래도 클릭합니다.
+
+Spread two fingers while holding
+Mở hai ngón khi giữ
+押しながら2本指を広げる
+按住此键并张开双指
+누른 채 두 손가락 벌리기
+
+Magnifies the whole screen, and it stays. Pinch with two fingers to go back (no key needed).
+Phóng to cả màn hình và giữ nguyên. Chụm hai ngón để trở về (không cần giữ phím).
+画面全体を拡大し、そのまま維持します。2本指でつまむと戻ります（キー不要）。
+放大整个屏幕并保持。用双指捏合返回（无需按键）。
+화면 전체를 확대하고 유지합니다. 두 손가락을 오므리면 돌아옵니다(키 불필요).
+
+MacMint: Go to a window or workspace by its key
+MacMint: Tới cửa sổ hoặc workspace bằng phím
+MacMint: キーでウィンドウやワークスペースへ
+MacMint: 按键跳到窗口或工作区
+MacMint: 키로 창이나 작업 공간 이동
+
+MacMint: Touchpad: slide along an edge
+MacMint: Touchpad: vuốt dọc cạnh
+MacMint: タッチパッド：端をスライド
+MacMint: 触摸板：沿边缘滑动
+MacMint: 터치패드: 가장자리 밀기
+
+MacMint: Touchpad: double tap a corner
+MacMint: Touchpad: chạm đúp góc
+MacMint: タッチパッド：隅をダブルタップ
+MacMint: 触摸板：双击角落
+MacMint: 터치패드: 모서리 두 번 탭
+
+MacMint: Touchpad: magnify the screen
+MacMint: Touchpad: phóng to màn hình
+MacMint: タッチパッド：画面を拡大
+MacMint: 触摸板：放大屏幕
+MacMint: 터치패드: 화면 확대

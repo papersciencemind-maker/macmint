@@ -4,6 +4,7 @@ import filecmp, os, shutil
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, Gio, GLib
+import mmedges_ui
 
 GESTURES = "org.cinnamon.gestures"
 TOUCHPAD = "org.cinnamon.desktop.peripherals.touchpad"
@@ -91,6 +92,21 @@ class GesturesPage:
         self.ge_loading = False
         self.ge_upgrade()
 
+        # three parts, one at a time
+        tabs, _which, buttons_of = self.segmented([("basic", "Pointer"), ("gestures", "Gestures"),
+                                                   ("edges", "Edges and corners")], "basic")
+        tabs.set_halign(Gtk.Align.CENTER)
+        box.pack_start(tabs, False, False, 0)
+        stack = Gtk.Stack(vhomogeneous=False, interpolate_size=False)
+        parts = {}
+        for name in ("basic", "gestures", "edges"):
+            parts[name] = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
+            stack.add_named(parts[name], name)
+        for name, button in buttons_of.items():
+            button.connect("toggled", lambda b, n=name: b.get_active() and stack.set_visible_child_name(n))
+        box.pack_start(stack, False, False, 0)
+        page, box = box, parts["gestures"]
+
         top = []
         if not has_touchpad():
             top.append(self.row("No touchpad found", None, "These settings take effect on a laptop or with a touchpad plugged in."))
@@ -122,12 +138,13 @@ class GesturesPage:
                                          "Fill in all the gestures below at once. You can change any of them afterwards.")])
 
         # two fingers: scrolling is the touchpad's own and works with gestures off (on by default, as in Mint)
-        self.section(box, "Two fingers")
-        self.card(box, [self.ge_switch("two-finger-scrolling-enabled", "Scroll with two fingers", "Move two fingers to scroll."),
+        self.section(parts["basic"], "Scrolling")
+        self.card(parts["basic"], [self.ge_switch("two-finger-scrolling-enabled", "Scroll with two fingers", "Move two fingers to scroll."),
                         self.ge_switch("natural-scroll", "Natural scrolling", "Content follows your fingers, as on a phone.")])
 
         gbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
         box.pack_start(gbox, False, False, 0)
+        self.section(gbox, "Two fingers")
         self.card(gbox, [self.row("Two finger pinch in", self.ge_combo("pinch-in-2"),
                                   "Many apps already zoom with this; give it an action only if you want that instead."),
                          self.row("Two finger spread", self.ge_combo("pinch-out-2"))])
@@ -140,7 +157,11 @@ class GesturesPage:
                         lambda s, k: int(far.get_value()) != s.get_uint(k) and far.set_value(s.get_uint(k)))
         self.card(gbox, [self.row("How far to swipe", far, "Left: a short swipe is enough. Right: swipe further.")])
 
-        self.section(box, "Touchpad")
+        mmedges_ui.build_keys(self, box)
+        mmedges_ui.build(self, parts["edges"], Combo)
+
+        box = parts["basic"]
+        self.section(box, "Clicking and pointer")
         rows = [self.ge_switch("tap-to-click", "Tap to click", "A tap counts as a click; two fingers as a right click."),
                 self.ge_switch("tap-and-drag", "Tap and drag", "Tap, then put the finger down again and move, to drag."),
                 self.ge_switch("disable-while-typing", "Ignore while typing", "Stops the palm from moving the pointer.")]
@@ -171,7 +192,7 @@ class GesturesPage:
         for key in ("two-finger-scrolling-enabled", "tap-to-click"):
             self.tp.connect(f"changed::{key}", lambda *_: self.ge_fill_guide())
         self.ge_extension()
-        return box
+        return page
 
     def ge_has_follow(self):
         return any("::follow" in self.ge.get_default_value(k).get_string() for k in ("swipe-up-3", "swipe-left-3"))

@@ -31,6 +31,10 @@ ACTIONS = [
 
 # fixed shortcuts inside the apps: (app, title, [accelerators], English tip, Vietnamese tip)
 IN_APP = [
+    ("MacMint", "Go to a window or workspace by its key", ["z", "x", "c"], "While all windows or all workspaces are showing, each one has a key: Z X C V…, or F1–F12.", "Khi đang xem tất cả cửa sổ hoặc workspace, mỗi ô có một phím: Z X C V…, hoặc F1–F12."),
+    ("MacMint", "Touchpad: slide along an edge", ["<Primary>"], "Hold the key and slide one finger along an edge: right volume, left brightness, bottom video, top a row of actions. Turn it on and change it in MacMint Settings > Touchpad.", "Giữ phím rồi vuốt một ngón dọc cạnh: phải là âm lượng, trái là độ sáng, dưới là video, trên là hàng tác vụ. Bật và chỉnh trong MacMint Settings > Touchpad."),
+    ("MacMint", "Touchpad: double tap a corner", ["<Primary>"], "Hold the key and tap a corner twice: mute, screenshot, play or pause, next track. Each corner can be changed.", "Giữ phím rồi chạm đúp vào góc: tắt tiếng, chụp màn hình, phát hoặc dừng, bài kế. Mỗi góc đều đổi được."),
+    ("MacMint", "Touchpad: magnify the screen", ["<Alt>"], "Hold the key and spread two fingers. The screen stays magnified until you pinch with two fingers.", "Giữ phím rồi mở hai ngón. Màn hình giữ nguyên độ phóng cho tới khi bạn chụm hai ngón lại."),
     ("Peeky", "Preview the selected file in Nemo", ["space"], "Select a file or folder in Nemo and press Space. Right-click the preview for Open with.", "Chọn file hoặc thư mục trong Nemo rồi bấm Space. Chuột phải trong khung xem để Open with."),
     ("Peeky", "Close the preview", ["Escape", "space"], "Esc or Space closes the preview.", "Esc hoặc Space đóng khung xem trước."),
     ("Peeky", "Previous / next file", ["Left", "Right"], "Moves to the file beside, and the selection in Nemo follows.", "Chuyển sang file bên cạnh, ô chọn trong Nemo đi theo."),
