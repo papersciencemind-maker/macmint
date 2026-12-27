@@ -413,7 +413,9 @@ class Launcher {
         }
         let full = this.cfg.mode === "full", scale = global.ui_scale || 1
         let c = this.colours(), t = words()
-        c.shadow = c.style === "matte" || (c.style === "clear" && c.base[0] > 0.5) ? "" : c.base[0] < 0.5 ? " text-shadow: 0 1px 3px rgba(0,0,0,0.85);" : " text-shadow: 0 1px 3px rgba(255,255,255,0.9);"
+        // Over a playing video the letters get no shadow: working out a shadow for every label held the desktop for
+        // half a second at each opening
+        c.shadow = readJson(DIR + "/livewall.json", {}).video || c.style === "matte" || (c.style === "clear" && c.base[0] > 0.5) ? "" : c.base[0] < 0.5 ? " text-shadow: 0 1px 3px rgba(0,0,0,0.85);" : " text-shadow: 0 1px 3px rgba(255,255,255,0.9);"
         let pct = v => Math.min(96, Math.max(30, v)) / 100
         let box = full ? { x: 0, y: 0, width: monitor.width, height: monitor.height }
             : { width: Math.round(monitor.width * pct(this.cfg.width)), height: Math.round(monitor.height * pct(this.cfg.height)) }
