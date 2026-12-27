@@ -27,6 +27,8 @@ The video keeps moving behind the app menu. **Frames a second** limits the work,
 
 The video is drawn by **mpv** when it is installed (about a third of the processor time), and by GStreamer otherwise, or if mpv fails.
 
+On a computer that is plugged in and has a separate graphics card to spare, **Graphics card** hands the video to it; MacMint keeps an NVIDIA card from running at its top clocks for this (about 2 W less at 1080p).
+
 It can also rest on battery. A video of 30 frames a second, no larger than the screen, plays best. If opening the app menu makes the video stutter, turn on **Menu bar → App menu → Keep the menu ready**: the menu is built once and only shown after that. The opening animation can be switched off there too.
 
 ## Lock screen

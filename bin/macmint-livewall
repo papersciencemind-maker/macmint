@@ -553,6 +553,8 @@ def daemon():
         f.write(str(os.getpid()))
     # (set by back_to_first_card: the other card was tried in this session and could not play)
     second = use_second_card() if d["card"] == "second" and not os.environ.get("MACMINT_LIVEWALL_CARD_FAILED") else None
+    # an NVIDIA card decoding video jumps to its top clocks and stays there; a wallpaper does not need them
+    os.environ.setdefault("CUDA_DISABLE_PERF_BOOST", "1")
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")

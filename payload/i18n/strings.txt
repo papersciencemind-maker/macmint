@@ -4391,3 +4391,159 @@ Chọn video cho danh sách phát
 再生リストの動画を選択
 选择播放列表视频
 재생 목록에 넣을 동영상 선택
+
+Unsaved changes
+Thay đổi chưa lưu
+未保存の変更
+未保存的更改
+저장하지 않은 변경 사항
+
+Save the changes before closing?
+Lưu các thay đổi trước khi đóng?
+閉じる前に変更を保存しますか？
+关闭前保存更改吗？
+닫기 전에 변경 사항을 저장할까요?
+
+Close without saving
+Đóng, không lưu
+保存せずに閉じる
+不保存并关闭
+저장하지 않고 닫기
+
+Apply and close
+Áp dụng và đóng
+適用して閉じる
+应用并关闭
+적용하고 닫기
+
+What changed
+Đã thay đổi gì
+変更内容
+更改内容
+변경 내용
+
+Already in effect
+Đã có hiệu lực ngay
+すでに反映済み
+已立即生效
+이미 적용됨
+
+On
+Bật
+オン
+开
+켬
+
+Light or dark
+Sáng hay tối
+ライト／ダーク
+浅色或深色
+밝게 또는 어둡게
+
+light
+sáng
+ライト
+浅色
+밝게
+
+dark
+tối
+ダーク
+深色
+어둡게
+
+Interface font
+Phông giao diện
+UI フォント
+界面字体
+인터페이스 글꼴
+
+Font rendering
+Cách vẽ chữ
+フォント描画
+字体渲染
+글꼴 렌더링
+
+Pointer
+Con trỏ
+ポインター
+指针
+포인터
+
+Pointer size
+Cỡ con trỏ
+ポインターの大きさ
+指针大小
+포인터 크기
+
+Square-cornered apps
+Ứng dụng giữ góc vuông
+角を丸めないアプリ
+保持直角的应用
+각진 모서리 앱
+
+Menu bar look
+Vẻ ngoài thanh menu
+メニューバーの外観
+菜单栏外观
+메뉴 막대 모양
+
+Menu bar titles
+Tiêu đề trên thanh menu
+メニューバーのタイトル
+菜单栏标题
+메뉴 막대 제목
+
+Menus and popups
+Menu và bảng bật lên
+メニューとポップアップ
+菜单和弹出框
+메뉴와 팝업
+
+Window tiling
+Xếp cửa sổ
+ウィンドウのタイル表示
+窗口平铺
+창 바둑판 배열
+
+Albums
+Album
+アルバム
+相册
+앨범
+
+Menu bar hiding
+Ẩn thanh menu
+メニューバーを隠す
+菜单栏隐藏
+메뉴 막대 숨기기
+
+Outline width
+Độ dày viền
+輪郭線の太さ
+描边宽度
+윤곽선 두께
+
+Automatic updates
+Tự động cập nhật
+自動アップデート
+自动更新
+자동 업데이트
+
+On or off
+Bật/tắt
+オン／オフ
+开关
+켜기/끄기
+
+Video on the lock screen
+Video ở màn hình khóa
+ロック画面の動画
+锁屏视频
+잠금 화면 동영상
+
+Minutes
+Số phút
+分
+分钟
+분

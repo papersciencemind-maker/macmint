@@ -653,6 +653,118 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         threading.Thread(target=lambda: subprocess.run([PANELBG, "ensure"], capture_output=True), daemon=True).start()
         subprocess.run([APPCSS, "refresh"], capture_output=True)
         self.sync_out()
+        # what was here when the window opened, to say on closing what has been changed
+        self.baseline = self.video_before = None
+        self.close_after = False
+        GLib.timeout_add(1500, self.remember)       # some lists fill themselves a moment after opening
+        self.connect("delete-event", self.on_close)
+
+    # ---- closing with changes that are not saved: ask, and list them -------------------------------------
+    NAMES = {"mode": "Light or dark", "dark_style": "Dark style", "accent": "Accent color", "accent_border": "Accent border",
+             "font": "Interface font", "fonts": "Fonts", "text_scale": "Text size", "font_render": "Font rendering",
+             "icon_theme": "Icon pack", "cursor_theme": "Pointer", "cursor_size": "Pointer size", "rc_exclude": "Square-cornered apps",
+             "buttons": "Window buttons", "button_style": "Button style", "button_size": "Button size", "button_gap": "Button spacing",
+             "launcher": "App menu", "panel": "Menu bar look", "menubar": "Menu bar titles", "popups": "Menus and popups",
+             "tilegap": "Window tiling", "wallpaper": "Picture", "albums": "Albums", "wallpaper_options": "Picture fit",
+             "panel_height": "Menu bar height", "panel_autohide": "Menu bar hiding", "status_icon_size": "Status icon size",
+             "slideshow": "Slideshow", "features": "Features", "corner_radius": "Corner radius", "outline": "Outline",
+             "outline_width": "Outline width", "auto_update": "Automatic updates", "squircle": "Squircle corners", "shadow": "Shadow"}
+    PARTS = {"enabled": "On or off", "size": "Size", "color": "Color", "opacity": "Opacity", "style": "Style", "offset": "Offset",
+             "delay": "Minutes", "random": "Random order", "album": "Album", "desktop": "Desktop", "titlebar": "Title bar",
+             "document": "Documents", "monospace": "Monospace", "radius": "Corner radius", "width": "Width", "height": "Height",
+             "theme": "Theme", "gap": "Gap", "weight": "Weight", "tint": "Tint", "mode": "Layout", "layout": "Layout"}
+    VIDEO_NAMES = {"video": "Video wallpaper", "lock": "Video on the lock screen", "pause_covered": "Rest while covered",
+                   "pause_battery": "Rest on battery", "fps": "Frames a second", "card": "Graphics card",
+                   "change": "Change video", "every": "Minutes", "list": "Playlist"}
+
+    def remember(self):
+        self.baseline = self.collect()
+        self.video_before = self.video_now()
+        return False
+
+    def video_now(self):
+        try:
+            d = livewall_kit().get()
+        except Exception:
+            return {}
+        return {k: d.get(k) for k in self.VIDEO_NAMES}
+
+    @staticmethod
+    def said(v):
+        t = i18n.tr if i18n else (lambda x: x)
+        if isinstance(v, bool):
+            return t("On" if v else "Off")
+        if isinstance(v, (list, tuple)):
+            return ", ".join(Win.said(x.get("path", "") if isinstance(x, dict) else x) for x in v) or "—"
+        if v in (None, ""):
+            return "—"
+        v = str(v)
+        return os.path.basename(v.rstrip("/")) if v.startswith("/") else t(v)
+
+    def differences(self, before, now, names):
+        """[(what, how it was, how it is)]"""
+        t = i18n.tr if i18n else (lambda x: x)
+        out = []
+        for key, value in now.items():
+            old = before.get(key)
+            if old == value:
+                continue
+            name = t(names.get(key, key.replace("_", " ").capitalize()))
+            if isinstance(value, dict) and isinstance(old, dict):
+                for part, v in value.items():
+                    idle = key == "slideshow" and part != "enabled" and not (old.get("enabled") or value.get("enabled"))
+                    if old.get(part) != v and not idle and part != "pureblack":
+                        out.append((name + " · " + t(self.PARTS.get(part, part.replace("_", " ").capitalize())),
+                                    self.said(old.get(part)), self.said(v)))
+            else:
+                out.append((name, self.said(old), self.said(value)))
+        return out
+
+    def unsaved(self):
+        return self.differences(self.baseline, self.collect(), self.NAMES) if self.baseline is not None else []
+
+    def on_close(self, *_):
+        changed = self.unsaved()
+        if not changed:
+            return False
+        t = i18n.tr if i18n else (lambda x: x)
+        dlg = Gtk.Dialog(title="Unsaved changes", transient_for=self, modal=True, resizable=False)
+        dlg.add_buttons("Close without saving", Gtk.ResponseType.REJECT, "Cancel", Gtk.ResponseType.CANCEL,
+                        "Apply and close", Gtk.ResponseType.ACCEPT)
+        dlg.set_default_response(Gtk.ResponseType.ACCEPT)
+        dlg.get_widget_for_response(Gtk.ResponseType.ACCEPT).get_style_context().add_class("mm-primary")
+        area = dlg.get_content_area()
+        area.set_spacing(10); area.set_border_width(16)
+        area.pack_start(Gtk.Label(label="Save the changes before closing?", xalign=0), False, False, 0)
+        lines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=8, margin_start=14, margin_end=8)
+
+        def add(rows):
+            for name, old, new in rows:
+                line = Gtk.Label(xalign=0, wrap=True, max_width_chars=58, selectable=False)
+                line.set_markup("<b>%s</b>\n%s → %s" % tuple(GLib.markup_escape_text(x) for x in (name, old, new)))
+                lines.pack_start(line, False, False, 0)
+        add(changed)
+        done = self.differences(self.video_before or {}, self.video_now(), self.VIDEO_NAMES)
+        if done:
+            note = Gtk.Label(label="Already in effect", xalign=0, margin_top=8)
+            note.get_style_context().add_class("mm-sub")
+            lines.pack_start(note, False, False, 0)
+            add(done)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
+                                    max_content_height=320, min_content_width=420)
+        scroll.add(lines)
+        fold = Gtk.Expander(label="%s (%d)" % (t("What changed"), len(changed)))
+        fold.add(scroll)
+        area.pack_start(fold, False, False, 0)
+        dlg.show_all()
+        answer = dlg.run()
+        dlg.destroy()
+        if answer == Gtk.ResponseType.REJECT:
+            return False                       # closing puts the previews back
+        if answer == Gtk.ResponseType.ACCEPT:
+            self.close_after = True            # done() closes the window once everything is written
+            self.on_apply()
+        return True
 
     # ------------------------------------------------------------------ layout helpers
     def _on_configure(self, win, ev):
@@ -4233,9 +4345,19 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             GLib.idle_add(self.done, p.returncode, (p.stdout + p.stderr).strip())
         threading.Thread(target=work, daemon=True).start()
 
+    def remember_saved(self):
+        """After Apply nothing is unsaved; what took effect by itself stays listed from the opening."""
+        self.baseline = self.collect()
+
     def done(self, rc, out):
         self.apply_btn.set_sensitive(True); self.spinner.stop()
         self.live_commit()
+        if rc == 0 and self.baseline is not None:
+            self.remember_saved()
+        if rc == 0 and self.close_after:
+            self.destroy()
+            return False
+        self.close_after = False
         if rc == 0:
             self.status.set_text("Done. If the panel looks half-changed, press Alt+F2, type r, Enter.")
         else:
