@@ -26,7 +26,15 @@ SERVICE = os.path.join(DATA, "dbus-1", "services", "org.cinnamon.ScreenSaver.ser
 SYSTEM = "/usr/share/cinnamon-screensaver"
 ORIGINAL = "/usr/bin/cinnamon-screensaver"
 LIBS = "/usr/libexec/cinnamon-screensaver"
-DEFAULT = {"picture": "", "dim": 70, "blur": 0}     # 70% is how dark Mint's lock screen makes the wallpaper
+DEFAULT = {"picture": "", "dim": 70, "blur": 0,      # 70% is how dark Mint's lock screen makes the wallpaper
+           "look": "mint",                             # "mac": big clock above, a round picture and a small field below
+           "font": "Inter", "weight": "Semi-Bold", "color": "#ffffff", "opacity": 90,
+           # heights and sizes in hundredths of the screen's height, so the preview shows exactly the same
+           "clock_y": 8, "time_size": 12, "date_size": 24, "login_y": 80, "avatar": 6, "field": 22}
+# lowest and highest of each number; date_size is in thousandths
+RANGE = {"dim": (0, 90), "blur": (0, 30), "opacity": (30, 100), "clock_y": (2, 60), "time_size": (5, 25),
+         "date_size": (12, 60), "login_y": (30, 86), "avatar": (3, 14), "field": (10, 40)}
+WEIGHTS = ("Light", "Regular", "Medium", "Semi-Bold", "Bold", "Heavy")
 MARK = "# MacMint: lock screen"
 EXTENSION = "macmint-lockshield@macmint"
 SHIELD = os.path.join(MM, "lockshield.json")         # what the extension reads
@@ -42,14 +50,23 @@ def read(path, fallback):
 
 def clean(d):
     out = dict(DEFAULT)
-    if isinstance(d, dict):
-        if isinstance(d.get("picture"), str):
-            out["picture"] = d["picture"]
-        for key, high in (("dim", 90), ("blur", 30)):
-            try:
-                out[key] = min(max(int(d[key]), 0), high)
-            except (KeyError, TypeError, ValueError):
-                pass
+    if not isinstance(d, dict):
+        return out
+    for key in ("picture", "look", "font", "weight", "color"):
+        if isinstance(d.get(key), str):
+            out[key] = d[key]
+    for key, (low, high) in RANGE.items():
+        try:
+            out[key] = min(max(int(d[key]), low), high)
+        except (KeyError, TypeError, ValueError):
+            pass
+    if out["look"] not in ("mint", "mac"):
+        out["look"] = "mint"
+    if out["weight"] not in WEIGHTS:
+        out["weight"] = DEFAULT["weight"]
+    if not (len(out["color"]) == 7 and out["color"][0] == "#" and all(c in "0123456789abcdefABCDEF" for c in out["color"][1:])):
+        out["color"] = DEFAULT["color"]
+    out["font"] = "".join(c for c in out["font"] if c.isalnum() or c in " -_")[:64] or DEFAULT["font"]
     return out
 
 
@@ -71,7 +88,8 @@ def video():
 
 
 def needed():
-    return bool(video()) or get() != DEFAULT
+    d = get()
+    return bool(video()) or d["look"] == "mac" or any(d[k] != DEFAULT[k] for k in ("picture", "dim", "blur"))
 
 
 def builtin():
@@ -170,8 +188,9 @@ def apply_builtin():
                 keep = ""
         os.makedirs(MM, exist_ok=True)
         with open(SHIELD + ".tmp", "w") as f:
-            json.dump({"dim": d["dim"], "picture": os.path.join(MM, keep) if keep else "",
-                       "desktop": desktop, "video": bool(video())}, f)
+            date, clock = formats()
+            json.dump(dict(d, picture=os.path.join(MM, keep) if keep else "", desktop=desktop, video=bool(video()),
+                           date_format=date, time_format=clock), f)
         os.replace(SHIELD + ".tmp", SHIELD)
         switch_extension(True)
     else:
@@ -250,6 +269,218 @@ def soften(pixbuf, amount, how):
     return small.scale_simple(width, height, how)
 
 
+# ---- the macOS look: what both the lock screen and the preview in Settings go by ----------------------------
+
+def layout(d, height):
+    """The settings in pixels for a monitor this tall."""
+    px = lambda share: max(1, round(height * share / 100))
+    return {"clock_y": px(d["clock_y"]), "time": px(d["time_size"]), "date": px(d["date_size"] / 10), "login_y": px(d["login_y"]),
+            "avatar": px(d["avatar"]), "field": px(d["field"]), "name": px(1.6), "text": px(1.35), "pill": px(3.0)}
+
+
+def formats():
+    """(date, time) as the clock writes them."""
+    from gi.repository import Gio
+    saver = Gio.Settings.new("org.cinnamon.desktop.screensaver")
+    if saver.get_boolean("use-custom-format"):
+        return saver.get_string("date-format"), saver.get_string("time-format")
+    face = Gio.Settings.new("org.cinnamon.desktop.interface")
+    return "%A, %-d %B", "%H:%M" if face.get_boolean("clock-use-24h") else "%-l:%M"
+
+
+def face_path():
+    """The person's own picture, or ""."""
+    user = os.environ.get("USER") or os.path.basename(HOME)
+    for path in (os.path.join(HOME, ".face"), "/var/lib/AccountsService/icons/" + user):
+        if os.path.isfile(path) and os.access(path, os.R_OK):
+            return path
+    return ""
+
+
+def real_name():
+    import pwd
+    entry = pwd.getpwuid(os.getuid())
+    return entry.pw_gecos.split(",")[0] or entry.pw_name
+
+
+def round_face(path, size):
+    """The picture cut to a circle, as a cairo surface."""
+    import cairo, gi
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    cr = cairo.Context(surface)
+    cr.arc(size / 2, size / 2, size / 2, 0, 2 * math.pi)
+    cr.clip()
+    Gdk.cairo_set_source_pixbuf(cr, cut_to(path, size, size, 0), 0, 0)
+    cr.paint()
+    return surface
+
+
+def draw_preview(cr, width, height, d, background):
+    """The macOS look on a width x height picture of the screen. Returns where the clock and the login block are."""
+    import time, gi
+    gi.require_version("PangoCairo", "1.0")
+    from gi.repository import Gdk, Pango, PangoCairo
+    g = layout(d, height)
+    red, green, blue = (int(d["color"][i:i + 2], 16) / 255 for i in (1, 3, 5))
+    cr.set_source_rgb(0.1, 0.1, 0.12)
+    cr.paint()
+    if background is not None:
+        Gdk.cairo_set_source_pixbuf(cr, background, 0, 0)
+        cr.paint()
+    cr.set_source_rgba(0, 0, 0, d["dim"] / 100)
+    cr.paint()
+
+    def text(words, size, weight, y, alpha):
+        lay = PangoCairo.create_layout(cr)
+        font = Pango.FontDescription.from_string("%s %s" % (d["font"], weight))
+        font.set_absolute_size(size * Pango.SCALE)
+        lay.set_font_description(font)
+        lay.set_text(words, -1)
+        w, h = lay.get_pixel_size()
+        for dx, colour in ((1, (0, 0, 0, 0.25)), (0, (red, green, blue, alpha))):
+            cr.move_to((width - w) / 2 + dx, y + dx)
+            cr.set_source_rgba(*colour)
+            PangoCairo.show_layout(cr, lay)
+        return h
+
+    date, clock = formats()
+    y = g["clock_y"]
+    y += text(time.strftime(date), g["date"], d["weight"], y, d["opacity"] / 100)
+    y += text(time.strftime(clock).strip(), g["time"], d["weight"], y, d["opacity"] / 100)
+    clock_box = (g["clock_y"], y)
+
+    face = face_path()
+    block = g["pill"] + round(g["name"] * 1.9) + ((g["avatar"] + g["name"] // 2) if face else 0)
+    y = min(g["login_y"], height - block - round(height * 0.08))       # clear of the buttons at the foot
+    login_top = y
+    if face:
+        cr.set_source_surface(round_face(face, g["avatar"]), (width - g["avatar"]) // 2, y)
+        cr.paint()
+        y += g["avatar"] + g["name"] // 2
+    y += text(real_name(), g["name"], "Semi-Bold", y, 1.0) + g["name"] // 2
+    w, h = g["field"], g["pill"]
+    x = (width - w) / 2
+    cr.new_sub_path()
+    cr.arc(x + w - h / 2, y + h / 2, h / 2, -math.pi / 2, math.pi / 2)
+    cr.arc(x + h / 2, y + h / 2, h / 2, math.pi / 2, 3 * math.pi / 2)
+    cr.close_path()
+    cr.set_source_rgba(1, 1, 1, 0.24)
+    cr.fill()
+    text("••••••", g["text"], "Regular", y + (h - g["text"] * 1.35) / 2, 0.75)
+    return clock_box, (login_top, y + h)
+
+
+def mac_look(settings):
+    """Inside the lock screen: the clock and the password box rearranged. The checking stays Mint's own."""
+    from gi.repository import Gdk, Gtk
+    import clock, unlock, stage, status
+
+    def monitor_of(number):
+        return status.screen.get_monitor_geometry(number)
+
+    def markup_format(self):
+        g = layout(settings, monitor_of(self.awake_position.monitor).height)
+        date, time_ = formats()
+        span = lambda size, words: '<span font_desc="%s %s %dpx" foreground="%s" fgalpha="%d">%s</span>' % (
+            settings["font"], settings["weight"], size, settings["color"], settings["opacity"] * 65535 // 100, words)
+        self.label.set_line_wrap(False)
+        self.label.set_justify(Gtk.Justification.CENTER)
+        self.clock.set_format_string(span(g["date"], date) + "\n" + span(g["time"], time_))
+
+    had_clock = clock.ClockWidget.update_clock
+
+    def clock_text(self):
+        had_clock(self)
+        if not self.away_message and not own_message():
+            self.msg_label.set_text("")
+
+    def own_message():
+        from gi.repository import Gio
+        return bool(Gio.Settings.new("org.cinnamon.desktop.screensaver").get_string("default-message"))
+
+    placed = stage.Stage.position_overlay_child
+
+    def position(self, overlay, child, allocation):
+        try:
+            if isinstance(child, (clock.ClockWidget, unlock.UnlockDialog)):
+                is_clock = isinstance(child, clock.ClockWidget)
+                m = monitor_of(child.awake_position.monitor if is_clock else status.screen.get_mouse_monitor())
+                g = layout(settings, m.height)
+                _, size = child.get_preferred_size()
+                allocation.width, allocation.height = size.width, size.height
+                allocation.x = int(m.x + (m.width - size.width) / 2)
+                top = g["clock_y"] - 12 if is_clock else min(g["login_y"], m.height - size.height - 72)
+                allocation.y = int(m.y + max(0, top))
+                return True
+        except Exception as e:
+            print("MacMint: placed as Mint does (%s)" % e, flush=True)
+        return placed(self, overlay, child, allocation)
+
+    made = unlock.UnlockDialog.__init__
+
+    def dialog(self):
+        made(self)
+        try:
+            height = monitor_of(status.screen.get_mouse_monitor()).height
+            g = layout(settings, height)
+            face = self.face_image
+            face.max_size = g["avatar"]
+
+            def circle(path, face=face, size=g["avatar"]):
+                try:
+                    scale = face.get_scale_factor()
+                    surface = round_face(path, size * scale)
+                    surface.set_device_scale(scale, scale)
+                    face.set_from_surface(surface)
+                    face.emit("surface-changed", surface)
+                except Exception:
+                    face.clear_image()
+            face.set_image_internal = circle
+            self.password_entry.set_size_request(g["field"], g["pill"])
+            self.password_entry.set_width_chars(1)
+            self.auth_unlock_button.set_no_show_all(True)      # Enter opens it
+            self.auth_unlock_button.hide()
+            self.box.set_spacing(0)
+            for child in (face, self.realname_label):
+                self.box.set_child_packing(child, False, False, g["name"] // 4, Gtk.PackType.START)
+            button = getattr(self, "auth_switch_button", None)
+            if button is not None:                             # as much room on the left, so the field is centred
+                space = Gtk.Box()
+                self.entry_box.pack_start(space, False, False, 0)
+                self.entry_box.reorder_child(space, 0)
+                self._mm_sides = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+                self._mm_sides.add_widget(space)
+                self._mm_sides.add_widget(button.get_parent())
+                space.show()
+        except Exception as e:
+            print("MacMint: the password box as Mint has it (%s)" % e, flush=True)
+
+    css = Gtk.CssProvider()
+
+    def style():
+        screen = Gdk.Screen.get_default()
+        height = screen.get_display().get_monitor(0).get_geometry().height
+        g = layout(settings, height)
+        css.load_from_data(("""
+.csstage .unlockbox { font-family: "%s"; font-size: %dpx; font-weight: 600; color: white; text-shadow: 0 1px 3px alpha(black, 0.5); }
+.csstage .framedimage { border: none; background: none; box-shadow: none; padding: 0; }
+.csstage .passwordentry, .csstage .passwordentry:focus, .csstage .passwordentry:hover, .csstage .passwordentry:active {
+    border-radius: 999px; border-width: 0; box-shadow: none; background-color: alpha(white, 0.24); background-image: none;
+    font-size: %dpx; font-weight: normal; padding: 0 %dpx; min-height: %dpx; }
+.csstage .auth-message, .csstage .caps-message { font-size: %dpx; }
+.csstage .transparentbutton { background-color: alpha(white, 0.18); border-width: 0; }
+""" % (settings["font"], g["name"], g["text"], g["pill"] // 2, g["pill"] - 4, g["text"])).encode())
+        Gtk.StyleContext.add_provider_for_screen(screen, css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+
+    style()
+    clock.ClockWidget.set_clock_format = markup_format
+    clock.ClockWidget.update_clock = clock_text
+    stage.Stage.position_overlay_child = position
+    unlock.UnlockDialog.__init__ = dialog
+
+
 # ---- inside the lock screen -------------------------------------------------------------------------------
 
 def patch():
@@ -284,6 +515,12 @@ def patch():
             except Exception:
                 theirs(image, width, height)
         backgrounds.create_and_set_gtk_image = picture
+
+    if settings["look"] == "mac":
+        try:
+            mac_look(settings)
+        except Exception as e:
+            print("MacMint: clock and password box as Mint has them (%s)" % e, flush=True)
 
     film = video()
     if film:

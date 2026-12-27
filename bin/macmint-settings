@@ -1047,11 +1047,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
         # ---- what is behind
         pending = [0]
+        drawings = []                       # the preview, once it is there
+
+        def redraw():
+            for area in drawings:
+                area.queue_draw()
+        self.lock_drawings = drawings
 
         def write():
             pending[0] = 0
             d = kit.get()
-            d.update(picture=now["picture"], dim=int(dim.get_value()), blur=int(blur.get_value()))
+            d.update(now, dim=int(dim.get_value()), blur=int(blur.get_value()))
             kit.put(d)
             kit.apply()
             return False
@@ -1077,10 +1083,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             if pictures:
                 d.set_current_folder(pictures)
             if d.run() == Gtk.ResponseType.ACCEPT:
-                now["picture"] = d.get_filename(); show_name(); write()
+                now["picture"] = d.get_filename(); show_name(); redraw(); write()
             d.destroy()
         choose.connect("clicked", pick)
-        same.connect("clicked", lambda *_: (now.update(picture=""), show_name(), write()))
+        same.connect("clicked", lambda *_: (now.update(picture=""), show_name(), redraw(), write()))
         buttons = Gtk.Box(spacing=8)
         for w in (name, same, choose):
             buttons.add(w)
@@ -1089,7 +1095,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             w = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, high, 1)
             w.set_value(now[key]); w.set_size_request(180, -1); w.set_value_pos(Gtk.PositionType.RIGHT)
             w.connect("format-value", lambda sc, v: f"{int(v)}%" if key == "dim" else str(int(v)))
-            w.connect("value-changed", later)
+            w.connect("value-changed", lambda sc, key=key: (now.__setitem__(key, int(sc.get_value())), redraw(), later()))
             return w
         dim, blur = slider("dim", 90), slider("blur", 30)
 
@@ -1100,6 +1106,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
         lock = Gtk.Button(label="Lock now")
         lock.connect("clicked", lambda *_: subprocess.Popen(["cinnamon-screensaver-command", "--lock"]))
+
+        self.lock_look(box, kit, now, dim, later, redraw)
 
         self.section(box, "Background")
         put([self.row("Picture", buttons), r_video,
@@ -1149,6 +1157,110 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
              if shutil.which("lightdm-settings") else None,
              self.row("Changes here take effect at once", None, "The next time the screen locks")])
         return box
+
+    def lock_look(self, box, kit, now, dim, later, redraw):
+        """The look of the lock screen, with a picture of it that can be dragged about."""
+        screen = Gdk.Screen.get_default()
+        monitor = screen.get_display().get_monitor(0).get_geometry()
+        width = 560
+        height = round(width * monitor.height / monitor.width)
+        kept, boxes, held, scales = {}, [], [None, 0], {}
+
+        def behind():
+            path = now["picture"]
+            if kit.video():
+                path = livewall_kit().FRAME
+            if not path or not os.path.isfile(path):
+                try:
+                    path = kit.desktop_picture()
+                except Exception:
+                    path = ""
+            if not path or not os.path.isfile(path):
+                return None
+            blur = 0 if kit.video() else round(now["blur"] * width / monitor.width)
+            key = (path, os.path.getmtime(path), blur)
+            if kept.get("key") != key:
+                try:
+                    kept.update(key=key, picture=kit.cut_to(path, width, height, blur))
+                except Exception:
+                    kept.update(key=key, picture=None)
+            return kept["picture"]
+
+        def draw(area, cr):
+            boxes[:] = kit.draw_preview(cr, width, height, now, behind())
+            return False
+
+        area = Gtk.DrawingArea(halign=Gtk.Align.CENTER, margin=12)
+        area.set_size_request(width, height)
+        area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK)
+        area.connect("draw", draw)
+        self.lock_drawings.append(area)
+
+        def press(_w, e):
+            for key, part in zip(("clock_y", "login_y"), boxes):
+                if part[0] - 8 <= e.y <= part[1] + 8:
+                    held[:] = [key, e.y - part[0]]
+            return True
+
+        def move(_w, e):
+            if held[0]:
+                scales[held[0]].set_value((e.y - held[1]) / height * 100)
+            return True
+        area.connect("button-press-event", press)
+        area.connect("motion-notify-event", move)
+        area.connect("button-release-event", lambda *_: held.__setitem__(0, None) or True)
+
+        def changed(key, value):
+            now[key] = value
+            redraw()
+            later()
+
+        def size(title, key, sub=None):
+            low, high = kit.RANGE[key]
+            w = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, 1)
+            w.set_value(now[key]); w.set_size_request(180, -1); w.set_value_pos(Gtk.PositionType.RIGHT)
+            w.connect("value-changed", lambda sc: changed(key, int(sc.get_value())))
+            scales[key] = w
+            return self.row(title, w, sub)
+
+        font = Gtk.FontButton(); font.set_level(Gtk.FontChooserLevel.FAMILY); font.set_font(now["font"])
+        font.set_show_style(False); font.set_show_size(False); font.set_size_request(200, -1)
+        font.connect("font-set", lambda *_: changed("font", font.get_font_family().get_name()))
+        weight = Gtk.ComboBoxText()
+        for name in kit.WEIGHTS:
+            weight.append(name, name)
+        weight.set_active_id(now["weight"])
+        weight.connect("changed", lambda c: changed("weight", c.get_active_id()))
+        colour = Gtk.ColorButton()
+        rgba = Gdk.RGBA(); rgba.parse(now["color"]); colour.set_rgba(rgba)
+        colour.connect("color-set", lambda *_: changed("color", "#%02x%02x%02x" % tuple(
+            round(x * 255) for x in (colour.get_rgba().red, colour.get_rgba().green, colour.get_rgba().blue))))
+
+        rows = [size("Clock height", "clock_y", "How far from the top · or drag it in the picture"), size("Clock size", "time_size"),
+                size("Date size", "date_size"), self.row("Font", font), self.row("Weight", weight), self.row("Colour", colour),
+                size("Clock opacity", "opacity"), size("Sign-in height", "login_y", "Picture, name and password · or drag them"),
+                size("Picture size", "avatar", "Your account picture, when there is one"), size("Password field width", "field")]
+
+        looks, _get, buttons = self.segmented([("mint", "Mint's own"), ("mac", "macOS style")], now["look"])
+        holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+
+        def show(on):
+            for w in [holder] + rows:
+                self.vis(w, on)
+
+        def picked(button, key):
+            if not button.get_active():
+                return
+            if key == "mac" and int(dim.get_value()) == 70:       # Mint's darkness would drown this look
+                dim.set_value(20)
+            show(key == "mac")
+            changed("look", key)
+        for key, button in buttons.items():
+            button.connect("toggled", picked, key)
+        holder.add(area)
+        self.section(box, "Look")
+        self.card(box, [self.row("Style", looks), holder] + rows)
+        show(now["look"] == "mac")
 
     def sync_lock_video(self):
         d = livewall_kit().get()

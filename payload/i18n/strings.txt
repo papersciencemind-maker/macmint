@@ -4547,3 +4547,99 @@ Số phút
 分
 分钟
 분
+
+Look
+Kiểu dáng
+外観
+外观
+모양
+
+Mint's own
+Của Mint
+Mint 標準
+Mint 原版
+Mint 기본
+
+macOS style
+Kiểu macOS
+macOS 風
+macOS 风格
+macOS 스타일
+
+Clock height
+Vị trí đồng hồ
+時計の位置
+时钟位置
+시계 위치
+
+How far from the top · or drag it in the picture
+Cách mép trên bao nhiêu · hoặc kéo ngay trong hình
+上端からの距離・画像内でドラッグもできます
+距顶部的距离 · 也可在图中拖动
+위에서 떨어진 거리 · 그림에서 끌어도 됩니다
+
+Clock size
+Cỡ giờ
+時刻の大きさ
+时间大小
+시간 크기
+
+Date size
+Cỡ ngày
+日付の大きさ
+日期大小
+날짜 크기
+
+Font
+Phông chữ
+フォント
+字体
+글꼴
+
+Weight
+Độ đậm chữ
+太さ
+字重
+굵기
+
+Colour
+Màu chữ
+文字色
+文字颜色
+글자 색
+
+Clock opacity
+Độ rõ của đồng hồ
+時計の不透明度
+时钟不透明度
+시계 불투명도
+
+Sign-in height
+Vị trí ô đăng nhập
+サインイン欄の位置
+登录框位置
+로그인 위치
+
+Picture, name and password · or drag them
+Ảnh, tên và mật khẩu · hoặc kéo trong hình
+写真・名前・パスワード・ドラッグもできます
+头像、名称和密码 · 也可拖动
+사진, 이름, 암호 · 끌어도 됩니다
+
+Picture size
+Cỡ ảnh đại diện
+写真の大きさ
+头像大小
+사진 크기
+
+Your account picture, when there is one
+Ảnh tài khoản của bạn, nếu có
+アカウント画像がある場合
+您的账户头像（如有）
+계정 사진이 있는 경우
+
+Password field width
+Độ rộng ô mật khẩu
+パスワード欄の幅
+密码框宽度
+암호 칸 너비
