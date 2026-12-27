@@ -39,7 +39,7 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .Root__top-container::before {
   content: ""; position: absolute; inset: -90px; z-index: -1; pointer-events: none;
   background: var(--mm-cover, none) center / cover no-repeat;
-  filter: blur(70px) saturate(1.4); opacity: 0.55;
+  filter: blur(80px) saturate(1.3); opacity: 0.22;
 }
 .Root__nav-bar, .Root__main-view, .Root__right-sidebar, .Root__globalNav, .Root__now-playing-bar {
   --background-base: rgba(var(--spice-rgb-main), 0.62) !important;
