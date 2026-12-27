@@ -1,5 +1,5 @@
 // A picture, or the video wallpaper, behind the lock screen built into Cinnamon 6.8 and later, and if asked
-// for, its clock and password box in the macOS manner. The shield and the checking of the password are Cinnamon's.
+// for, its clock, password box and music arranged as chosen. The shield and the checking of the password are Cinnamon's.
 // Anything that goes wrong here is logged and leaves the lock screen as it was.
 const { Clutter, Gio, GLib, St } = imports.gi
 
@@ -45,12 +45,18 @@ function show_films(cfg) {
     global.macmint_video_on_shield = films.length > 0      // the player is told not to rest behind a full window
 }
 
-// ---- the macOS look: a big clock above, a round picture and a small field below ---------------------
+// ---- the custom look: clock, sign-in and music where they were put ----------------------------------
 // Sizes are hundredths of the screen's height, as in the preview in MacMint Settings.
 const WEIGHTS = { "Light": 300, "Regular": 400, "Medium": 500, "Semi-Bold": 600, "Bold": 700, "Heavy": 900 }
 let look = null, styled = []
 
 function px(share, monitor) { return Math.max(1, Math.round(monitor.height * share / 100)) }
+
+// how far right or left of the middle a part this wide goes, all of it staying on the screen
+function across(share, monitor, width) {
+    let left = Math.max(0, Math.min(Math.round(monitor.width * share / 100 - width / 2), monitor.width - width))
+    return Math.round(left - (monitor.width - width) / 2)
+}
 
 function style(actor, css) {                        // remembered, so that it can be put back
     if (!actor) return
@@ -58,13 +64,16 @@ function style(actor, css) {                        // remembered, so that it ca
     actor.style = css
 }
 
+// the clock and the music are made anew each time the screen locks: nothing of theirs has to be put back
+function paint(actor, css) { if (actor) actor.style = css }
+
 function styleClock(widget, monitor) {
     let c = look.color, weight = WEIGHTS[look.weight] || 600
     let rgb = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(",")
     let css = size => 'font-family: "' + look.font + '"; font-weight: ' + weight + '; font-size: ' +
         Math.round(size / global.ui_scale) + 'px; color: rgba(' + rgb + ',' + look.opacity / 100 + ');'
-    style(widget._dateLabel, css(px(look.date_size / 10, monitor)))
-    style(widget._timeLabel, css(px(look.time_size, monitor)))
+    paint(widget._dateLabel, css(px(look.date_size / 10, monitor)))
+    paint(widget._timeLabel, css(px(look.time_size, monitor)))
     widget.box.set_child_below_sibling(widget._dateLabel, widget._timeLabel)
     widget._dateFormat = look.date_format
     widget._wallClock.set_format_string(look.time_format)
@@ -75,7 +84,8 @@ function placeClock(widget) {
     let monitor = imports.ui.main.layoutManager.primaryMonitor
     if (!widget._macmint) { widget._macmint = true; styleClock(widget, monitor) }
     let [, height] = widget.box.get_preferred_height(-1)
-    widget.set_position(monitor.x, monitor.y + px(look.clock_y, monitor))
+    let [, width] = widget.box.get_preferred_width(-1)
+    widget.set_position(monitor.x + across(look.clock_x, monitor, width), monitor.y + px(look.clock_y, monitor))
     widget.set_size(monitor.width, height)
 }
 
@@ -86,7 +96,8 @@ function placeDialog() {
     let tall = actor => actor ? actor.get_preferred_height(-1)[1] : 0
     let used = tall(dialog._userWidget) + tall(dialog._passwordEntry) + 8
     let top = Math.max(0, Math.min(px(look.login_y, monitor), monitor.height - used - tall(shield._bottomButtonLayout) - 40 * global.ui_scale))
-    shield._dialogBin.set_position(monitor.x, monitor.y + top)
+    let [, width] = dialog._dialogBox.get_preferred_width(-1)
+    shield._dialogBin.set_position(monitor.x + across(look.login_x, monitor, width), monitor.y + top)
     shield._dialogBin.set_size(monitor.width, monitor.height - top)
 }
 
@@ -108,6 +119,64 @@ function styleDialog() {
         'background-color: rgba(255,255,255,0.24); font-size: ' + Math.round(px(1.35, monitor) / scale) + 'px;')
 }
 
+// the music: Cinnamon's own widget, made a card with the cover beside or above the words
+function mediaSize(monitor) {
+    let column = look.media === "column", w = px(look.media_width, monitor)
+    if (column) w = Math.round(w * 0.62)
+    let pad = Math.max(1, Math.round(w * (column ? 0.08 : 0.04)))
+    return { column, w, pad, art: column ? w - 2 * pad : Math.round(w * 0.25) }
+}
+
+function styleMedia(widget, monitor) {
+    let g = mediaSize(monitor), scale = global.ui_scale, logical = v => Math.round(v / scale)
+    let box = widget.box, words = widget._trackInfoBox
+    let inner = g.w - 2 * g.pad, room = g.column ? inner : inner - g.art - g.pad
+    box.visible = look.media !== "none"
+    box.vertical = g.column
+    // the theme asks for more width than a card has: every part is told its own
+    paint(box, 'min-width: 0; padding: ' + logical(g.pad) + 'px; spacing: ' + logical(g.pad) +
+        'px; border: 0; box-shadow: none; background-image: none; border-radius: ' + logical(g.w * (g.column ? 0.09 : 0.05)) +
+        'px; background-color: rgba(20,20,26,' + look.media_bg / 100 + ');')
+    box.set_width(g.w)
+    paint(words, 'min-width: 0; padding: 0;')
+    words.set_width(room)
+    let font = 'min-width: 0; font-family: "' + look.font + '"; color: white; font-size: '
+    paint(widget._titleLabel, font + logical(px(2, monitor)) + 'px; font-weight: 600;')
+    for (let label of [widget._artistLabel, widget._albumLabel])
+        paint(label, font + logical(px(1.6, monitor)) + 'px; font-weight: 400; color: rgba(255,255,255,0.72);')
+    for (let label of [widget._titleLabel, widget._artistLabel, widget._albumLabel])
+        label.set_width(g.column ? -1 : room)        // beside the cover it reads from the left, below it is centred
+    if (widget._volumeSlider) {
+        paint(widget._volumeSlider.actor, 'min-width: 0;')
+        widget._volumeSlider.actor.set_width(Math.max(1, room - Math.round(28 * scale)))
+    }
+    if (widget._artBin) {
+        widget._artBin.set_size(g.art, g.art)
+        // the cover decoded at the size it is shown
+        widget._loadAlbumArt = url => widget._artLoader.load(url, logical(g.art), actor => {
+            if (actor) widget._artBin.set_child(actor)
+            else defaultCover(widget, logical(g.art))
+        })
+        if (widget._currentArtUrl) widget._loadAlbumArt(widget._currentArtUrl)
+        else defaultCover(widget, logical(g.art))
+    }
+}
+
+function defaultCover(widget, size) {
+    widget._artBin.set_child(new St.Icon({ icon_name: "media-optical", icon_size: size, icon_type: St.IconType.FULLCOLOR }))
+}
+
+function placeMedia(widget) {
+    let monitor = imports.ui.main.layoutManager.primaryMonitor
+    if (!widget._macmint) { widget._macmint = true; styleMedia(widget, monitor) }
+    let g = mediaSize(monitor)
+    widget.set_size(-1, -1)                     // as tall as the card is, whatever it shows
+    let [, width] = widget.box.get_preferred_width(-1)
+    let [, height] = widget.box.get_preferred_height(width)
+    widget.set_position(monitor.x + Math.round((monitor.width - width) / 2) + across(look.media_x, monitor, width),
+        monitor.y + Math.max(0, Math.min(px(look.media_y, monitor), monitor.height - Math.max(height, g.art + 2 * g.pad))))
+}
+
 function unstyle() {
     for (let [actor, css, align] of styled.reverse()) {
         try {
@@ -116,12 +185,14 @@ function unstyle() {
         } catch (e) {}                              // gone with the lock screen
     }
     styled = []
-    if (shield) for (let widget of shield._widgets || []) widget._macmint = false
 }
 
 function positionWidget(widget, monitor, position) {
     if (look && widget._timeLabel && widget._dateLabel) {
         try { placeClock(widget); return } catch (e) { global.logError(e) }
+    }
+    if (look && widget._titleLabel && widget._trackInfoBox) {
+        try { placeMedia(widget); return } catch (e) { global.logError(e) }
     }
     Object.getPrototypeOf(shield)._positionWidget.call(shield, widget, monitor, position)
 }
@@ -141,7 +212,7 @@ function arrange() {                                // what is already on screen
 function decorate() {
     let cfg = read()
     if (!cfg) return
-    if (cfg.look === "mac") {
+    if (cfg.look === "custom") {
         look = cfg
         styleDialog()
         arrange()

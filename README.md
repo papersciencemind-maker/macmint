@@ -29,7 +29,7 @@ The video is drawn by **mpv** when it is installed (about a third of the process
 
 On a computer that is plugged in and has a separate graphics card to spare, **Graphics card** hands the video to it; MacMint keeps an NVIDIA card from running at its top clocks for this (about 2 W less at 1080p).
 
-**Login window → Look** gives the lock screen a macOS layout: a large date and time above, your round account picture, name and a slim password field below. A preview shows it while you drag the two blocks and set sizes, font and colour. Only the arrangement changes; checking the password stays Mint's.
+**Login window → Look → Custom** arranges the lock screen your way: date and time, your account picture, name and password field, and a music card with the cover, title and buttons. Drag each part in the live preview, roll the wheel over it to resize it, or start from one of six ready-made arrangements. **Open the editor…** shows the preview large with the settings beside it. Only the arrangement changes; checking the password stays Mint's.
 
 It can also rest on battery. A video of 30 frames a second, no larger than the screen, plays best. If opening the app menu makes the video stutter, turn on **Menu bar → App menu → Keep the menu ready**: the menu is built once and only shown after that. The opening animation can be switched off there too.
 

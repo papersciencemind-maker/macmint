@@ -4643,3 +4643,153 @@ Password field width
 パスワード欄の幅
 密码框宽度
 암호 칸 너비
+
+Ready-made
+Kiểu có sẵn
+プリセット
+预设样式
+프리셋
+
+Music
+Nhạc
+ミュージック
+音乐
+음악
+
+Sign-in
+Đăng nhập
+サインイン
+登录
+로그인
+
+Classic
+Cổ điển
+クラシック
+经典
+클래식
+
+Big time
+Giờ lớn
+大きな時計
+大时钟
+큰 시계
+
+Corner
+Góc màn hình
+コーナー
+角落
+모서리
+
+Side by side
+Hai bên
+左右分割
+左右分栏
+좌우 배치
+
+Quiet
+Tối giản
+シンプル
+简洁
+심플
+
+Cover
+Ảnh bìa
+ジャケット
+封面
+앨범 표지
+
+Beside
+Bên cạnh
+横
+旁边
+옆
+
+Above
+Phía trên
+上
+上方
+위
+
+Card size
+Cỡ khung
+カードの大きさ
+卡片大小
+카드 크기
+
+Card darkness
+Độ đậm nền khung
+カードの濃さ
+卡片深浅
+카드 진하기
+
+Music across
+Nhạc: ngang
+ミュージックの横位置
+音乐水平位置
+음악 가로 위치
+
+Music height
+Nhạc: dọc
+ミュージックの高さ
+音乐垂直位置
+음악 세로 위치
+
+Clock across
+Đồng hồ: ngang
+時計の横位置
+时钟水平位置
+시계 가로 위치
+
+Sign-in across
+Đăng nhập: ngang
+サインインの横位置
+登录框水平位置
+로그인 가로 위치
+
+Or drag it in the picture
+Hoặc kéo ngay trong khung xem trước
+プレビュー内でドラッグもできます
+也可以在预览中拖动
+미리보기에서 끌어도 됩니다
+
+Open the editor…
+Mở trình chỉnh…
+エディタを開く…
+打开编辑器…
+편집기 열기…
+
+Live preview window
+Cửa sổ xem trước trực tiếp
+ライブプレビューウインドウ
+实时预览窗口
+실시간 미리보기 창
+
+The picture large, the settings beside it
+Hình xem trước lớn, cài đặt ở bên cạnh
+大きなプレビューの横に設定
+大预览图，旁边是设置
+큰 미리보기 옆에 설정
+
+Lock screen editor
+Chỉnh màn hình khóa
+ロック画面エディタ
+锁屏编辑器
+잠금 화면 편집기
+
+Drag the clock, the music or the sign-in · roll the wheel over one to resize it
+Kéo đồng hồ, khung nhạc hoặc ô đăng nhập · lăn chuột trên từng phần để đổi cỡ
+時計・ミュージック・サインインはドラッグで移動、ホイールで大きさを変更
+拖动时钟、音乐或登录框 · 在其上滚动滚轮可调整大小
+시계, 음악, 로그인을 끌어 옮기고 휠로 크기를 조절하세요
+
+Song title
+Tên bài hát
+曲名
+歌曲名称
+곡 제목
+
+Clock
+Đồng hồ
+時計
+时钟
+시계
