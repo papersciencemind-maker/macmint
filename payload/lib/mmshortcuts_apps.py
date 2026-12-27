@@ -1,12 +1,12 @@
-"""Shortcuts of the MacMint family of apps: the ones inside the apps (fixed), and GlassDeck/Glimmer/SysPulse actions that
+"""Shortcuts of the MacMint family of apps: the ones inside the apps (fixed), and GlassDeck/Glimmer/Media Deck/SysPulse actions that
 can be given a global key (they become ordinary Cinnamon custom shortcuts)."""
 import os, shutil
 
 GROUP = "MacMint apps"
 GUIDE_CMD = "macmint-settings --guide"
-ORDER = ["MacMint", "Peeky", "GlassDeck", "Glimmer", "Lumi", "SysPulse", "WaveDock"]
+ORDER = ["MacMint", "Peeky", "GlassDeck", "Glimmer", "Lumi", "Media Deck", "SysPulse", "WaveDock"]
 # command (first word) -> app
-CMD_APP = {"glassdeck": "GlassDeck", "glimmer": "Glimmer", "lumi": "Lumi", "syspulse": "SysPulse", "wavedock": "WaveDock",
+CMD_APP = {"glassdeck": "GlassDeck", "glimmer": "Glimmer", "lumi": "Lumi", "media-deck": "Media Deck", "syspulse": "SysPulse", "wavedock": "WaveDock",
            "macmint-settings": "MacMint", "macmint-shelf": "MacMint"}
 
 # global actions a key can start: (app, title, command, English tip, Vietnamese tip)
@@ -25,6 +25,7 @@ ACTIONS = [
     ("GlassDeck", "Focus (do not disturb)", "glassdeck --do focus", "Silences notifications until you turn it off.", "Tắt thông báo cho đến khi bạn tắt chế độ này."),
     ("GlassDeck", "Keep Awake", "glassdeck --do awake", "Stops the screen from sleeping or locking while it is on.", "Giữ màn hình không ngủ hay khóa khi đang bật."),
     ("Glimmer", "Open search", "glimmer --toggle", "Opens the Spotlight-style search bar; press again to close it.", "Mở thanh tìm kiếm kiểu Spotlight; bấm lần nữa để đóng."),
+    ("Media Deck", "Show / hide the widget", "media-deck --toggle", "Shows or hides the now-playing widget.", "Hiện hoặc ẩn widget đang phát nhạc."),
     ("SysPulse", "Open task manager", "syspulse", "Opens SysPulse: processes, performance, startup and services.", "Mở SysPulse: tiến trình, hiệu năng, khởi động và dịch vụ."),
 ]
 
@@ -85,7 +86,7 @@ def peeky_on():
 def installed(app):
     if app == "Peeky":
         return peeky_on()
-    return app == "MacMint" or shutil.which(app.lower()) is not None     # MacMint's own actions are always here
+    return app == "MacMint" or shutil.which(app.lower().replace(" ", "-")) is not None     # MacMint's own actions are always here
 
 
 def app_of(command):

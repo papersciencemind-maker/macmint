@@ -4793,3 +4793,57 @@ Clock
 時計
 时钟
 시계
+
+A now-playing widget on the desktop: cover, title and controls for whatever is playing. The switch also starts it at login.
+Widget đang phát trên desktop: ảnh bìa, tên bài và nút điều khiển cho mọi thứ đang phát. Công tắc cũng bật khởi động khi đăng nhập.
+デスクトップの再生中ウィジェット：再生中のもののカバー、タイトル、操作ボタン。スイッチでログイン時の起動も設定します。
+桌面上的正在播放小部件：显示封面、标题和控制按钮。开关同时设置登录时启动。
+데스크탑의 지금 재생 중 위젯: 재생 중인 항목의 커버, 제목, 조작 버튼. 스위치를 켜면 로그인할 때도 시작됩니다.
+
+Media Deck: could not change start at login.
+Media Deck: không đổi được việc khởi động khi đăng nhập.
+Media Deck：ログイン時の起動を変更できませんでした。
+Media Deck：无法更改登录时启动设置。
+Media Deck: 로그인 시 시작 설정을 바꿀 수 없습니다.
+
+Small
+Nhỏ
+小
+小
+작게
+
+Large
+Lớn
+大
+大
+크게
+
+Cover colours
+Màu theo ảnh bìa
+カバーの色
+封面颜色
+커버 색상
+
+Solid
+Đặc
+不透明
+纯色
+단색
+
+Open Shortcuts
+Mở Phím tắt
+ショートカットを開く
+打开快捷键
+단축키 열기
+
+Give show / hide a key under Shortcuts, in MacMint apps.
+Gán phím ẩn / hiện trong trang Phím tắt, nhóm MacMint apps.
+表示／非表示のキーは「ショートカット」の MacMint apps で設定します。
+在“快捷键”的 MacMint apps 中为显示/隐藏设置按键。
+표시/숨기기 키는 단축키의 MacMint apps에서 지정합니다.
+
+Now playing (Media Deck)
+Đang phát (Media Deck)
+再生中（Media Deck）
+正在播放（Media Deck）
+지금 재생 중(Media Deck)

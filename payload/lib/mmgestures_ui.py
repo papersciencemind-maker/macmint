@@ -27,6 +27,7 @@ SWIPE_PERCENT = 10          # how far to swipe, when the user has not said
 PINCH_PERCENT = 27          # and to pinch (Mint: 40)
 # actions of the family: (program it needs, command, label)
 FAMILY = [("glimmer", "glimmer --toggle", "Search (Glimmer)"), ("glassdeck", "glassdeck --toggle", "Control Center (GlassDeck)"),
+          ("media-deck", "media-deck --toggle", "Now playing (Media Deck)"),
           ("macmint-shelf", "macmint-shelf", "Open the Shelf")]
 
 DIRECTIONS = [("swipe-up", "Swipe up"), ("swipe-down", "Swipe down"), ("swipe-left", "Swipe left"), ("swipe-right", "Swipe right"),

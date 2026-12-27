@@ -2679,6 +2679,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         ("glassdeck", "GlassDeck", "The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.", "ghdeb", "glassdeck"),
         ("glimmer", "Glimmer", "Spotlight-style search for apps, windows, files, maths and the web.", "ghdeb", "glimmer"),
         ("lumi", "Lumi", "A smooth picture viewer and editor with a Mark up mode. The switch makes it the program that opens your pictures.", "ghdeb", "lumi"),
+        ("media-deck", "Media Deck", "A now-playing widget on the desktop: cover, title and controls for whatever is playing. The switch also starts it at login.", "ghdeb", "media-deck"),
         ("syspulse", "SysPulse (experimental)", "A light task manager: apps, performance, startup, services. Vibe-coded and still experimental, so expect rough edges. The switch makes Ctrl+Shift+Esc open it.", "ghdeb", "syspulse"),
         ("whitesur", "WhiteSur icons and cursors", "The macOS icon and cursor set. Installed into your home folder, no admin rights.", "whitesur", ""),
         ("inter", "Inter font", "The closest free match to San Francisco.", "apt", "fonts-inter"),
@@ -2842,6 +2843,41 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             self.row("Shortcut key", opn, "Super+Z if it is free. Change it under Shortcuts, in MacMint apps.")])
         return self.expandable(head, chev, inside)
 
+    # ---- Media Deck: the switch starts / stops the widget and its start at login, at once (Media Deck keeps both itself)
+    MEDIADECK_CFG = os.path.join(os.path.dirname(os.path.dirname(CFG)), "media-deck", "config.json")
+    MEDIADECK_AUTOSTART = os.path.join(os.path.dirname(os.path.dirname(CFG)), "autostart", "media-deck.desktop")
+
+    def mediadeck_on(self):
+        return shutil.which("media-deck") is not None and (running("bin/media-deck") or os.path.exists(self.MEDIADECK_AUTOSTART))
+
+    @staticmethod
+    def mediadeck_cmd(*args):
+        subprocess.Popen(["media-deck", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def mediadeck_switch(self, on):
+        if getattr(self, "md_loading", False) or not shutil.which("media-deck"):
+            return
+        r = subprocess.run(["media-deck", "--autostart" if on else "--no-autostart"], capture_output=True, text=True)
+        if on:
+            self.mediadeck_cmd("--show")
+        elif running("bin/media-deck"):
+            self.mediadeck_cmd("--quit")
+        if r.returncode != 0:
+            self.apps_status.set_text("Media Deck: could not change start at login.")
+
+    def mediadeck_load(self):
+        try:
+            return {"size": "medium", "style": "artwork", **json.load(open(self.MEDIADECK_CFG))}
+        except (OSError, ValueError, TypeError):
+            return {"size": "medium", "style": "artwork"}
+
+    def mediadeck_set(self, key, val):
+        if running("bin/media-deck"):            # the running widget applies and saves it
+            return self.mediadeck_cmd("--" + key, val)
+        d = self.mediadeck_load(); d[key] = val   # not running: write it, without starting the widget
+        os.makedirs(os.path.dirname(self.MEDIADECK_CFG), exist_ok=True)
+        json.dump(d, open(self.MEDIADECK_CFG, "w"), indent=2)
+
     @staticmethod
     def syspulse_key_on():
         return "'syspulse'" in gget("org.cinnamon.desktop.keybindings", "custom-list")
@@ -2860,6 +2896,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             self.sp_loading = True
             self.sp_sw.set_sensitive(shutil.which("syspulse") is not None); self.sp_sw.set_active(self.syspulse_key_on())
             self.sp_loading = False
+        if hasattr(self, "md_sw"):
+            have = shutil.which("media-deck") is not None
+            fresh = have and not self.md_sw.get_sensitive()   # just installed: switch it on
+            self.md_loading = True
+            self.md_sw.set_sensitive(have); self.md_sw.set_active(self.mediadeck_on())
+            self.md_loading = False
+            if fresh:
+                self.md_sw.set_active(True)
         for key, title, sub, kind, extra in self.APPS:
             v = self.app_installed(key, kind, extra)
             if key in self.app_rows:
@@ -2881,7 +2925,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.switches[fkey] = (sw, False); sw.set_active(True)
             btn.set_label("Open page" if a[3] == "web" else "Install")
             btn.set_no_show_all(True); btn.set_visible(not have)
-        for ak_ in ("syspulse", "lumi"):
+        for ak_ in ("syspulse", "lumi", "media-deck"):
             if ak_ in self.app_rows:
                 sbtn = self.app_rows[ak_][1]; sbtn.set_label("Install")
                 sbtn.set_no_show_all(True); sbtn.set_visible(not self.app_version(ak_)); sbtn.set_sensitive(True)
@@ -3607,6 +3651,19 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         lu_row = self.row(lu[1], right, lu[2], left=app_badge("lumi", "image-x-generic-symbolic", 5))
         rows_app.append(self.expandable(lu_row, lu_chev, self.app_settings("lumi")))
         self.app_rows["lumi"] = (Gtk.Label(), lu_btn)
+        # Media Deck: same layout as Lumi
+        md = next(x for x in self.APPS if x[0] == "media-deck")
+        md_btn = Gtk.Button(valign=Gtk.Align.CENTER); md_btn.get_style_context().add_class("mm-soft")
+        md_btn.connect("clicked", lambda _b: self.app_action("media-deck"))
+        self.md_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.mediadeck_on(), sensitive=shutil.which("media-deck") is not None)
+        self.md_sw.connect("notify::active", lambda w, _p: self.mediadeck_switch(w.get_active()))
+        md_chev = self.chevron()
+        right = Gtk.Box(spacing=10)
+        for w_ in (md_btn, self.update_badge("media-deck"), self.md_sw, md_chev):
+            right.pack_start(w_, False, False, 0)
+        md_row = self.row(md[1], right, md[2], left=app_badge("media-deck", "multimedia-player-symbolic", 4))
+        rows_app.append(self.expandable(md_row, md_chev, self.app_settings("media-deck")))
+        self.app_rows["media-deck"] = (Gtk.Label(), md_btn)
         rows_app.append(self.shelf_row())
         rows_app.append(self.quicklook_row())
         rows_more = []
@@ -3631,7 +3688,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         rows = []
         for key, title, sub, kind, extra in self.APPS:
-            if key in self.FEATURE_APP.values() or key in ("syspulse", "lumi"):   # these have their own rows above
+            if key in self.FEATURE_APP.values() or key in ("syspulse", "lumi", "media-deck"):   # these have their own rows above
                 continue
             st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
             btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
@@ -3767,6 +3824,20 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             b = Gtk.Button(label="Open Lumi"); b.get_style_context().add_class("mm-soft")
             b.connect("clicked", lambda *_: subprocess.Popen(["lumi"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) if shutil.which("lumi") else None)
             return self.sub_card([self.row("Open Lumi", b, "Right-click a picture for Open with, Mark up and Edit."), self.update_row("lumi")])
+        if key == "media-deck":
+            d = self.mediadeck_load(); rows = []
+            for k, label, choices in (("size", "Size", (("small", "Small"), ("medium", "Medium"), ("large", "Large"))),
+                                      ("style", "Style", (("artwork", "Cover colours"), ("glass", "Glass"), ("solid", "Solid")))):
+                c = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
+                for val, name in choices:
+                    c.append(val, name)
+                c.set_active_id(d[k])
+                c.connect("changed", lambda w, k=k: self.mediadeck_set(k, w.get_active_id()))
+                rows.append(self.row(label, c))
+            b = Gtk.Button(label="Open Shortcuts", valign=Gtk.Align.CENTER); b.get_style_context().add_class("mm-soft")
+            b.connect("clicked", lambda *_: self.side.select_row(next(r for r in self.side.get_children() if r.key == "shortcuts")))
+            rows.append(self.row("Shortcut key", b, "Give show / hide a key under Shortcuts, in MacMint apps."))
+            return self.sub_card(rows + [self.update_row("media-deck")])
         if key == "syspulse":
             b = Gtk.Button(label="Open SysPulse"); b.get_style_context().add_class("mm-soft")
             b.connect("clicked", lambda *_: subprocess.Popen(["syspulse"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) if shutil.which("syspulse") else None)
