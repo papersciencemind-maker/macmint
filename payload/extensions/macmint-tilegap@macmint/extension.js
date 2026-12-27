@@ -6,6 +6,7 @@ const GLib = imports.gi.GLib;
 const Mainloop = imports.mainloop;
 
 let ext = null;
+let darkTitle = null;
 
 // Calculator has no responsive layout: show the Advanced keys when its window is made wide, Basic when narrow again.
 // Only the crossing of a width counts, so a mode picked by hand stays until the window crosses it.
@@ -174,6 +175,39 @@ let linked = null;
 // Title bar buttons: macmint-buttons writes their CSS; loaded here, into the program that draws the window frames, so a
 // change shows at once. The frames are only redrawn when a title bar setting changes, so the title font is changed for a
 // moment and put straight back.
+// Apps that are dark whatever the desktop is: their title bar is asked to be dark too, so it is one with them.
+const ALWAYS_DARK = /^spotify$/i
+
+class DarkTitle {
+    constructor() {
+        this.timers = new Set()
+        this.sig = global.display.connect("window-created", (d, w) => this.later(w))
+        global.display.list_windows(0).forEach(w => this.later(w))
+    }
+
+    later(win) {
+        // the class is not known yet when a window is created
+        let id = Mainloop.timeout_add(600, () => {
+            this.timers.delete(id)
+            try { this.darken(win) } catch (e) { global.logError(e) }
+            return false
+        })
+        this.timers.add(id)
+    }
+
+    darken(win) {
+        if (!ALWAYS_DARK.test(win.get_wm_class() || "") || !win.get_xwindow || !win.get_xwindow()) return
+        GLib.spawn_command_line_async("xprop -id " + win.get_xwindow() +
+            " -f _GTK_THEME_VARIANT 8u -set _GTK_THEME_VARIANT dark")
+    }
+
+    destroy() {
+        global.display.disconnect(this.sig)
+        this.timers.forEach(id => Mainloop.source_remove(id))
+        this.timers.clear()
+    }
+}
+
 class ButtonCss {
     constructor() {
         const Gtk = imports.gi.Gtk, Gdk = imports.gi.Gdk
@@ -433,6 +467,7 @@ function enable() {
     try { linked = new LinkedResize() } catch (e) { global.logError(e) }
     try { buttonCss = new ButtonCss() } catch (e) { global.logError(e) }
     try { unhookQ = hookQ() } catch (e) { global.logError(e) }
+    try { darkTitle = new DarkTitle() } catch (e) { global.logError(e) }
 }
 function disable() {
     if (unhookQ) { unhookQ(); unhookQ = null }
@@ -440,4 +475,5 @@ function disable() {
     if (calc) { calc.destroy(); calc = null }
     if (linked) { linked.destroy(); linked = null }
     if (buttonCss) { buttonCss.destroy(); buttonCss = null }
+    if (darkTitle) { darkTitle.destroy(); darkTitle = null }
 }
