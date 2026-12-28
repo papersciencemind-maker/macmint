@@ -562,7 +562,7 @@ def draw_mode(light):
 
 
 def draw_preset(key):
-    """A thumbnail of a theme: the usual bar and dock, or the frame with its side bar and dashboard."""
+    """A thumbnail of a theme: the usual bar and dock, or the frame with its menu bar, dashboard and dock."""
     def draw(area, cr):
         w, h = area.get_allocated_width(), area.get_allocated_height()
         def fill(rgb, x, y, ww, hh, r):
@@ -570,11 +570,12 @@ def draw_preset(key):
         desk, paper, ink = (0.36, 0.47, 0.62), (0.95, 0.95, 0.97), (0.45, 0.45, 0.5)
         if key == "frame":
             fill(paper, 0, 0, w, h, 10)
-            fill(desk, 14, 6, w - 20, h - 12, 7)
-            fill(paper, w / 2 - 24, 4, 56, 26, 6)                  # the dashboard coming down
-            for i in range(3):
-                fill(ink, 5, 12 + i * 8, 4, 4 if i else 7, 2)
-            fill(ink, 5, h - 16, 4, 9, 2)
+            fill(desk, 4, 10, w - 8, h - 14, 7)
+            fill(paper, w / 2 - 24, 7, 48, 24, 6)                  # the dashboard coming down
+            fill(ink, w / 2 - 12, 3, 24, 4, 2)                     # the window title on the menu bar
+            fill(paper, w / 2 - 22, h - 13, 44, 11, 5)             # the dock rising out of the frame
+            for i in range(4):
+                fill(ink, w / 2 - 17 + i * 9, h - 10, 6, 6, 2)
         else:
             fill(desk, 0, 0, w, h, 10)
             fill(paper, 0, 0, w, 9, 3)                             # menu bar

@@ -5274,8 +5274,8 @@ Thanh menu, dock và mọi cài đặt theo ý bạn
 菜单栏、程序坞和所有设置随你调整
 메뉴 막대, Dock, 모든 설정을 원하는 대로
 
-A frame round the screen, a side bar and a drop-down dashboard
-Khung quanh màn hình, thanh bên và bảng thả xuống
-画面の枠、サイドバー、下りてくるダッシュボード
-屏幕边框、侧边栏和下拉面板
-화면 테두리, 사이드바, 내려오는 대시보드
+The menu bar inside a frame round the screen, with a drop-down dashboard
+Thanh menu nằm trong khung quanh màn hình, có bảng thả xuống
+画面の枠とメニューバー、下りてくるダッシュボード
+菜单栏融入屏幕边框，带下拉面板
+메뉴 막대를 품은 화면 테두리와 내려오는 대시보드

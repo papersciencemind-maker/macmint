@@ -3,9 +3,9 @@ import os, shutil, urllib.parse
 
 # id, title, one line, program it needs
 PRESETS = [("custom", "Custom", "Menu bar, dock and every setting your way", None),
-           ("frame", "Frame", "A frame round the screen, a side bar and a drop-down dashboard", "framedeck")]
+           ("frame", "Frame", "The menu bar inside a frame round the screen, with a drop-down dashboard", "framedeck")]
 # the Settings pages that mean nothing under a preset
-HIDDEN_PAGES = {"frame": ("menubar", "features")}
+HIDDEN_PAGES = {"frame": ()}      # the panel and the dock stay, so their pages do
 
 
 def available(preset):

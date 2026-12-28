@@ -16,7 +16,7 @@
 
 The look is written to ~/.config/macmint/panelbg.style, which the patched Transparent Panels extension watches, so changes show at once.
 """
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, shutil
 
 UUID = "transparent-panels@germanfr"
 TILEGAP = "macmint-tilegap@macmint"
@@ -102,10 +102,29 @@ def resolve(d):
     return {**d, "style": "shadow", "strength": round(12 + 50 * t), "text_shadow": round(45 + 40 * t), "dark_text": False}
 
 
+def framed():
+    """With the Frame theme the menu bar is the top side of FrameDeck's screen frame, which paints it:
+    -> whether that frame is light (None: not the Frame theme)."""
+    conf = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    try:
+        with open(os.path.join(conf, "macmint", "config.json")) as f:
+            if json.load(f).get("preset") != "frame" or not shutil.which("framedeck"):
+                return None
+        with open(os.path.join(conf, "framedeck", "palette.json")) as f:
+            return json.load(f).get("mode") == "light"
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def look(d):
     """-> (panel style declarations, helper classes) for the resolved look."""
+    light = framed()
+    if light is not None:       # one whole bar, not painted here
+        d = {**d, "shape": "bar", "style": "transparent", "text_shadow": 0}
     islands = d["shape"] == "islands"   # the extension draws three black shapes; the bar itself is not painted
     d = resolve({**d, "style": "transparent", "text_shadow": 0} if islands else d)
+    if light is not None:
+        d = {**d, "dark_text": light}
     a = d["strength"] / 100
     if d["style"] == "transparent":
         top = bot = "rgba(0,0,0,0)"
