@@ -689,7 +689,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.connect("delete-event", self.on_close)
 
     # ---- closing with changes that are not saved: ask, and list them -------------------------------------
-    NAMES = {"mode": "Light or dark", "frame_colour": "Frame colour", "frame_custom": "Frame colour", "frame_accent": "Accent color", "dark_style": "Dark style", "accent": "Accent color", "accent_border": "Accent border",
+    NAMES = {"mode": "Light or dark", "frame_shadow": "Frame shadow", "frame_shadow_size": "Frame shadow", "frame_shadow_soft": "Frame shadow", "frame_shadow_over": "Frame shadow", "frame_colour": "Frame colour", "frame_custom": "Frame colour", "frame_accent": "Accent color", "dark_style": "Dark style", "accent": "Accent color", "accent_border": "Accent border",
              "font": "Interface font", "fonts": "Fonts", "text_scale": "Text size", "font_render": "Font rendering",
              "icon_theme": "Icon pack", "cursor_theme": "Pointer", "cursor_size": "Pointer size", "rc_exclude": "Square-cornered apps",
              "buttons": "Window buttons", "button_style": "Button style", "button_size": "Button size", "button_gap": "Button spacing",
@@ -1200,18 +1200,31 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         # the Frame theme's own settings, where they are seen at once
         self.section(box, "Frame")
         title = box.get_children()[-1]
-        self.frame_shadow = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-        self.frame_shadow.set_value(s.get("frame_shadow") if s.get("frame_shadow") is not None else 45)
-        self.frame_shadow.set_size_request(180, -1); self.frame_shadow.set_value_pos(Gtk.PositionType.RIGHT)
-        self.frame_shadow.connect("format-value", lambda sc, v: f"{int(v)}%")
-        self.frame_shadow.connect("value-changed", lambda sc: self.frame_shadow_preview(int(sc.get_value())))
-        self.r_frame_shadow = self.row("Frame shadow", self.frame_shadow, "The shadow the frame casts on the desktop · 0% is off")
         had = self.palette_now()
         self.frame_colour = self.colour_button(s.get("frame_colour") or had.get("surface") or "#2b2f36")
         self.frame_accent = self.colour_button(s.get("frame_accent") or had.get("accent") or "#0a84ff")
         self.r_frame_colour = self.row("Frame colour", self.frame_colour, "Any colour you like · the text turns light or dark with it")
         self.r_frame_accent = self.row("Accent color", self.frame_accent, "Buttons, selections and sliders")
-        self.frame_part = (title, self.card(box, [self.r_frame_colour, self.r_frame_accent, self.r_frame_shadow]))
+        colours = self.card(box, [self.r_frame_colour, self.r_frame_accent])
+        self.section(box, "Frame shadow")
+        shadow_title = box.get_children()[-1]
+        rows = []
+        for name, label, low, high, unset, unit, hint in (
+                ("frame_shadow", "Shadow opacity", 0, 100, 45, "%", "How dark the frame's shadow is · 0% is off"),
+                ("frame_shadow_size", "Shadow size", 6, 60, 22, " px", "How far it reaches from the frame"),
+                ("frame_shadow_soft", "Shadow softness", 0, 100, 50, "%", "Higher keeps it close to the edge and fades it out more gently")):
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, 1)
+            scale.set_value(s.get(name) if s.get(name) is not None else unset)
+            scale.set_size_request(180, -1); scale.set_value_pos(Gtk.PositionType.RIGHT)
+            scale.connect("format-value", lambda sc, v, u=unit: f"{int(v)}{u}")
+            scale.connect("value-changed", lambda sc: self.frame_shadow_preview())
+            setattr(self, name, scale)
+            rows.append(self.row(label, scale, hint))
+        self.frame_shadow_over = Gtk.Switch(active=s.get("frame_shadow_over") is not False, valign=Gtk.Align.CENTER)
+        self.frame_shadow_over.connect("notify::active", lambda *_: self.frame_shadow_preview())
+        rows.append(self.row("Shadow over windows", self.frame_shadow_over, "Also on maximised windows, the same all the way round"))
+        self.r_frame_shadow = rows[0]
+        self.frame_part = (title, colours, shadow_title, self.card(box, rows))
 
         cur_theme = gget("org.cinnamon.desktop.interface", "gtk-theme")
         feats = s.get("features", {})
@@ -1276,7 +1289,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                                                               CURSOR_WANT.__setitem__(0, int(sp.get_value()) * 4 // 3),
                                                               self.update_cursor_preview(self.cursors.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
-        self.connect("destroy", lambda *_: (self.frame_shadow_preview(None), self.frame_colour_preview(False), self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(), self.popup_restore(), self.tilegap_restore(), self.feature_restore(True),
+        self.connect("destroy", lambda *_: (self.frame_shadow_preview(False), self.frame_colour_preview(False), self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(), self.popup_restore(), self.tilegap_restore(), self.feature_restore(True),
                                     subprocess.Popen([BUTTONS, "--clean", self.live_initial.get((WMP, "theme")) or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
                                     subprocess.Popen([BLACKIFY, "--clean", self.live_initial.get((IFACE, "gtk-theme")) or ""],
                                                                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
@@ -1743,22 +1756,28 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         on = self.get_preset() == "frame" and self.own_mode.get_active()
         for row in (self.r_frame_colour, self.r_frame_accent):
             self.vis(row, on)
+        for part in self.frame_part[:2]:        # their heading and card, not left empty
+            part.set_visible(on)
         for child in self.own_mode.get_children():
             child.queue_draw()
         self.own_mode.queue_draw()
         if self.live_ready:
             self.frame_colour_preview()
 
-    def frame_shadow_preview(self, value):
-        """FrameDeck shows what this file says until it is taken away again (None)."""
+    def frame_shadow_values(self):
+        return {**{k: int(getattr(self, k).get_value()) for k in ("frame_shadow", "frame_shadow_size", "frame_shadow_soft")},
+                "frame_shadow_over": self.frame_shadow_over.get_active()}
+
+    def frame_shadow_preview(self, on=True):
+        """FrameDeck shows what this file says until it is taken away again (on=False)."""
         path = os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "shadow-preview")
         try:
-            if value is None:
+            if not on:
                 os.unlink(path)
             else:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w") as f:
-                    f.write(str(value))
+                    json.dump(self.frame_shadow_values(), f)
         except OSError:
             pass
 
@@ -4484,7 +4503,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             "slideshow": {"enabled": self.get_wmode() == "slide", "album": self.album_path or "",
                           "delay": int(self.delay.get_active_id() or 15), "random": self.shuffle.get_active()},
             "corner_radius": int(self.radius.get_value()),
-            "frame_shadow": int(self.frame_shadow.get_value()),
+            **self.frame_shadow_values(),
             "frame_custom": self.own_mode.get_active(),
             "frame_colour": self.colour_of(self.frame_colour),
             "frame_accent": self.colour_of(self.frame_accent),
@@ -4509,7 +4528,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         os.makedirs(os.path.dirname(CFG), exist_ok=True)
         cfg = self.collect()
         json.dump(cfg, open(CFG, "w"), indent=2)
-        self.frame_shadow_preview(None)
+        self.frame_shadow_preview(False)
         self.frame_colour_preview(False)
         if cfg["wallpaper"]:
             self.wall_initial = cfg["wallpaper"]
