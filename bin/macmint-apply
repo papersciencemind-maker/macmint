@@ -103,10 +103,9 @@ if [ "$MODE" = auto ]; then
   MODE=$("$AUTO" --resolve 2>/dev/null) || MODE=dark
   [ "$MODE" = light ] || MODE=dark
 fi
-# A preset theme brings its own shell: no dock, and the accent colour comes from the wallpaper
+# A preset theme brings its own shell and takes the accent colour from the wallpaper; the dock stays as chosen
 if [ "$PRESET" = frame ]; then
   if command -v framedeck >/dev/null; then
-    F_dock=0
     if [ "$DRY" = 0 ]; then A=$(framedeck palette --mode "$WANTED" 2>/dev/null | awk '{print $2}'); [[ "$A" =~ ^#[0-9a-f]{6}$ ]] && ACCENT=$A; fi
   else echo "macmint: the Frame theme needs the framedeck package; keeping the custom look" >&2; PRESET=custom; fi
 fi
