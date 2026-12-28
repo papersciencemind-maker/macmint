@@ -5465,3 +5465,123 @@ Nút bật nhanh
 クイックスイッチ
 快捷开关
 빠른 스위치
+
+Customise…
+Tuỳ chỉnh…
+カスタマイズ…
+自定义…
+맞춤 설정…
+
+Tabs and cards
+Các tab và thẻ
+タブとカード
+标签页与卡片
+탭과 카드
+
+Name your own tabs and put on them what you like: pictures, calendar, music, notes
+Tự đặt tên tab và đặt lên đó thứ bạn thích: ảnh, lịch, nhạc, ghi chú
+タブに名前を付けて、写真・カレンダー・音楽・メモなどを自由に配置
+自己命名标签页，放上喜欢的内容：图片、日历、音乐、便签
+탭에 이름을 붙이고 사진, 달력, 음악, 메모 등을 올리세요
+
+Dashboard tabs and cards
+Tab và thẻ của bảng
+ダッシュボードのタブとカード
+仪表板标签页与卡片
+대시보드 탭과 카드
+
+Remove this tab
+Xoá tab này
+このタブを削除
+删除此标签页
+이 탭 삭제
+
+Add a card…
+Thêm thẻ…
+カードを追加…
+添加卡片…
+카드 추가…
+
+Add a tab
+Thêm tab
+タブを追加
+添加标签页
+탭 추가
+
+Back to the usual three
+Về ba tab mặc định
+標準の3つに戻す
+恢复默认三页
+기본 세 탭으로
+
+Your Pictures folder
+Thư mục Ảnh của bạn
+ピクチャフォルダ
+你的图片文件夹
+사진 폴더
+
+In turn
+Lần lượt
+順番に
+按顺序
+차례로
+
+Random
+Ngẫu nhiên
+ランダム
+随机
+무작위
+
+Another picture each time the dashboard comes down
+Mỗi lần mở bảng hiện một ảnh khác
+ダッシュボードを開くたびに別の写真
+每次打开仪表板换一张图片
+대시보드를 열 때마다 다른 사진
+
+Folder…
+Thư mục…
+フォルダ…
+文件夹…
+폴더…
+
+Picture…
+Một ảnh…
+画像…
+图片…
+사진…
+
+Choose pictures
+Chọn ảnh
+画像を選択
+选择图片
+사진 선택
+
+Your words
+Nội dung của bạn
+メモの内容
+你的文字
+내용
+
+What for
+Đếm ngược gì
+何のため
+事项
+무엇을 위해
+
+Favourite apps
+Ứng dụng yêu thích
+お気に入りアプリ
+收藏的应用
+즐겨찾기 앱
+
+Note
+Ghi chú
+メモ
+便签
+메모
+
+Countdown
+Đếm ngược
+カウントダウン
+倒计时
+카운트다운

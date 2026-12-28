@@ -1791,29 +1791,46 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.restyle()
 
     # ---- what FrameDeck's dashboard shows: kept in its own file, changes are seen at once
-    BOARD_TABS = [("dashboard", "Dashboard"), ("media", "Media"), ("performance", "Performance"), ("apps", "Apps"), ("quick", "Controls")]
-    BOARD_CARDS = [("clock", "Clock"), ("calendar", "Calendar"), ("about", "About you"), ("media", "Now playing"),
-                   ("system", "System load"), ("battery", "Battery"), ("quick", "Quick switches")]
-    BOARD_DEFAULT = {"tabs": ["dashboard", "media", "performance"], "cards": ["clock", "calendar", "about"],
-                     "visualizer": False, "visualizer_height": 90}
+    BOARD_CARDS = [("clock", "Clock"), ("calendar", "Calendar"), ("photo", "Picture"), ("media", "Music"),
+                   ("system", "System load"), ("apps", "Favourite apps"), ("note", "Note"),
+                   ("countdown", "Countdown"), ("about", "About you")]
+    BOARD_PAGES = [{"name": "Dashboard", "cards": [{"type": "clock"}, {"type": "calendar"}, {"type": "photo"}]},
+                   {"name": "Media", "cards": [{"type": "media"}]},
+                   {"name": "Performance", "cards": [{"type": "system"}]}]
 
     def board_path(self):
         return os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "dashboard.json")
 
     def board_read(self):
+        """The file as FrameDeck reads it: pages of cards (0.9 kept lists of tabs and cards)."""
         try:
             with open(self.board_path()) as f:
                 saved = json.load(f)
         except (OSError, ValueError):
             saved = {}
-        return {**self.BOARD_DEFAULT, **(saved if isinstance(saved, dict) else {})}
+        saved = saved if isinstance(saved, dict) else {}
+        pages = saved.get("pages")
+        if not isinstance(pages, list) and isinstance(saved.get("tabs"), list):
+            old = {"dashboard": [{"type": t} for t in saved.get("cards") or []], "media": [{"type": "media"}],
+                   "performance": [{"type": "system"}], "apps": [{"type": "apps"}]}
+            names = {"dashboard": "Dashboard", "media": "Media", "performance": "Performance", "apps": "Apps"}
+            pages = [{"name": names[k], "cards": old[k]} for k in saved["tabs"] if k in old]
+        known = dict(self.BOARD_CARDS)
+        clean = []
+        for page in pages if isinstance(pages, list) else []:
+            cards = [dict(c) for c in (page.get("cards") or []) if isinstance(c, dict) and c.get("type") in known]
+            if cards:
+                clean.append({"name": str(page.get("name") or "Tab")[:24], "cards": cards[:8]})
+        return {"pages": clean[:6] or json.loads(json.dumps(self.BOARD_PAGES)),
+                "visualizer": saved.get("visualizer") is True,
+                "visualizer_height": saved.get("visualizer_height") or 90}
 
     def board_write(self, **change):
         now = {**self.board_read(), **change}
         try:
             os.makedirs(os.path.dirname(self.board_path()), exist_ok=True)
             with open(self.board_path() + ".new", "w") as f:
-                json.dump(now, f)
+                json.dump(now, f, ensure_ascii=False)
             os.replace(self.board_path() + ".new", self.board_path())
         except OSError:
             pass
@@ -1822,70 +1839,148 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
         box.pack_start(holder, False, False, 0)
         self.board_holder = holder
-        self.board_seen = None
-        self.board_fill()
-        # the dashboard's own buttons write the file too
-        gfile = Gio.File.new_for_path(self.board_path())
-        self.board_monitor = gfile.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
-        self.board_monitor.connect("changed", lambda *_: GLib.idle_add(lambda: self.board_fill() and False))
-        return holder
-
-    def board_fill(self):
+        self.board_window = None
         now = self.board_read()
-        if now == self.board_seen:
-            return
-        self.board_seen = now
-        holder = self.board_holder
-        for child in holder.get_children():
-            holder.remove(child); child.destroy()
-        fold, self._fold = getattr(self, "_fold", False), False
-        for key, known, title in (("tabs", self.BOARD_TABS, "Dashboard tabs"), ("cards", self.BOARD_CARDS, "Dashboard cards")):
-            names = dict(known)
-            shown = [k for k in now[key] if k in names]
-            rows = []
-            for k in shown + [k for k, _ in known if k not in shown]:
-                pair = Gtk.Box(spacing=8)
-                if k in shown:
-                    for symbol, step, tip in (("go-up-symbolic", -1, "Move earlier"), ("go-down-symbolic", 1, "Move later")):
-                        b = Gtk.Button.new_from_icon_name(symbol, Gtk.IconSize.BUTTON)
-                        b.get_style_context().add_class("mm-soft"); b.set_tooltip_text(tip)
-                        b.set_sensitive(0 <= shown.index(k) + step < len(shown))
-                        b.connect("clicked", lambda _b, key=key, k=k, step=step: self.board_move(key, k, step))
-                        pair.add(b)
-                sw = Gtk.Switch(active=k in shown)
-                sw.set_sensitive(not (k in shown and len(shown) == 1))      # something has to be left
-                sw.connect("notify::active", lambda sw, _p, key=key, k=k: self.board_toggle(key, k, sw.get_active()))
-                pair.add(sw)
-                rows.append(self.row(names[k], pair))
-            self.section(holder, title)
-            self.card(holder, rows)
-        self.section(holder, "Desktop music bars")
-        sw = Gtk.Switch(active=bool(now["visualizer"]))
-        sw.connect("notify::active", lambda sw, _p: self.board_write(visualizer=sw.get_active()))
+        self.section(holder, "Dashboard")
+        edit = Gtk.Button(label="Customise…")
+        edit.connect("clicked", lambda *_: self.board_open())
+        self.board_switch = Gtk.Switch(active=now["visualizer"])
+        self.board_switch.connect("notify::active", lambda sw, _p: sw.get_active() != self.board_read()["visualizer"]
+                                  and self.board_write(visualizer=sw.get_active()))
         tall = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 240, 5)
         tall.set_value(now["visualizer_height"]); tall.set_size_request(180, -1); tall.set_value_pos(Gtk.PositionType.RIGHT)
         tall.connect("format-value", lambda sc, v: f"{int(v)} px")
-        tall.connect("value-changed", lambda sc: self.board_height(int(sc.get_value())))
-        self.card(holder, [self.row("Music bars on the desktop", sw, "Along the bottom edge, under your windows · they move with what the speakers play"),
+        tall.connect("value-changed", lambda sc: self.board_write(visualizer_height=int(sc.get_value())))
+        fold, self._fold = getattr(self, "_fold", False), False
+        self.card(holder, [self.row("Tabs and cards", edit, "Name your own tabs and put on them what you like: pictures, calendar, music, notes"),
+                           self.row("Music bars on the desktop", self.board_switch, "Along the bottom edge, under your windows · they move with what the speakers play"),
                            self.row("Height of the bars", tall)])
         self._fold = fold
-        for child in holder.get_children():     # one by one: the holder itself is shown and hidden with the theme
-            child.show_all()
+        # the dashboard's own button writes the file too
+        self.board_monitor = Gio.File.new_for_path(self.board_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.board_monitor.connect("changed", lambda *_: self.board_switch.set_active(self.board_read()["visualizer"]))
+        return holder
 
-    def board_height(self, value):
-        self.board_write(visualizer_height=value)
-        self.board_seen = self.board_read()      # the slider under the pointer is not built again
+    # ---- the window where the tabs are made
+    def board_open(self):
+        if self.board_window:
+            self.board_window.present()
+            return
+        win = Gtk.Window(title="Dashboard tabs and cards", transient_for=self)
+        win.get_style_context().add_class("mm-win")
+        win.set_default_size(660, 640)
+        scroll = Gtk.ScrolledWindow(); scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.board_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=18)
+        scroll.add(self.board_list); win.add(scroll)
+        win.connect("destroy", lambda *_: setattr(self, "board_window", None))
+        self.board_window = win
+        self.board_fill()
+        win.show_all()
 
-    def board_toggle(self, key, name, on):
-        shown = [k for k in self.board_read()[key] if k != name]
-        self.board_write(**{key: shown + [name] if on else shown})
+    def board_change(self, edit, rebuild=True):
+        """Read, let edit(pages) change them, write; what is typed in is not built anew under the cursor."""
+        pages = self.board_read()["pages"]
+        edit(pages)
+        self.board_write(pages=pages)
+        if rebuild:
+            GLib.idle_add(lambda: self.board_fill() and False)
 
-    def board_move(self, key, name, step):
-        shown = list(self.board_read()[key])
-        if name in shown:
-            at = shown.index(name); to = max(0, min(len(shown) - 1, at + step))
-            shown.insert(to, shown.pop(at))
-            self.board_write(**{key: shown})
+    def board_button(self, symbol, tip, action, on=True):
+        b = Gtk.Button.new_from_icon_name(symbol, Gtk.IconSize.BUTTON)
+        b.get_style_context().add_class("mm-soft"); b.set_tooltip_text(tip); b.set_sensitive(on)
+        b.set_valign(Gtk.Align.CENTER)
+        b.connect("clicked", lambda *_: action())
+        return b
+
+    def board_fill(self):
+        if not self.board_window:
+            return
+        holder = self.board_list
+        for child in holder.get_children():
+            holder.remove(child); child.destroy()
+        pages, names = self.board_read()["pages"], dict(self.BOARD_CARDS)
+
+        def swap(items, i, j):
+            items[i], items[j] = items[j], items[i]
+
+        fold, self._fold = getattr(self, "_fold", False), False
+        for p, page in enumerate(pages):
+            head = Gtk.Box(spacing=8)
+            name = Gtk.Entry(text=page["name"], max_length=24)
+            name.connect("changed", lambda e, p=p: self.board_change(lambda pg: pg[p].update(name=e.get_text() or "Tab"), False))
+            head.pack_start(name, True, True, 0)
+            head.pack_start(self.board_button("go-up-symbolic", "Move earlier", lambda p=p: self.board_change(lambda pg: swap(pg, p, p - 1)), p > 0), False, False, 0)
+            head.pack_start(self.board_button("go-down-symbolic", "Move later", lambda p=p: self.board_change(lambda pg: swap(pg, p, p + 1)), p < len(pages) - 1), False, False, 0)
+            head.pack_start(self.board_button("user-trash-symbolic", "Remove this tab", lambda p=p: self.board_change(lambda pg: pg.pop(p)), len(pages) > 1), False, False, 0)
+            holder.pack_start(head, False, False, 0)
+            rows = []
+            for i, card in enumerate(page["cards"]):
+                put = lambda key, value, p=p, i=i, rebuild=True: self.board_change(lambda pg: pg[p]["cards"][i].update({key: value}), rebuild)
+                controls = Gtk.Box(spacing=8)
+                self.board_extra(card, controls, put)
+                count = len(page["cards"])
+                controls.pack_start(self.board_button("go-up-symbolic", "Move earlier", lambda p=p, i=i: self.board_change(lambda pg: swap(pg[p]["cards"], i, i - 1)), i > 0), False, False, 0)
+                controls.pack_start(self.board_button("go-down-symbolic", "Move later", lambda p=p, i=i: self.board_change(lambda pg: swap(pg[p]["cards"], i, i + 1)), i < count - 1), False, False, 0)
+                controls.pack_start(self.board_button("list-remove-symbolic", "Remove", lambda p=p, i=i: self.board_change(lambda pg: pg[p]["cards"].pop(i)), count > 1), False, False, 0)
+                sub = None
+                if card["type"] == "photo":
+                    sub = card.get("source") or "Your Pictures folder"
+                    sub = sub.replace(os.path.expanduser("~"), "~", 1)
+                rows.append(self.row(names[card["type"]], controls, sub))
+            add = Gtk.ComboBoxText()
+            add.append("", "Add a card…")
+            for key, label in self.BOARD_CARDS:
+                add.append(key, label)
+            add.set_active_id("")
+            add.connect("changed", lambda c, p=p: c.get_active_id() and self.board_change(lambda pg: pg[p]["cards"].append({"type": c.get_active_id()})))
+            if len(page["cards"]) < 8:
+                rows.append(self.row("", add))
+            self.card(holder, rows)
+        more = Gtk.Box(spacing=8)
+        new = Gtk.Button(label="Add a tab")
+        new.set_sensitive(len(pages) < 6)
+        new.connect("clicked", lambda *_: self.board_change(lambda pg: pg.append({"name": "Tab %d" % (len(pg) + 1), "cards": [{"type": "photo"}]})))
+        reset = Gtk.Button(label="Back to the usual three")
+        reset.connect("clicked", lambda *_: (self.board_write(pages=self.BOARD_PAGES), GLib.idle_add(lambda: self.board_fill() and False)))
+        more.pack_start(new, False, False, 0); more.pack_end(reset, False, False, 0)
+        holder.pack_start(more, False, False, 0)
+        self._fold = fold
+        holder.show_all()
+
+    def board_extra(self, card, controls, put):
+        """What one kind of card can be told."""
+        kind = card["type"]
+        if kind == "photo":
+            order = Gtk.ComboBoxText()
+            order.append("next", "In turn"); order.append("random", "Random")
+            order.set_active_id("random" if card.get("order") == "random" else "next")
+            order.set_tooltip_text("Another picture each time the dashboard comes down")
+            order.connect("changed", lambda c: put("order", c.get_active_id()))
+            controls.pack_start(order, False, False, 0)
+            for label, action in (("Folder…", Gtk.FileChooserAction.SELECT_FOLDER), ("Picture…", Gtk.FileChooserAction.OPEN)):
+                b = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
+                b.connect("clicked", lambda _b, action=action: self.board_pick(action, put))
+                controls.pack_start(b, False, False, 0)
+        elif kind == "note":
+            entry = Gtk.Entry(text=card.get("text", ""), max_length=400, width_chars=24, placeholder_text="Your words")
+            entry.connect("changed", lambda e: put("text", e.get_text(), rebuild=False))
+            controls.pack_start(entry, False, False, 0)
+        elif kind == "countdown":
+            title = Gtk.Entry(text=card.get("title", ""), max_length=40, width_chars=14, placeholder_text="What for")
+            title.connect("changed", lambda e: put("title", e.get_text(), rebuild=False))
+            date = Gtk.Entry(text=card.get("date", ""), max_length=10, width_chars=11, placeholder_text="2027-01-01")
+            date.connect("changed", lambda e: put("date", e.get_text(), rebuild=False))
+            controls.pack_start(title, False, False, 0); controls.pack_start(date, False, False, 0)
+
+    def board_pick(self, action, put):
+        d = Gtk.FileChooserDialog(title="Choose pictures", transient_for=self.board_window, action=action)
+        d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose", Gtk.ResponseType.OK)
+        if action == Gtk.FileChooserAction.OPEN:
+            f = Gtk.FileFilter(); f.set_name("Pictures"); f.add_pixbuf_formats(); d.add_filter(f)
+        chosen = d.get_filename() if d.run() == Gtk.ResponseType.OK else None
+        d.destroy()
+        if chosen:
+            put("source", chosen)
 
     def frame_shadow_values(self):
         return {**{k: int(getattr(self, k).get_value()) for k in ("frame_shadow", "frame_shadow_size", "frame_shadow_soft")},
@@ -4822,6 +4917,8 @@ if __name__ == "__main__":
         w.present_with_time(Gtk.get_current_event_time())
     app.connect("activate", bring_here)
     app.hold()
+    if "--dashboard" in sys.argv:      # FrameDeck's own button: the tabs and cards at once
+        GLib.idle_add(lambda: w.board_open() and False)
     if "--page" in sys.argv:
         w.side.select_row(w.side.get_row_at_index(int(sys.argv[sys.argv.index("--page") + 1])))
     w.connect("destroy", Gtk.main_quit)
