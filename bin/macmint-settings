@@ -1201,6 +1201,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.auto_mode.set_tooltip_text("Light or dark follows the wallpaper")
         box.pack_start(cards, False, False, 0)
 
+        # the Frame theme's own settings, where they are seen at once
+        self.section(box, "Frame")
+        title = box.get_children()[-1]
+        self.frame_shadow = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.frame_shadow.set_value(s.get("frame_shadow") if s.get("frame_shadow") is not None else 45)
+        self.frame_shadow.set_size_request(180, -1); self.frame_shadow.set_value_pos(Gtk.PositionType.RIGHT)
+        self.frame_shadow.connect("format-value", lambda sc, v: f"{int(v)}%")
+        self.frame_shadow.connect("value-changed", lambda sc: self.frame_shadow_preview(int(sc.get_value())))
+        self.r_frame_shadow = self.row("Frame shadow", self.frame_shadow, "The shadow the frame casts on the desktop · 0% is off")
+        self.frame_part = (title, self.card(box, [self.r_frame_shadow]))
+
         cur_theme = gget("org.cinnamon.desktop.interface", "gtk-theme")
         feats = s.get("features", {})
         style0 = s.get("dark_style") or ("black" if feats.get("pureblack") else
@@ -1354,12 +1365,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         r_rad = self.row("Corner radius", rbox)
         self.squircle = Gtk.Switch(active=bool(s["squircle"]) if "squircle" in s else True)   # on by default
         r_sq = self.row("Squircle corners", self.squircle, "The smooth corner shape macOS uses, instead of a plain arc")
-        self.frame_shadow = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-        self.frame_shadow.set_value(s.get("frame_shadow") if s.get("frame_shadow") is not None else 45)
-        self.frame_shadow.set_size_request(180, -1); self.frame_shadow.set_value_pos(Gtk.PositionType.RIGHT)
-        self.frame_shadow.connect("format-value", lambda sc, v: f"{int(v)}%")
-        self.frame_shadow.connect("value-changed", lambda sc: self.frame_shadow_preview(int(sc.get_value())))
-        self.r_frame_shadow = self.row("Frame shadow", self.frame_shadow, "The shadow the frame casts on the desktop · 0% is off")
 
         # window shadow (drawn by the Rounded Corners extension)
         try:
@@ -1442,7 +1447,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                         self.row("Button size", self.btn_size), self.row("Button spacing", self.btn_gap, "The first button stays where it is"),
                         self.row("Preview", self.btn_show, "Open windows change at once. Apps that draw their own title bar change the next time they start")])
         self._fold = fold
-        self.card(box, [self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, self.r_frame_shadow, r_outw, r_out,
+        self.card(box, [self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_outw, r_out,
                         r_sh, r_shsize, r_shoff, r_shop, r_shcol])
         # apps that draw their own frame must not get a second one from the Rounded Corners extension
         self.rc_extra = list(s["rc_exclude"]) if isinstance(s.get("rc_exclude"), list) else ["ugeeTablet"]
@@ -1710,7 +1715,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         """Under a preset, what does not apply to it is put away."""
         preset = self.get_preset()
         self.accent_card.set_visible(preset == "custom")        # a preset takes its colour from the wallpaper
-        self.vis(self.r_frame_shadow, preset == "frame")
+        for part in self.frame_part:
+            part.set_no_show_all(False); part.show_all()
+            part.set_visible(preset == "frame"); part.set_no_show_all(True)
         for row in self.side.get_children():
             row.set_visible(row.key not in mmtheme.HIDDEN_PAGES.get(preset, ()))
 
