@@ -1230,7 +1230,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.frame_shadow_over.connect("notify::active", lambda *_: self.frame_shadow_preview())
         rows.append(self.row("Shadow over windows", self.frame_shadow_over, "Also on maximised windows, the same all the way round"))
         self.r_frame_shadow = rows[0]
-        self.frame_part = (title, colours, shadow_title, self.card(box, rows))
+        shadow_card = self.card(box, rows)
+        self.frame_part = (title, colours, shadow_title, shadow_card, self.board_section(box))
 
         cur_theme = gget("org.cinnamon.desktop.interface", "gtk-theme")
         feats = s.get("features", {})
@@ -1788,6 +1789,103 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         if self.live_ready:
             self.frame_colour_preview()
         self.restyle()
+
+    # ---- what FrameDeck's dashboard shows: kept in its own file, changes are seen at once
+    BOARD_TABS = [("dashboard", "Dashboard"), ("media", "Media"), ("performance", "Performance"), ("apps", "Apps"), ("quick", "Controls")]
+    BOARD_CARDS = [("clock", "Clock"), ("calendar", "Calendar"), ("about", "About you"), ("media", "Now playing"),
+                   ("system", "System load"), ("battery", "Battery"), ("quick", "Quick switches")]
+    BOARD_DEFAULT = {"tabs": ["dashboard", "media", "performance"], "cards": ["clock", "calendar", "about"],
+                     "visualizer": False, "visualizer_height": 90}
+
+    def board_path(self):
+        return os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "dashboard.json")
+
+    def board_read(self):
+        try:
+            with open(self.board_path()) as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            saved = {}
+        return {**self.BOARD_DEFAULT, **(saved if isinstance(saved, dict) else {})}
+
+    def board_write(self, **change):
+        now = {**self.board_read(), **change}
+        try:
+            os.makedirs(os.path.dirname(self.board_path()), exist_ok=True)
+            with open(self.board_path() + ".new", "w") as f:
+                json.dump(now, f)
+            os.replace(self.board_path() + ".new", self.board_path())
+        except OSError:
+            pass
+
+    def board_section(self, box):
+        holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
+        box.pack_start(holder, False, False, 0)
+        self.board_holder = holder
+        self.board_seen = None
+        self.board_fill()
+        # the dashboard's own buttons write the file too
+        gfile = Gio.File.new_for_path(self.board_path())
+        self.board_monitor = gfile.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.board_monitor.connect("changed", lambda *_: GLib.idle_add(lambda: self.board_fill() and False))
+        return holder
+
+    def board_fill(self):
+        now = self.board_read()
+        if now == self.board_seen:
+            return
+        self.board_seen = now
+        holder = self.board_holder
+        for child in holder.get_children():
+            holder.remove(child); child.destroy()
+        fold, self._fold = getattr(self, "_fold", False), False
+        for key, known, title in (("tabs", self.BOARD_TABS, "Dashboard tabs"), ("cards", self.BOARD_CARDS, "Dashboard cards")):
+            names = dict(known)
+            shown = [k for k in now[key] if k in names]
+            rows = []
+            for k in shown + [k for k, _ in known if k not in shown]:
+                pair = Gtk.Box(spacing=8)
+                if k in shown:
+                    for symbol, step, tip in (("go-up-symbolic", -1, "Move earlier"), ("go-down-symbolic", 1, "Move later")):
+                        b = Gtk.Button.new_from_icon_name(symbol, Gtk.IconSize.BUTTON)
+                        b.get_style_context().add_class("mm-soft"); b.set_tooltip_text(tip)
+                        b.set_sensitive(0 <= shown.index(k) + step < len(shown))
+                        b.connect("clicked", lambda _b, key=key, k=k, step=step: self.board_move(key, k, step))
+                        pair.add(b)
+                sw = Gtk.Switch(active=k in shown)
+                sw.set_sensitive(not (k in shown and len(shown) == 1))      # something has to be left
+                sw.connect("notify::active", lambda sw, _p, key=key, k=k: self.board_toggle(key, k, sw.get_active()))
+                pair.add(sw)
+                rows.append(self.row(names[k], pair))
+            self.section(holder, title)
+            self.card(holder, rows)
+        self.section(holder, "Desktop music bars")
+        sw = Gtk.Switch(active=bool(now["visualizer"]))
+        sw.connect("notify::active", lambda sw, _p: self.board_write(visualizer=sw.get_active()))
+        tall = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 240, 5)
+        tall.set_value(now["visualizer_height"]); tall.set_size_request(180, -1); tall.set_value_pos(Gtk.PositionType.RIGHT)
+        tall.connect("format-value", lambda sc, v: f"{int(v)} px")
+        tall.connect("value-changed", lambda sc: self.board_height(int(sc.get_value())))
+        self.card(holder, [self.row("Music bars on the desktop", sw, "Along the bottom edge, under your windows · they move with what the speakers play"),
+                           self.row("Height of the bars", tall)])
+        self._fold = fold
+        for child in holder.get_children():     # one by one: the holder itself is shown and hidden with the theme
+            child.show_all()
+
+    def board_height(self, value):
+        self.board_write(visualizer_height=value)
+        self.board_seen = self.board_read()      # the slider under the pointer is not built again
+
+    def board_toggle(self, key, name, on):
+        shown = [k for k in self.board_read()[key] if k != name]
+        self.board_write(**{key: shown + [name] if on else shown})
+
+    def board_move(self, key, name, step):
+        shown = list(self.board_read()[key])
+        if name in shown:
+            at = shown.index(name); to = max(0, min(len(shown) - 1, at + step))
+            shown.insert(to, shown.pop(at))
+            self.board_write(**{key: shown})
 
     def frame_shadow_values(self):
         return {**{k: int(getattr(self, k).get_value()) for k in ("frame_shadow", "frame_shadow_size", "frame_shadow_soft")},

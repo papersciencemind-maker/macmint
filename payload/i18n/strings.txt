@@ -5357,3 +5357,111 @@ Cả trên cửa sổ phóng to, đều nhau bốn phía
 最大化したウィンドウにも、周囲すべて同じように
 最大化的窗口上也有，四周一致
 최대화한 창에도 사방에 똑같이
+
+Dashboard tabs
+Các tab của bảng
+ダッシュボードのタブ
+仪表板标签页
+대시보드 탭
+
+Dashboard cards
+Các thẻ trong bảng
+ダッシュボードのカード
+仪表板卡片
+대시보드 카드
+
+Desktop music bars
+Sóng nhạc trên desktop
+デスクトップの音楽バー
+桌面音乐条
+바탕 화면 음악 막대
+
+Music bars on the desktop
+Sóng nhạc trên desktop
+デスクトップに音楽バーを表示
+在桌面显示音乐条
+바탕 화면에 음악 막대
+
+Along the bottom edge, under your windows · they move with what the speakers play
+Chạy dọc cạnh dưới, nằm dưới các cửa sổ · nhảy theo âm thanh đang phát
+画面下端、ウィンドウの下に表示 · スピーカーの音に合わせて動きます
+沿屏幕底边显示，位于窗口下方 · 随扬声器的声音跳动
+화면 아래쪽, 창 아래에 표시 · 스피커 소리에 맞춰 움직입니다
+
+Height of the bars
+Chiều cao sóng
+バーの高さ
+音乐条高度
+막대 높이
+
+Move earlier
+Đưa lên trước
+前へ移動
+前移
+앞으로 이동
+
+Move later
+Đưa ra sau
+後へ移動
+后移
+뒤로 이동
+
+Dashboard
+Tổng quan
+ダッシュボード
+仪表板
+대시보드
+
+Media
+Nhạc
+メディア
+媒体
+미디어
+
+Performance
+Hiệu năng
+パフォーマンス
+性能
+성능
+
+Controls
+Điều khiển
+コントロール
+控制
+제어
+
+Calendar
+Lịch
+カレンダー
+日历
+달력
+
+About you
+Thông tin của bạn
+ユーザー情報
+关于你
+내 정보
+
+Now playing
+Đang phát
+再生中
+正在播放
+지금 재생 중
+
+System load
+Tải hệ thống
+システム負荷
+系统负载
+시스템 부하
+
+Battery
+Pin
+バッテリー
+电池
+배터리
+
+Quick switches
+Nút bật nhanh
+クイックスイッチ
+快捷开关
+빠른 스위치
