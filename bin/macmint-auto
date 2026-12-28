@@ -2,7 +2,7 @@
 """Light or dark from the wallpaper.
   macmint-auto --resolve   print light or dark for the current wallpaper
   macmint-auto             while MacMint is set to Auto: apply the other one when the wallpaper calls for it"""
-import fcntl, json, os, subprocess, sys
+import fcntl, json, os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/payload/lib"):
@@ -23,9 +23,24 @@ def wanted():
         return None
 
 
+def resolve():
+    """-> (light or dark, accent or None) for the wallpaper. In the Frame theme FrameDeck decides both,
+    so the frame and the rest of the desktop never disagree."""
+    try:
+        with open(CFG) as f:
+            framed = json.load(f).get("preset") == "frame"
+    except (OSError, ValueError, AttributeError):
+        framed = False
+    if framed and shutil.which("framedeck"):
+        got = subprocess.run(["framedeck", "resolve"], capture_output=True, text=True).stdout.split()
+        if len(got) == 2 and got[0] in ("light", "dark"):
+            return got[0], got[1]
+    return mmtheme.mode_for(mmtheme.wallpaper()), None
+
+
 def main():
     if "--resolve" in sys.argv:
-        print(mmtheme.mode_for(mmtheme.wallpaper()))
+        print(resolve()[0])
         return 0
     if wanted() != "auto":
         return 0
@@ -46,11 +61,17 @@ def main():
         return bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
                              GLib.Variant("(s)", (SETTINGS_ID,)), None, Gio.DBusCallFlags.NONE, 2000, None).unpack()[0]
 
+    def stale():
+        mode, accent = resolve()
+        theme = shown.get_string("gtk-theme")
+        return (mode != ("light" if "Light" in theme else "dark")
+                or bool(accent) and not theme.endswith(accent[1:]))      # the theme's name ends in its accent
+
     def look():
         timer[0] = 0
         if wanted() != "auto":
             loop.quit()
-        elif mmtheme.mode_for(mmtheme.wallpaper()) != ("light" if "Light" in shown.get_string("gtk-theme") else "dark"):
+        elif stale():
             apply = os.path.join(HERE, "macmint-apply")
             if previewing():        # Settings shows choices that are not applied yet: an apply would undo them
                 timer[0] = GLib.timeout_add_seconds(5, look)

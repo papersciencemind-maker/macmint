@@ -265,6 +265,13 @@ void main() {
     return outer
 }
 
+// the colours of FrameDeck's screen frame while it is on, else null
+function framePalette() {
+    if (global.settings.get_strv("enabled-extensions").indexOf("framedeck@macmint") < 0) return null
+    let p = readJson(GLib.get_user_config_dir() + "/framedeck/palette.json", null)
+    return p && p.surface && p.gtk_accent ? p : null
+}
+
 // for searching: no capitals, no accents
 function plain(s) {
     return (s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase()
@@ -440,7 +447,18 @@ class Launcher {
         let c = dark
             ? { base: [0.11, 0.11, 0.12], text: "#f2f2f4", dim: "rgba(242,242,244,0.6)", field: "rgba(255,255,255,0.11)", hover: "rgba(255,255,255,0.13)", solid: "#2a2a2d" }
             : { base: [0.96, 0.96, 0.97], text: "#1c1c1e", dim: "rgba(28,28,30,0.6)", field: "rgba(0,0,0,0.07)", hover: "rgba(0,0,0,0.08)", solid: "#ffffff" }
+        c.accent = "#0a84ff"
         c.line = dark ? [1, 1, 1, 0.14] : [0, 0, 0, 0.12]     // the hairline of Matte
+        let framed = framePalette()
+        if (framed) {                                       // the Frame theme: the launcher is part of the shell
+            let rgb = hex => [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255)
+            dark = framed.mode !== "light"
+            Object.assign(c, { base: rgb(framed.surface), text: framed.text, dim: framed.dim, solid: framed.raised,
+                               accent: framed.gtk_accent, line: [...rgb(framed.soft), 1],
+                               field: dark ? "rgba(255,255,255,0.11)" : "rgba(0,0,0,0.07)",
+                               hover: dark ? "rgba(255,255,255,0.13)" : "rgba(0,0,0,0.08)" })
+            return Object.assign(c, { style: "matte", alpha: 0.97, saturation: LOOKS.matte[2], step: LOOKS.matte[3] })
+        }
         Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
         if (style !== "portal") return c
         let veil = !dark || full || readJson(DIR + "/livewall.json", {}).video ? 1 : 0.75
@@ -861,7 +879,7 @@ class Launcher {
                 let day = week * 7 + i - lead + 1
                 let today = day === now.get_day_of_month()
                 row.add(cell(day >= 1 && day <= days ? String(day) : "",
-                    today ? `color: #ffffff; font-weight: bold; background-color: #0a84ff; border-radius: 99px;` : `color: ${c.text};`))
+                    today ? `color: #ffffff; font-weight: bold; background-color: ${c.accent}; border-radius: 99px;` : `color: ${c.text};`))
             }
             card.add(row)
         }

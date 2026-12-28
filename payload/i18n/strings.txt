@@ -5279,3 +5279,15 @@ Thanh menu nằm trong khung quanh màn hình, có bảng thả xuống
 画面の枠とメニューバー、下りてくるダッシュボード
 菜单栏融入屏幕边框，带下拉面板
 메뉴 막대를 품은 화면 테두리와 내려오는 대시보드
+
+Frame shadow
+Bóng của khung
+フレームの影
+边框阴影
+프레임 그림자
+
+The shadow the frame casts on the desktop · 0% is off
+Bóng khung đổ lên màn nền · 0% là tắt
+フレームがデスクトップに落とす影 · 0%でオフ
+边框投在桌面上的阴影 · 0% 为关闭
+프레임이 바탕화면에 드리우는 그림자 · 0%는 끔
