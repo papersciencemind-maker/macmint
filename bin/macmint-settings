@@ -597,6 +597,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             self.album_height = 0
         self.connect("configure-event", self._on_configure)
         self.connect("destroy", lambda *_: self._save_size())
+        self.unframed_rows, self.unframed_parts, self.resyncs = [], [], []
         self.css_prov = Gtk.CssProvider(); self.css_prov.load_from_data(make_css(DEFAULT_ACCENT).encode())
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css_prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Gtk.Settings.get_default().connect("notify::gtk-theme-name",   # light and dark have their own card colours
@@ -677,6 +678,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.preset_sync()
         self.side.select_row(self.side.get_row_at_index(0))
         self.check_updates(False)
+        # A window here can stop getting frames from the compositor, and a switch then keeps its knob half way
+        # or on the wrong side. Without animations it is where it belongs at once.
+        Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
         self.restyle(); self.live_ready = True
         # make sure the running extension/applet are the current copies, so the menu bar settings are live
         threading.Thread(target=lambda: subprocess.run([PANELBG, "ensure"], capture_output=True), daemon=True).start()
@@ -985,6 +989,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         """Show or hide a whole row (it takes its separator with it)."""
         if not getattr(row, "_prepared", False):   # show the row's children once; after that only the row itself toggles
             row.set_no_show_all(False); row.show_all(); row._prepared = True
+        cond = cond and not (row in self.unframed_rows and self.framed())
         row.set_no_show_all(True); row._shown = bool(cond); row.set_visible(bool(cond))
         if getattr(row, "_card", None) is not None:
             self.refresh_card(row._card)
@@ -1811,6 +1816,20 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
     def get_preset(self):
         return next((k for k, b in self.preset_btns.items() if b.get_active()), "custom")
 
+    def framed(self):
+        return bool(getattr(self, "preset_btns", None)) and self.get_preset() == "frame"
+
+    def unframed_sync(self):
+        """Put away what the Frame theme decides by itself (the look of the bar, the launcher's colours)."""
+        framed = self.framed()
+        for part in self.unframed_parts:
+            part.set_no_show_all(False); part.show_all()
+            part.set_visible(not framed); part.set_no_show_all(True)
+        for row in self.unframed_rows:
+            self.vis(row, True)
+        for sync in self.resyncs:
+            sync()
+
     def preset_sync(self):
         """Under a preset, what does not apply to it is put away."""
         preset = self.get_preset()
@@ -1826,6 +1845,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         if not framed and self.own_mode.get_active():     # the other theme knows light and dark only
             (self.light if self.mode_choice() == "light" else self.dark).set_active(True)
         self.own_sync()
+        self.unframed_sync()
 
     def theme_target(self):
         mode = "dark" if self.is_dark() else "light"
@@ -2326,6 +2346,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             b_.connect("toggled", lambda b: b.get_active() and self.preview_autohide())
         self.section(box, "Visibility")
         self.card(box, [self.row("Show the menu bar", hseg, "Auto-hide: it slides away and comes back when the pointer touches the top of the screen · Smart hide: only while a window is in its way")])
+        self.unframed_parts += box.get_children()[-2:]      # the frame's top side stays
         self.logo_section(box)
         self.launcher_section(box)
         self.section(box, "Size")
@@ -2337,6 +2358,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.status_icons.set_value(self.saved.get("status_icon_size") or self.zone_icons()[1])
         self.status_icons.connect("value-changed", lambda *_: self.preview_status_icons())
         ibox = Gtk.Box(spacing=6); ibox.add(self.status_icons); ibox.add(Gtk.Label(label="px"))
+        self.unframed_rows.append(r_shape)
         self.card(box, [r_shape, self.menubar_rows[0], self.row("Status icon size", ibox, "The icons on the right: network, sound, battery, tray")])
         self.section(box, "Border")
         self.card(box, [r_border, r_bop, r_bw])
@@ -2369,23 +2391,28 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.card(box, [self.row("Window title", self.pb_title_size._box, f"The app name or window title in the middle of the bar · theme size {self.pb_title_size._default} pt"),
                         self.row("Clock and status text", self.pb_clock_size._box, f"Date and time, and the small texts beside the icons · theme size {self.pb_clock_size._default} pt")])
         self.section(box, "Text and icons")
-        self.card(box, [self.row("Text shadow", tshadow, "A soft shadow under the clock, menus and icons so they stay readable"),
+        r_tshadow = self.row("Text shadow", tshadow, "A soft shadow under the clock, menus and icons so they stay readable")
+        self.unframed_rows.append(r_tshadow)
+        self.card(box, [r_tshadow,
                         self.row("Text weight", wseg, "A little heavier text is easier to read over a picture")])
         note = Gtk.Label(label="Shown while no window is maximized. When a window is maximized the bar is solid, like on macOS.", xalign=0, wrap=True)
         note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
+        self.unframed_parts.append(note)
         def sync(*_):
             bar = self.get_pbshape() == "standard"   # islands are always black: no background to choose
+            framed = self.framed()                   # the frame is the bar's background, border and shape
             self.vis(self.menubar_rows[1], bar)
             for w_ in frame_group:
-                w_.set_no_show_all(bar); w_.set_visible(not bar)
+                w_.set_no_show_all(bar or framed); w_.set_visible(not bar and not framed)
             self.vis(r_bop, not bar and self.pb_border.get_active()); self.vis(r_bw, not bar and self.pb_border.get_active())
             for w_ in bg_group:
-                w_.set_no_show_all(not bar); w_.set_visible(bar)
+                w_.set_no_show_all(not bar or framed); w_.set_visible(bar and not framed)
             self.vis(r_str, bar and self.get_panelbg() in ("shadow", "tinted"))
             self.vis(r_col, bar and self.get_panelbg() == "color"); self.vis(r_op, bar and self.get_panelbg() == "color")
         for b in list(self.panelbg_btns.values()) + list(self.pbshape_btns.values()):
             b.connect("toggled", sync)
         self.pb_border.connect("notify::active", sync)
+        self.resyncs.append(sync)
         sync()
         self.popup_section(box)
         return box
@@ -2477,6 +2504,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 self.row("Try it", show, "Right-click an app in it to pin or unpin")]
         self.section(box, "App menu")
         fold, self._fold = getattr(self, "_fold", False), False
+        self.unframed_rows += [rows[3], rows[5]]
         self.card(box, rows)
         self._fold = fold
 
@@ -2497,6 +2525,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.l_ready.connect("notify::active", lambda *_: self.preview_launcher())
         self.l_anim.connect("notify::active", lambda *_: self.preview_launcher())
         self.l_auto.connect("notify::active", lambda *_: self.preview_launcher())
+        self.resyncs.append(sync)
         GLib.idle_add(lambda: sync() and False)
 
     def launcher_value(self):
@@ -3869,6 +3898,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             item = r
             if chev is not None:
                 item = self.expandable(r, chev, self.app_settings(key))
+            if key == "transparent":
+                self.unframed_rows.append(item)
             (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(item)
             if key in self.FEATURE_APP:
                 self.feat_rows[key] = (sw, btn, desc, r)
