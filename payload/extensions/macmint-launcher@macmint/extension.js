@@ -188,14 +188,15 @@ function inkFor(choice, light) {
 function readable(c, light, veil, auto) {
     if (light === null) return c
     let raise = need => { if (auto && need > 0) c.alpha = Math.max(c.alpha, Math.min(0.75, need)) }
-    if (c.base[0] > 0.5) {                                  // black letters: the dark parts are the trouble
+    let own = 0.2126 * c.base[0] + 0.7152 * c.base[1] + 0.0722 * c.base[2]      // a frame's colour is no grey
+    if (own > 0.5) {                                        // black letters: the dark parts are the trouble
         let least = 0.68, dark = light[0]
-        if (dark < least) raise((least - dark) / (c.base[0] - dark))
+        if (dark < least) raise((least - dark) / (own - dark))
         c.dim = "rgba(28,28,30,0.82)"
         return c
     }
     let seen = light[1] * veil, most = 0.36                 // white names read well on anything darker than this
-    if (seen > most) raise((seen - most) / (seen - c.base[0]))
+    if (seen > most) raise((seen - most) / (seen - own))
     if (seen > 0.3) {                                       // bright: the quieter words are made firmer
         c.dim = "rgba(242,242,244,0.86)"
     } else if (seen < 0.15) {                               // nearly black: boxes and quiet words would sink into it
@@ -434,6 +435,8 @@ class Launcher {
             theme = scheme === "prefer-dark" || /dark|black|matte/i.test(name) ? "dark" : "light"
         }
         let style = LOOKS[this.cfg.style] ? this.cfg.style : "clear"
+        let framed = framePalette()                        // the Frame theme: its colours, light or dark
+        if (framed) theme = framed.mode === "light" ? "light" : "dark"
         // over a wallpaper of any colour: white names with a shadow, as on the desktop - whatever the theme
         let dark = theme === "dark" || style === "portal", light = null, full = this.cfg.mode === "full"
         if (style === "portal") {       // what is behind decides the letters
@@ -441,7 +444,7 @@ class Launcher {
             light = lightBehind(share(this.cfg.width), share(this.cfg.height))
             dark = inkFor(this.cfg.ink, light) === "white"
         }
-        if (dark && this.cfg.clear_dark && style === "matte") style = "clear"
+        if (dark && this.cfg.clear_dark && style === "matte" && !framed) style = "clear"
         let look = LOOKS[style]
         let tint = style !== "matte" && this.cfg.tint >= 0 ? this.cfg.tint : look[dark ? 1 : 0]
         let c = dark
@@ -449,18 +452,19 @@ class Launcher {
             : { base: [0.96, 0.96, 0.97], text: "#1c1c1e", dim: "rgba(28,28,30,0.6)", field: "rgba(0,0,0,0.07)", hover: "rgba(0,0,0,0.08)", solid: "#ffffff" }
         c.accent = "#0a84ff"
         c.line = dark ? [1, 1, 1, 0.14] : [0, 0, 0, 0.12]     // the hairline of Matte
-        let framed = framePalette()
-        if (framed) {                                       // the Frame theme: the launcher is part of the shell
+        if (framed) {       // part of the shell: Matte is the frame itself, Clear is glass of its colour
             let rgb = hex => [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255)
-            dark = framed.mode !== "light"
-            Object.assign(c, { base: rgb(framed.surface), text: framed.text, dim: framed.dim, solid: framed.raised,
-                               accent: framed.gtk_accent, line: [...rgb(framed.soft), 1],
-                               field: dark ? "rgba(255,255,255,0.11)" : "rgba(0,0,0,0.07)",
-                               hover: dark ? "rgba(255,255,255,0.13)" : "rgba(0,0,0,0.08)" })
-            return Object.assign(c, { style: "matte", alpha: 0.97, saturation: LOOKS.matte[2], step: LOOKS.matte[3] })
+            c.accent = framed.gtk_accent
+            if (style !== "portal")     // Portal shows the wallpaper, and picks its letters from that
+                Object.assign(c, { base: rgb(framed.surface), text: framed.text, dim: framed.dim, solid: framed.raised,
+                                   line: [...rgb(framed.soft), 1] })
+            if (style === "matte")
+                return Object.assign(c, { style: style, alpha: 0.97, saturation: look[2], step: look[3] })
         }
         Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
-        if (style !== "portal") return c
+        // Clear of a dark frame over a bright wallpaper (or the other way) needs the same care as Portal
+        if (framed && style === "clear") light = lightBehind(1, 1)
+        else if (style !== "portal") return c
         let veil = !dark || full || readJson(DIR + "/livewall.json", {}).video ? 1 : 0.75
         return readable(c, light, veil, this.cfg.auto_tint !== false)
     }
