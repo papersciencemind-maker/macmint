@@ -21,6 +21,15 @@ install -m755 "$HERE/bin/macmint-shelf" "$P/usr/bin/macmint-shelf"
 install -m755 "$HERE/bin/macmint-preview" "$P/usr/bin/macmint-preview"
 install -m755 "$HERE/bin/macmint-gesture" "$P/usr/bin/macmint-gesture"
 install -m755 "$HERE/bin/macmint-edges" "$P/usr/bin/macmint-edges"
+install -m755 "$HERE/bin/macmint-auto" "$P/usr/bin/macmint-auto"
+cat > "$P/etc/xdg/autostart/macmint-auto.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=MacMint light or dark from the wallpaper
+Exec=macmint-auto
+OnlyShowIn=X-Cinnamon;
+NoDisplay=true
+D
 # the logged-in user may read the touchpad (only the touchpad), for the edge slides
 mkdir -p "$P/usr/lib/udev/rules.d"
 echo 'ACTION!="remove", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"' > "$P/usr/lib/udev/rules.d/70-macmint-touchpad.rules"

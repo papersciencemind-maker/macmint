@@ -5249,3 +5249,33 @@ MacMint: Touchpad: phóng to màn hình
 MacMint: タッチパッド：画面を拡大
 MacMint: 触摸板：放大屏幕
 MacMint: 터치패드: 화면 확대
+
+Theme
+Giao diện
+テーマ
+主题
+테마
+
+Frame
+Khung
+フレーム
+边框
+프레임
+
+Light or dark follows the wallpaper
+Sáng hay tối theo hình nền
+壁紙に合わせて明暗を切り替えます
+明暗跟随壁纸
+배경화면에 따라 밝기가 바뀝니다
+
+Menu bar, dock and every setting your way
+Thanh menu, dock và mọi cài đặt theo ý bạn
+メニューバー、Dock、すべて自由に設定
+菜单栏、程序坞和所有设置随你调整
+메뉴 막대, Dock, 모든 설정을 원하는 대로
+
+A frame round the screen, a side bar and a drop-down dashboard
+Khung quanh màn hình, thanh bên và bảng thả xuống
+画面の枠、サイドバー、下りてくるダッシュボード
+屏幕边框、侧边栏和下拉面板
+화면 테두리, 사이드바, 내려오는 대시보드

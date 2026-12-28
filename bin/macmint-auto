@@ -1,0 +1,68 @@
+#!/usr/bin/python3
+"""Light or dark from the wallpaper.
+  macmint-auto --resolve   print light or dark for the current wallpaper
+  macmint-auto             while MacMint is set to Auto: apply the other one when the wallpaper calls for it"""
+import fcntl, json, os, subprocess, sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/payload/lib"):
+    if os.path.isdir(_d):
+        sys.path.insert(0, _d)
+        break
+import mmtheme
+
+CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "macmint", "config.json")
+
+
+def wanted():
+    try:
+        with open(CFG) as f:
+            return json.load(f).get("mode")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def main():
+    if "--resolve" in sys.argv:
+        print(mmtheme.mode_for(mmtheme.wallpaper()))
+        return 0
+    if wanted() != "auto":
+        return 0
+    lock = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", f"macmint-auto-{os.getuid()}.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0        # already running
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)     # held so that this ends with the session (exit-on-close)
+    bus.set_exit_on_close(True)
+    loop = GLib.MainLoop()
+    background = Gio.Settings.new("org.cinnamon.desktop.background")
+    shown = Gio.Settings.new("org.cinnamon.desktop.interface")
+    timer = [0]
+
+    def look():
+        timer[0] = 0
+        if wanted() != "auto":
+            loop.quit()
+        elif mmtheme.mode_for(mmtheme.wallpaper()) != ("light" if "Light" in shown.get_string("gtk-theme") else "dark"):
+            apply = os.path.join(HERE, "macmint-apply")
+            subprocess.run([apply if os.path.exists(apply) else "macmint-apply", "--quiet"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return False
+
+    def changed(*_):
+        if timer[0]:
+            GLib.source_remove(timer[0])
+        timer[0] = GLib.timeout_add_seconds(3, look)       # a slideshow or a picker settles first
+    background.connect("changed", changed)
+    for key in ("picture-uri", "picture-uri-list"):        # changes are only told for keys that have been read;
+        if key in background.list_keys():                  # Cinnamon 6.8 keeps the wallpaper in the list
+            background.get_value(key)
+    changed()
+    loop.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

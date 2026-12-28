@@ -25,7 +25,7 @@ THEMES="$HOME/.themes"; ICONS="$HOME/.icons"
 APPLETS="$HOME/.local/share/cinnamon/applets"; EXTS="$HOME/.local/share/cinnamon/extensions"
 SPICES="$HOME/.config/cinnamon/spices"
 
-MODE=dark; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; PANEL_HIDE=false; ICON_RIGHT=16; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
+MODE=dark; PRESET=custom; BTN_LEFT=1; WALL=""; PIC_OPT=""; PANEL_H=35; PANEL_HIDE=false; ICON_RIGHT=16; SLIDE_SET=0; SLIDE_ON=0; SLIDE_ALBUM=""; SLIDE_DELAY=15; SLIDE_RANDOM=false
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/macmint/config.json"
 FONT="Inter 12"; FONT_SET=""; FONT_DESKTOP=""; FONT_TITLE=""; FONT_DOC=""; FONT_MONO=""; TEXT_SCALE=""; FR_HINT=""; FR_AA=""; FR_RGBA=""; ICON_PICK=""; CURSOR_PICK=""; CURSOR_SIZE=""
 F_blur=1; F_rounded=1; F_transparent=1; F_dock=1; F_controlcenter=1; F_spotlight=1; F_mackeys=0; F_pureblack=0; F_qtblack=0; CORNER_R=""; OUTLINE=30; OUTLINE_W=1; ACCENT=""; ACCENT_BORDER=0; STYLE=standard; SHADOW_JSON=""; RC_EXCLUDE=""; SQUIRCLE=1; LAUNCHER_JSON=''; BTN_STYLE=color; BTN_SIZE=14; BTN_GAP=8; PANEL_JSON='{"style":"auto"}'; MENUBAR_JSON=''; TILEGAP_JSON=''; POPUPS_JSON=''
@@ -34,7 +34,8 @@ if [ -f "$CFG" ]; then eval "$(python3 - "$CFG" <<'PY'
 import json,sys,shlex,re
 c=json.load(open(sys.argv[1])); f=c.get("features",{})
 def o(k,v): print(f"{k}={shlex.quote(str(v))}")
-if c.get("mode") in ("dark","light"): o("MODE",c["mode"])
+if c.get("mode") in ("dark","light","auto"): o("MODE",c["mode"])
+if c.get("preset")=="frame": o("PRESET","frame")
 if c.get("font"): o("FONT",c["font"]); o("FONT_SET",1)
 fs=c.get("fonts") if isinstance(c.get("fonts"),dict) else {}
 for k,v in (("desktop","FONT_DESKTOP"),("titlebar","FONT_TITLE"),("document","FONT_DOC"),("monospace","FONT_MONO")):
@@ -95,6 +96,21 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "unknown option: $1" >&2; exit 2;; esac; shift; done
 
 say(){ [ "$QUIET" = 1 ] || echo "• $*"; }
+# Auto: light or dark from the wallpaper. WANTED keeps what was asked for.
+WANTED=$MODE
+if [ "$MODE" = auto ]; then
+  AUTO="$SELF_DIR/macmint-auto"; [ -x "$AUTO" ] || AUTO=macmint-auto
+  MODE=$("$AUTO" --resolve 2>/dev/null) || MODE=dark
+  [ "$MODE" = light ] || MODE=dark
+fi
+# A preset theme brings its own shell: no dock, and the accent colour comes from the wallpaper
+if [ "$PRESET" = frame ]; then
+  if command -v framedeck >/dev/null; then
+    F_dock=0
+    if [ "$DRY" = 0 ]; then A=$(framedeck palette --mode "$WANTED" 2>/dev/null | awk '{print $2}'); [[ "$A" =~ ^#[0-9a-f]{6}$ ]] && ACCENT=$A; fi
+  else echo "macmint: the Frame theme needs the framedeck package; keeping the custom look" >&2; PRESET=custom; fi
+fi
+
 run(){ if [ "$DRY" = 1 ]; then echo "  [dry] $*"; else "$@"; fi; }
 gs(){ run gsettings set "$@"; }          # gs schema key value
 SCHEMAS="$(gsettings list-schemas)"
@@ -148,7 +164,7 @@ snap_restore(){
 }
 if [ -n "$SNAP_SAVE" ];   then snap_save "$SNAP_SAVE"; say "saved return point '$SNAP_SAVE' (go back with: macmint-apply --revert $SNAP_SAVE)"; exit 0; fi
 if [ "$LIST" = 1 ];       then ls -1 "$SNAPS" 2>/dev/null | while read -r n; do echo "$n  $(cat "$SNAPS/$n/created" 2>/dev/null)"; done; exit 0; fi
-if [ "$REVERT" = 1 ];     then [ "$DRY" = 1 ] && { echo "[dry] would restore '$REVERT_NAME'"; exit 0; }; snap_restore "$REVERT_NAME"; exit 0; fi
+if [ "$REVERT" = 1 ];     then [ "$DRY" = 1 ] && { echo "[dry] would restore '$REVERT_NAME'"; exit 0; }; snap_restore "$REVERT_NAME"; command -v framedeck >/dev/null && framedeck off || true; exit 0; fi
 
 # ---------------------------------------------------------------- sanity
 command -v gsettings >/dev/null || { echo "macmint: gsettings missing" >&2; exit 1; }
@@ -546,6 +562,16 @@ fi
 if ! command -v ulauncher >/dev/null && [ "$DRY" = 0 ]; then
   rm -f "$HOME/.config/autostart/ulauncher.desktop"
   pgrep -f '[u]launcher' >/dev/null && { say "removing the leftover Ulauncher process"; pkill -f '[u]launcher' 2>/dev/null || true; }
+fi
+
+# the preset's shell, on or off; and the watcher that follows the wallpaper in Auto
+if [ "$DRY" = 0 ] && command -v framedeck >/dev/null; then
+  if [ "$PRESET" = frame ]; then say "theme preset: Frame"; framedeck on --mode "$WANTED" >/dev/null || say "  (FrameDeck did not start)"
+  elif [ "$(framedeck status 2>/dev/null)" = on ]; then say "theme preset: off"; framedeck off || true; fi
+fi
+if [ "$DRY" = 0 ] && [ "$WANTED" = auto ]; then
+  AUTO="$SELF_DIR/macmint-auto"; [ -x "$AUTO" ] || AUTO=macmint-auto
+  start_bg "$AUTO"
 fi
 
 say "all done. If the panel looks odd, press Alt+F2, type r, Enter (restarts Cinnamon)."
