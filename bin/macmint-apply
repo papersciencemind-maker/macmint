@@ -84,10 +84,11 @@ for k in ("blur","rounded","transparent","dock","controlcenter","spotlight","mac
 PY
 )"; fi
 RESET_DOCK=0; RESET_GLASSDECK=0
-SNAP_SAVE=""; LIST=0; REVERT_NAME=original; WSICONS=0; REVERT=0; DRY=0; QUIET=0
+SNAP_SAVE=""; LIST=0; REVERT_NAME=original; WSICONS=0; REVERT=0; DRY=0; QUIET=0; KEEP_WALL=0
 while [ $# -gt 0 ]; do case "$1" in
   --whitesur-icons) WSICONS=1;; --light) MODE=light;; --dark) MODE=dark;; --revert) REVERT=1; case "${2:-}" in ""|-*) ;; *) REVERT_NAME="$2"; shift;; esac;;
   --snapshot) SNAP_SAVE="${2:-manual-$(date +%Y%m%d-%H%M%S)}"; [ $# -ge 2 ] && shift;; --list) LIST=1;; --mac-keys) F_mackeys=1;; --font) FONT="${2:?font}"; shift;; --icon-theme) ICON_PICK="${2:?name}"; shift;; --cursor-theme) CURSOR_PICK="${2:?name}"; shift;;
+  --keep-wallpaper) KEEP_WALL=1;;
   --reset-dock) RESET_DOCK=1;; --reset-glassdeck) RESET_GLASSDECK=1;;
   --pure-black) F_pureblack=1;; --matte) F_pureblack=0; STYLE=matte;; --enable|--disable) V=1; [ "$1" = --disable ] && V=0; for f in ${2//,/ }; do declare "F_$f=$V"; done; shift;;
   --buttons-right) BTN_LEFT=0;; --buttons-left) BTN_LEFT=1;; --wallpaper) WALL="${2:?file}"; shift;;
@@ -96,6 +97,8 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "unknown option: $1" >&2; exit 2;; esac; shift; done
 
 say(){ [ "$QUIET" = 1 ] || echo "• $*"; }
+# the Auto watcher follows the picture on the desktop: the saved one (and its slideshow) must not replace it
+if [ "$KEEP_WALL" = 1 ]; then WALL=""; PIC_OPT=""; SLIDE_SET=0; fi
 # Auto: light or dark from the wallpaper. WANTED keeps what was asked for.
 WANTED=$MODE
 if [ "$MODE" = auto ]; then
