@@ -5291,3 +5291,27 @@ Bóng khung đổ lên màn nền · 0% là tắt
 フレームがデスクトップに落とす影 · 0%でオフ
 边框投在桌面上的阴影 · 0% 为关闭
 프레임이 바탕화면에 드리우는 그림자 · 0%는 끔
+
+Frame colour
+Màu khung
+フレームの色
+边框颜色
+프레임 색
+
+Any colour you like · the text turns light or dark with it
+Chọn màu tuỳ ý · chữ tự sáng hoặc tối theo màu đó
+好きな色を選べます・文字の明暗は色に合わせて変わります
+任意选择颜色 · 文字随之变亮或变暗
+원하는 색을 고르세요 · 글자 밝기는 색에 맞춰 바뀝니다
+
+Buttons, selections and sliders
+Nút, vùng chọn và thanh kéo
+ボタン、選択範囲、スライダー
+按钮、选区和滑块
+버튼, 선택 영역, 슬라이더
+
+Your own frame colour
+Màu khung của riêng bạn
+フレームの色を自分で選びます
+自定义边框颜色
+프레임 색을 직접 고릅니다

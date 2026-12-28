@@ -533,15 +533,7 @@ FEATURES = [
 
 
 def draw_mode(light):
-    """Mini window preview used by the Dark / Light / Auto choice cards (None: half of each)."""
-    if light is None:
-        def both(area, cr):
-            w, h = area.get_allocated_width(), area.get_allocated_height()
-            draw_mode(True)(area, cr)
-            cr.save(); cr.move_to(w, 0); cr.line_to(w, h); cr.line_to(0, h); cr.close_path(); cr.clip()
-            draw_mode(False)(area, cr)
-            cr.restore()
-        return both
+    """Mini window preview used by the Dark / Light choice cards."""
     def draw(area, cr):
         w, h = area.get_allocated_width(), area.get_allocated_height()
         bg, bar, fg = ("#f2f2f7", "#e3e3e8", "#c7c7cc") if light else ("#1e1e20", "#323236", "#58585c")
@@ -697,7 +689,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.connect("delete-event", self.on_close)
 
     # ---- closing with changes that are not saved: ask, and list them -------------------------------------
-    NAMES = {"mode": "Light or dark", "dark_style": "Dark style", "accent": "Accent color", "accent_border": "Accent border",
+    NAMES = {"mode": "Light or dark", "frame_colour": "Frame colour", "frame_custom": "Frame colour", "frame_accent": "Accent color", "dark_style": "Dark style", "accent": "Accent color", "accent_border": "Accent border",
              "font": "Interface font", "fonts": "Fonts", "text_scale": "Text size", "font_render": "Font rendering",
              "icon_theme": "Icon pack", "cursor_theme": "Pointer", "cursor_size": "Pointer size", "rc_exclude": "Square-cornered apps",
              "buttons": "Window buttons", "button_style": "Button style", "button_size": "Button size", "button_gap": "Button spacing",
@@ -1185,20 +1177,24 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
 
         # Dark / Light / Auto choice cards
         self.section(box, "Light or dark")
-        self.dark = Gtk.ToggleButton(); self.light = Gtk.ToggleButton(); self.auto_mode = Gtk.ToggleButton()
-        one_of([self.dark, self.light, self.auto_mode])
+        self.dark = Gtk.ToggleButton(); self.light = Gtk.ToggleButton(); self.own_mode = Gtk.ToggleButton()
+        one_of([self.dark, self.light, self.own_mode])
         cards = Gtk.Box(spacing=14, halign=Gtk.Align.START)
-        for btn, label, is_light in ((self.dark, "Dark", False), (self.light, "Light", True), (self.auto_mode, "Auto", None)):
+        for btn, label, is_light in ((self.dark, "Dark", False), (self.light, "Light", True), (self.own_mode, "Custom colour", None)):
             btn.get_style_context().add_class("mm-choice")
             btn.connect("draw", self.paint_choice)
             btn.connect("toggled", lambda b: b.queue_draw())
             v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-            da = Gtk.DrawingArea(); da.set_size_request(130, 82); da.connect("draw", lambda a, cr, f=draw_mode(is_light): f(a, cr))
+            da = Gtk.DrawingArea(); da.set_size_request(130, 82); da.connect("draw", self.paint_own if is_light is None else (lambda a, cr, f=draw_mode(is_light): f(a, cr)))
             v.pack_start(da, False, False, 0); v.pack_start(Gtk.Label(label=label), False, False, 0)
             btn.add(v); cards.pack_start(btn, False, False, 0)
         mode = s.get("mode") or ("light" if "Light" in gget("org.cinnamon.desktop.interface", "gtk-theme") else "dark")
-        {"light": self.light, "auto": self.auto_mode}.get(mode, self.dark).set_active(True)
-        self.auto_mode.set_tooltip_text("Light or dark follows the wallpaper")
+        if mode == "auto":          # no longer offered: stay as it looks now
+            mode = mmtheme.mode_for(mmtheme.wallpaper())
+        own = s.get("preset") == "frame" and s.get("frame_custom")
+        (self.own_mode if own else self.light if mode == "light" else self.dark).set_active(True)
+        self.own_mode.set_tooltip_text("Your own frame colour")
+        self.own_mode.set_no_show_all(True)
         box.pack_start(cards, False, False, 0)
 
         # the Frame theme's own settings, where they are seen at once
@@ -1210,7 +1206,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.frame_shadow.connect("format-value", lambda sc, v: f"{int(v)}%")
         self.frame_shadow.connect("value-changed", lambda sc: self.frame_shadow_preview(int(sc.get_value())))
         self.r_frame_shadow = self.row("Frame shadow", self.frame_shadow, "The shadow the frame casts on the desktop · 0% is off")
-        self.frame_part = (title, self.card(box, [self.r_frame_shadow]))
+        had = self.palette_now()
+        self.frame_colour = self.colour_button(s.get("frame_colour") or had.get("surface") or "#2b2f36")
+        self.frame_accent = self.colour_button(s.get("frame_accent") or had.get("accent") or "#0a84ff")
+        self.r_frame_colour = self.row("Frame colour", self.frame_colour, "Any colour you like · the text turns light or dark with it")
+        self.r_frame_accent = self.row("Accent color", self.frame_accent, "Buttons, selections and sliders")
+        self.frame_part = (title, self.card(box, [self.r_frame_colour, self.r_frame_accent, self.r_frame_shadow]))
 
         cur_theme = gget("org.cinnamon.desktop.interface", "gtk-theme")
         feats = s.get("features", {})
@@ -1243,8 +1244,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                         self.r_accb])
         self.accent_card.show_all(); self.accent_card.set_no_show_all(True)
 
-        for b in (self.dark, self.light, self.auto_mode):
-            b.connect("toggled", lambda w: w.get_active() and self.preview_theme())
+        for b in (self.dark, self.light, self.own_mode):
+            b.connect("toggled", lambda w: w.get_active() and (self.own_sync(), self.preview_theme()))
+        for b in (self.frame_colour, self.frame_accent):
+            b.connect("color-set", lambda *_: (self.own_sync(), self.preview_theme(), self.rc_schedule()))
         for b in self.preset_btns.values():
             b.connect("toggled", lambda w: w.get_active() and self.preset_sync())
         for b in self.style_btns.values():
@@ -1273,7 +1276,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                                                               CURSOR_WANT.__setitem__(0, int(sp.get_value()) * 4 // 3),
                                                               self.update_cursor_preview(self.cursors.get_active_text())))
         self.cursors.connect("changed", lambda c: (self.update_cursor_preview(c.get_active_text()), self.live_set(IFACE, "cursor-theme", c.get_active_text())))
-        self.connect("destroy", lambda *_: (self.frame_shadow_preview(None), self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(), self.popup_restore(), self.tilegap_restore(), self.feature_restore(True),
+        self.connect("destroy", lambda *_: (self.frame_shadow_preview(None), self.frame_colour_preview(False), self.live_revert(), self.rc_restore(True), self.panel_restore(True), self.panelbg_restore(True), self.height_restore(), self.menubar_restore(), self.popup_restore(), self.tilegap_restore(), self.feature_restore(True),
                                     subprocess.Popen([BUTTONS, "--clean", self.live_initial.get((WMP, "theme")) or ""], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
                                     subprocess.Popen([BLACKIFY, "--clean", self.live_initial.get((IFACE, "gtk-theme")) or ""],
                                                                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
@@ -1480,7 +1483,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             for r in self.shadow_rows:
                 self.vis(r, rounded and self.shadow_sw.get_active())
             self.shadow_col.set_visible(self.shadow_mode.get_active_id() == "custom")
-        for w in (self.dark, self.light, self.auto_mode, self.round_sw, self.accent_border, self.shadow_sw):
+        for w in (self.dark, self.light, self.own_mode, self.round_sw, self.accent_border, self.shadow_sw):
             w.connect("notify::active", sync_vis)
         for bt in self.style_btns.values():
             bt.connect("toggled", sync_vis)
@@ -1496,7 +1499,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.shadow_mode.connect("changed", lambda *_: self.rc_schedule())
         for bt in self.style_btns.values():
             bt.connect("toggled", lambda *_: self.rc_schedule())
-        for b in (self.dark, self.light, self.auto_mode):
+        for b in (self.dark, self.light, self.own_mode):
             b.connect("toggled", lambda w: w.get_active() and self.rc_schedule())
         return box
 
@@ -1679,14 +1682,72 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             self.sync_out()
 
     def mode_choice(self):
-        return "light" if self.light.get_active() else "auto" if self.auto_mode.get_active() else "dark"
+        """Light or dark; with a colour of one's own, whichever that colour is."""
+        if self.own_mode.get_active():
+            c = self.frame_colour.get_rgba()
+            return "light" if 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue > 0.5 else "dark"
+        return "light" if self.light.get_active() else "dark"
 
     def is_dark(self):
-        choice = self.mode_choice()
-        if choice == "auto":
-            framed = self.frame_look()
-            choice = framed[0] if framed else mmtheme.mode_for(mmtheme.wallpaper())
-        return choice == "dark"
+        return self.mode_choice() == "dark"
+
+    def colour_button(self, value):
+        button = Gtk.ColorButton(use_alpha=False, valign=Gtk.Align.CENTER)
+        rgba = Gdk.RGBA(); rgba.parse(value); button.set_rgba(rgba)
+        return button
+
+    def colour_of(self, button):
+        c = button.get_rgba()
+        return "#%02x%02x%02x" % tuple(round(x * 255) for x in (c.red, c.green, c.blue))
+
+    def palette_now(self):
+        try:
+            with open(os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "palette.json")) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def paint_own(self, area, cr):
+        """The Custom card: a small frame in the chosen colour."""
+        w, h = area.get_allocated_width(), area.get_allocated_height()
+        def rr(x, y, ww, hh, r):
+            cr.new_sub_path(); cr.arc(x + ww - r, y + r, r, -math.pi / 2, 0); cr.arc(x + ww - r, y + hh - r, r, 0, math.pi / 2)
+            cr.arc(x + r, y + hh - r, r, math.pi / 2, math.pi); cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2); cr.close_path()
+        Gdk.cairo_set_source_rgba(cr, self.frame_colour.get_rgba()); rr(0, 0, w, h, 10); cr.fill()
+        cr.set_source_rgb(0.42, 0.56, 0.71); rr(8, 14, w - 16, h - 22, 8); cr.fill()
+        Gdk.cairo_set_source_rgba(cr, self.frame_colour.get_rgba()); rr(w / 2 - 24, 10, 48, 24, 7); cr.fill()
+        Gdk.cairo_set_source_rgba(cr, self.frame_accent.get_rgba()); rr(w / 2 - 14, 20, 28, 6, 3); cr.fill()
+
+    def frame_colour_preview(self, on=True):
+        """FrameDeck shows the colour picked here until this is taken away again."""
+        if not shutil.which("framedeck"):
+            return
+        path = os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "colour-preview")
+        try:
+            if on and self.get_preset() == "frame":
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as f:
+                    json.dump({"pid": os.getpid(), "frame_custom": self.own_mode.get_active(),
+                               "frame_colour": self.colour_of(self.frame_colour),
+                               "frame_accent": self.colour_of(self.frame_accent)}, f)
+            elif os.path.exists(path):
+                os.unlink(path)
+            else:
+                return
+        except OSError:
+            return
+        subprocess.Popen(["framedeck", "palette"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def own_sync(self):
+        """The two colours show only while Custom is picked."""
+        on = self.get_preset() == "frame" and self.own_mode.get_active()
+        for row in (self.r_frame_colour, self.r_frame_accent):
+            self.vis(row, on)
+        for child in self.own_mode.get_children():
+            child.queue_draw()
+        self.own_mode.queue_draw()
+        if self.live_ready:
+            self.frame_colour_preview()
 
     def frame_shadow_preview(self, value):
         """FrameDeck shows what this file says until it is taken away again (None)."""
@@ -1720,6 +1781,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
             part.set_visible(preset == "frame"); part.set_no_show_all(True)
         for row in self.side.get_children():
             row.set_visible(row.key not in mmtheme.HIDDEN_PAGES.get(preset, ()))
+        framed = preset == "frame"
+        self.own_mode.set_no_show_all(False); self.own_mode.show_all()
+        self.own_mode.set_visible(framed); self.own_mode.set_no_show_all(True)
+        if not framed and self.own_mode.get_active():     # the other theme knows light and dark only
+            (self.light if self.mode_choice() == "light" else self.dark).set_active(True)
+        self.own_sync()
 
     def theme_target(self):
         mode = "dark" if self.is_dark() else "light"
@@ -4418,6 +4485,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                           "delay": int(self.delay.get_active_id() or 15), "random": self.shuffle.get_active()},
             "corner_radius": int(self.radius.get_value()),
             "frame_shadow": int(self.frame_shadow.get_value()),
+            "frame_custom": self.own_mode.get_active(),
+            "frame_colour": self.colour_of(self.frame_colour),
+            "frame_accent": self.colour_of(self.frame_accent),
             "outline": int(self.outline.get_value()),
             "outline_width": int(self.outline_w.get_value()),
             "auto_update": self.auto_sw.get_active(),
@@ -4440,6 +4510,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         cfg = self.collect()
         json.dump(cfg, open(CFG, "w"), indent=2)
         self.frame_shadow_preview(None)
+        self.frame_colour_preview(False)
         if cfg["wallpaper"]:
             self.wall_initial = cfg["wallpaper"]
         self.run([], "Applying…")
