@@ -6161,3 +6161,9 @@ Bằng với MacMint cho đến khi bạn đổi
 変更するまで MacMint と同じ
 更改之前与 MacMint 相同
 바꾸기 전까지 MacMint와 동일
+
+Lower lets more of the wallpaper show through
+Giảm để thấy hình nền phía sau rõ hơn
+下げると壁紙がより透けて見えます
+数值越低，壁纸透出得越多
+낮출수록 배경화면이 더 비쳐 보입니다

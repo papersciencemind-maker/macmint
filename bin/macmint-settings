@@ -1835,6 +1835,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 "visualizer_height": saved.get("visualizer_height") or 90,
                 "visualizer_size": saved.get("visualizer_size") or 320,
                 "visualizer_on_battery": saved.get("visualizer_on_battery") is True,
+                "visualizer_opacity": saved.get("visualizer_opacity") or 100,
                 "photo_height": saved.get("photo_height") or 0,
                 "visualizer_color": saved.get("visualizer_color") if re.fullmatch("#[0-9a-fA-F]{6}", str(saved.get("visualizer_color"))) else ""}
 
@@ -1860,13 +1861,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.board_switch = Gtk.Switch(active=now["visualizer"])
         self.board_switch.connect("notify::active", lambda sw, _p: sw.get_active() != self.board_read()["visualizer"]
                                   and self.board_write(visualizer=sw.get_active()))
-        def slider(key, low, high, step):
+        def slider(key, low, high, step, unit="px"):
             w = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
             w.set_value(now[key]); w.set_size_request(180, -1); w.set_value_pos(Gtk.PositionType.RIGHT)
-            w.connect("format-value", lambda sc, v: f"{int(v)} px")
+            w.connect("format-value", lambda sc, v: f"{int(v)} {unit}")
             w.connect("value-changed", lambda sc: self.board_write(**{key: int(sc.get_value())}))
             return w
 
+        strength = slider("visualizer_opacity", 10, 100, 5, "%")
         places = Gtk.Box(); places.get_style_context().add_class("linked")
         chosen = {}
         for key, label in self.BAR_PLACES:
@@ -1907,6 +1909,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                            self.row("Where", places, "One or more: the edges of the screen, or a ring in the middle"),
                            self.row("Ends of the bars", shapes),
                            self.row("Colour of the bars", colour),
+                           self.row("Opacity", strength, "Lower lets more of the wallpaper show through"),
                            self.row("Thickness", slider("visualizer_width", 2, 30, 1), "Thicker bars stand further apart, so there are fewer"),
                            self.row("Height of the bars", slider("visualizer_height", 30, 300, 5)),
                            self.row("Size of the ring", slider("visualizer_size", 120, 700, 10))])
