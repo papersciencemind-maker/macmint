@@ -6167,3 +6167,9 @@ Giảm để thấy hình nền phía sau rõ hơn
 下げると壁紙がより透けて見えます
 数值越低，壁纸透出得越多
 낮출수록 배경화면이 더 비쳐 보입니다
+
+The desklets were updated. Restart Cinnamon (Ctrl+Alt+Esc) to use the new version.
+Desklet đã được cập nhật. Khởi động lại Cinnamon (Ctrl+Alt+Esc) để dùng bản mới.
+デスクレットを更新しました。新しい版を使うには Cinnamon を再起動してください（Ctrl+Alt+Esc）。
+桌面小部件已更新。请重启 Cinnamon（Ctrl+Alt+Esc）以使用新版本。
+데스크릿을 업데이트했습니다. 새 버전을 사용하려면 Cinnamon을 다시 시작하세요(Ctrl+Alt+Esc).

@@ -37,7 +37,10 @@ def write_store(items):
 
 
 def install_desklet():
-    """Copy the desklet where Cinnamon looks (a package upgrade cannot do that for each user)."""
+    """Copy the desklet where Cinnamon looks (a package upgrade cannot do that for each user).
+    True when a newer one replaced what desklets on the desktop are running: Cinnamon takes it up at
+    its next start. It is not asked to reload: Cinnamon 6.6 takes the desklets off and fails to put
+    them back ("getModuleByIndex(...) is undefined")."""
     target = os.path.join(GLib.get_user_data_dir(), "cinnamon", "desklets", UUID)
     changed = False
     try:
@@ -48,11 +51,8 @@ def install_desklet():
                 changed = os.path.exists(old) or changed
                 shutil.copyfile(os.path.join(SOURCE, name), old)
     except OSError:
-        return
-    if changed and placed():
-        Gio.bus_get_sync(Gio.BusType.SESSION).call(
-            "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "ReloadXlet", GLib.Variant("(ss)", (UUID, "DESKLET")),
-            None, Gio.DBusCallFlags.NONE, 3000, None, None)
+        return False
+    return changed and bool(placed())
 
 
 def cinnamon():
@@ -123,7 +123,11 @@ def deck_hide():
 class DeskletsPage:
     def page_desklets(self):
         box = self.page("Desklets")
-        install_desklet()
+        if install_desklet():
+            note = Gtk.Label(label="The desklets were updated. Restart Cinnamon (Ctrl+Alt+Esc) to use the new version.",
+                             xalign=0, wrap=True)
+            note.get_style_context().add_class("mm-status")
+            box.pack_start(note, False, False, 0)
         self.section(box, "Drag one onto the desktop, or press Add")
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=10, row_spacing=10,
                            homogeneous=True, min_children_per_line=2, max_children_per_line=4)
