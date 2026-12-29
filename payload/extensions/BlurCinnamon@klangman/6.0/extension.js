@@ -7661,7 +7661,12 @@ function init(extensionMeta) {
    originalAnimateExpo = Expo.Expo.prototype._animateVisible;
    originalShowAppSwitcher3D = AppSwitcher3D.AppSwitcher3D.prototype._show;
    originalHideAppSwitcher3D = AppSwitcher3D.AppSwitcher3D.prototype._hide;
+   // MacMint: when an earlier disable() failed, our own function is still in place; taking it for the original would
+   // make it call itself without end
    originalSizeChangeWindowDone = Main.wm._sizeChangeWindowDone;
+   while (originalSizeChangeWindowDone && originalSizeChangeWindowDone._blurCinnamonOriginal)
+      originalSizeChangeWindowDone = originalSizeChangeWindowDone._blurCinnamonOriginal;
+   _sizeChangeWindowDoneWindowManager._blurCinnamonOriginal = originalSizeChangeWindowDone;
 }
 
 function enable() {

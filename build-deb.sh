@@ -42,7 +42,16 @@ if [ "$1" = configure ] && command -v udevadm >/dev/null; then
   udevadm trigger --subsystem-match=input --action=change || true
 fi
 D
-chmod 755 "$P/DEBIAN/postinst"
+cat > "$P/DEBIAN/prerm" <<'D'
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+  echo "MacMint: this removes the program only. Your desktop keeps the look, because it is stored in your home folder."
+  echo "MacMint: to get the desktop from before MacMint back, use MacMint Settings > My Looks > Remove MacMint"
+  echo "MacMint: (or run macmint-apply --uninstall as yourself before removing the package; install it again if it is gone)."
+fi
+D
+chmod 755 "$P/DEBIAN/postinst" "$P/DEBIAN/prerm"
 cat > "$P/etc/xdg/autostart/macmint-edges.desktop" <<D
 [Desktop Entry]
 Type=Application
@@ -56,7 +65,7 @@ cat > "$P/etc/xdg/autostart/macmint-firstrun.desktop" <<D
 [Desktop Entry]
 Type=Application
 Name=MacMint first-run
-Exec=sh -c 'm="\$HOME/.local/state/macmint/.applied"; [ -e "\$m" ] || { macmint-apply --quiet && mkdir -p "\$(dirname "\$m")" && touch "\$m"; }'
+Exec=sh -c 'm="\$HOME/.local/state/macmint/.applied"; if [ -e "\$m" ]; then macmint-apply --quiet --refresh; else macmint-apply --quiet && mkdir -p "\$(dirname "\$m")" && touch "\$m"; fi'
 OnlyShowIn=X-Cinnamon;
 X-GNOME-Autostart-Delay=5
 NoDisplay=true

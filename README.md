@@ -117,7 +117,15 @@ sudo apt install ./dist/macmint_<version>_all.deb   # package; applies itself at
 WaveDock and GlassDeck are separate packages; the installer tells you if they're missing.
 
 ## Undo
-`macmint-apply --revert` restores the Cinnamon settings saved before the first apply.
+**Settings → My Looks → Remove MacMint** puts the desktop back as it was before MacMint and then removes the program. By hand:
+
+```bash
+macmint-apply --revert      # only go back; MacMint stays installed
+macmint-apply --uninstall   # go back and remove MacMint's copies of themes, applets and extensions from your home folder
+sudo apt remove macmint     # then the program
+```
+
+`apt remove` on its own leaves the look on your desktop, because it is stored in your home folder. Choices you made in MacMint are moved to `~/.local/state/macmint/set-aside`, and looks you saved are kept.
 
 ## Family conventions
 - **One window:** MacMint Settings and SysPulse run as a single window; opening them again from another workspace brings that window to the current workspace (`stick()` then `unstick()` then `present()`) instead of switching you away. **Lumi is the exception:** every launch is its own window on the current workspace, and it does not use stick/unstick.
@@ -129,7 +137,7 @@ WaveDock and GlassDeck are separate packages; the installer tells you if they're
 - SF Pro and Apple's icons are not redistributable, so Inter + WhiteSur are used.
 
 ## Credits and licenses
-MacMint's own scripts are original and released under the GPL-3.0 (see `LICENSE`). The pack bundles third-party work that keeps its own licenses (see the `LICENSE` files inside `payload/`): WhiteSur GTK theme, BlurCinnamon, RoundedCorners (klangman), transparent-panels (germanfr), cinnamon-maximus (fmete), maximus-buttons/title (hanspr), darkMode (linuxedo), CBlack.
+MacMint's own scripts are original and released under the GPL-3.0 (see `LICENSE`). The pack bundles third-party work that keeps its own licenses (see the `LICENSE` files inside `payload/`): WhiteSur GTK theme, BlurCinnamon, RoundedCorners (klangman), transparent-panels (germanfr), cinnamon-maximus (fmete), maximus-buttons/title (hanspr), CBlack.
 
 ## Menus and notifications
 

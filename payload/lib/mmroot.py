@@ -25,7 +25,14 @@ def in_terminal(cmd):
 
 def apt_install(*args):
     """apt-get install -y ARGS, as root. Returns (exit status, what went wrong)."""
-    cmd = ["apt-get", "install", "-y", *args]
+    return as_root(["apt-get", "install", "-y", *args])
+
+
+def apt_remove(*args):
+    return as_root(["apt-get", "remove", "-y", *args])
+
+
+def as_root(cmd):
     r = subprocess.run(["pkexec", *cmd], capture_output=True, text=True)
     if r.returncode != 0 and no_password_box(r.stderr):
         code = in_terminal(cmd)

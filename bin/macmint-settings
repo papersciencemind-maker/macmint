@@ -48,7 +48,6 @@ import mmshortcuts_ui   # the Shortcuts page and the quick guide
 import mmgestures_ui    # the Touchpad & Gestures page
 import mmdesklets_ui    # the Desklets page
 import mmalbum          # shared online albums
-import mmxlets          # keeps the installed copies of MacMint's extensions current
 import mmlock_ui        # the custom lock screen and its editor
 import mmtheme          # theme presets and Auto light / dark
 import mmroot           # installing packages with the administrator's password
@@ -4757,6 +4756,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                                  "Forget your choices (font, icons, wallpaper, features…) and apply the default macOS look. Your original setup stays saved."),
                         self.row("Reset WaveDock and GlassDeck", b4,
                                  "Put their settings back to MacMint's template. Pinned apps are kept. Nothing else ever overwrites them.")])
+        self.section(box, "Remove")
+        b5 = Gtk.Button(label="Remove…"); b5.get_style_context().add_class("mm-danger")
+        b5.connect("clicked", lambda *_: self.on_remove())
+        self.card(box, [self.row("Remove MacMint", b5,
+                                 "Your original setup comes back first, then the program is removed. WaveDock, GlassDeck and the other apps stay installed.")])
         return box
 
     SNAPDIR = os.path.join(os.environ.get("XDG_STATE_HOME", HOME + "/.local/state"), "macmint", "snapshots")
@@ -5095,6 +5099,42 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         if ok:
             self.run(["--revert", "original"], "Restoring your original setup…")
 
+    def on_remove(self):
+        dlg = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
+                                text="Remove MacMint from this computer?")
+        dlg.format_secondary_text("Your desktop goes back to how it was before MacMint, then you are asked for your password. "
+                                  "Looks you saved are kept, in case you install MacMint again.")
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Remove", Gtk.ResponseType.OK)
+        ok = dlg.run() == Gtk.ResponseType.OK
+        dlg.destroy()
+        if not ok:
+            return
+        self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.popup_restore(); self.tilegap_restore(); self.feature_restore(False)
+        self.live_revert()
+        self.status.set_text("Restoring your original setup…"); self.apply_btn.set_sensitive(False); self.spinner.start()
+
+        def work():
+            import mmroot
+            p = subprocess.run([APPLY, "--quiet", "--uninstall"], capture_output=True, text=True)
+            if p.returncode != 0:
+                GLib.idle_add(self.removed, "Something went wrong:\n" + (p.stdout + p.stderr).strip()[-600:], False); return
+            GLib.idle_add(self.status.set_text, "Removing the program… (you will be asked for your password)")
+            code, _why = mmroot.apt_remove("macmint")
+            GLib.idle_add(self.removed, "MacMint is removed. Log out and in once to finish." if code == 0 else
+                          "Your original setup is back, but the program is still installed. To remove it: sudo apt remove macmint", True)
+        threading.Thread(target=work, daemon=True).start()
+
+    def removed(self, message, close):
+        self.spinner.stop(); self.live_commit()
+        dlg = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.NONE, text=message)
+        dlg.add_buttons("Close", Gtk.ResponseType.CLOSE)
+        dlg.run(); dlg.destroy()
+        if close:           # nothing of MacMint is applied any more; its choices on screen would only mislead
+            self.destroy()
+        else:
+            self.apply_btn.set_sensitive(True)
+        return False
+
     def run(self, args, msg):
         previewing = bool(self.live_cur)
         self.panel_restore(False); self.panelbg_restore(False); self.height_restore(); self.menubar_restore(); self.popup_restore(); self.tilegap_restore(); self.feature_restore(False)
@@ -5160,7 +5200,8 @@ if __name__ == "__main__":
         w.present_with_time(Gtk.get_current_event_time())
     app.connect("activate", bring_here)
     app.hold()
-    mmxlets.refresh("macmint-keys@macmint")
+    # an update of the package does not reach the copies in the home folder: bring them up to date
+    subprocess.Popen([APPLY, "--quiet", "--refresh"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     def show(what):
         if what == "desklets":
             w.go("desktop")

@@ -6197,3 +6197,57 @@ Hoàn tác
 元に戻す
 撤销
 실행 취소
+
+Remove…
+Gỡ…
+削除…
+移除…
+제거…
+
+Remove MacMint
+Gỡ MacMint
+MacMint を削除
+移除 MacMint
+MacMint 제거
+
+Your original setup comes back first, then the program is removed. WaveDock, GlassDeck and the other apps stay installed.
+Trả lại thiết lập ban đầu trước, rồi gỡ chương trình. WaveDock, GlassDeck và các app khác vẫn được giữ.
+まず元の環境に戻し、その後プログラムを削除します。WaveDock、GlassDeck などのアプリは残ります。
+先恢复原始设置，再移除程序。WaveDock、GlassDeck 等应用会保留。
+먼저 원래 설정으로 되돌린 다음 프로그램을 제거합니다. WaveDock, GlassDeck 및 다른 앱은 그대로 남습니다.
+
+Remove MacMint from this computer?
+Gỡ MacMint khỏi máy này?
+このコンピューターから MacMint を削除しますか？
+要从这台电脑移除 MacMint 吗？
+이 컴퓨터에서 MacMint를 제거할까요?
+
+Your desktop goes back to how it was before MacMint, then you are asked for your password. Looks you saved are kept, in case you install MacMint again.
+Desktop trở về như trước khi có MacMint, sau đó máy hỏi mật khẩu của bạn. Các giao diện bạn đã lưu vẫn được giữ, phòng khi bạn cài lại MacMint.
+デスクトップを MacMint 導入前の状態に戻し、その後パスワードを求めます。保存した外観は、再インストールに備えて残されます。
+桌面会恢复到使用 MacMint 之前的样子，然后会要求输入密码。您保存的外观会保留，以便日后重新安装。
+데스크톱을 MacMint 이전 상태로 되돌린 다음 암호를 묻습니다. 저장한 모양은 다시 설치할 때를 위해 보관됩니다.
+
+Removing the program… (you will be asked for your password)
+Đang gỡ chương trình… (máy sẽ hỏi mật khẩu của bạn)
+プログラムを削除中…（パスワードを求められます）
+正在移除程序…（会要求输入密码）
+프로그램 제거 중… (암호를 묻습니다)
+
+MacMint is removed. Log out and in once to finish.
+Đã gỡ MacMint. Hãy đăng xuất rồi đăng nhập lại để hoàn tất.
+MacMint を削除しました。一度ログアウトしてログインし直すと完了します。
+已移除 MacMint。请注销并重新登录以完成。
+MacMint를 제거했습니다. 한 번 로그아웃했다가 다시 로그인하면 완료됩니다.
+
+Your original setup is back, but the program is still installed. To remove it: sudo apt remove macmint
+Thiết lập ban đầu đã trở lại, nhưng chương trình vẫn còn trên máy. Để gỡ: sudo apt remove macmint
+元の環境に戻りましたが、プログラムはまだインストールされています。削除するには: sudo apt remove macmint
+已恢复原始设置，但程序仍在电脑上。要移除：sudo apt remove macmint
+원래 설정으로 돌아왔지만 프로그램은 아직 설치되어 있습니다. 제거하려면: sudo apt remove macmint
+
+Close
+Đóng
+閉じる
+关闭
+닫기

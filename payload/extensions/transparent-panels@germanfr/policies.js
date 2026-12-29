@@ -87,6 +87,7 @@ MaximizedPolicy.prototype = {
 		global.display.list_windows(0).forEach(w => {
 			if (w._mm_ids) { w._mm_ids.forEach(i => { try { w.disconnect(i) } catch (e) {} }); w._mm_ids = null; w._mm_watched = false; }
 		});
+		this._forget_focus();
 		this._signals.disconnectAllSignals();
 		this._signals = null;
 
@@ -210,14 +211,22 @@ MaximizedPolicy.prototype = {
 
 		// Listen to focus on other windows since desktop is focused until another
 		// window gains focus, to avoid innecesary overhead each time focus changes.
-		const focus_lost = (display) => {
+		// MacMint: one listener at a time, by its own id. SignalManager.disconnect() forgets every listener of the same
+		// signal, so a second one stayed connected after disable().
+		this._forget_focus();
+		this._focus_id = global.display.connect("notify::focus-window", (display) => {
 			let focused = display.get_focus_window();
 			if(!focused || desktop === focused || focused.get_monitor() !== monitor)
 				return;
-			this._signals.disconnect("notify::focus-window", display, focus_lost);
+			this._forget_focus();
 			this.lookup_all_monitors();
-		};
-		this._signals.connect(global.display, "notify::focus-window", focus_lost);
+		});
+	},
+
+	_forget_focus: function () {
+		if(this._focus_id)
+			global.display.disconnect(this._focus_id);
+		this._focus_id = 0;
 	},
 
 	_any_maximized_window: function (monitor) {
