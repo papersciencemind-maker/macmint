@@ -70,7 +70,7 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Menu bar page:** height, and what the bar looks like when no window is maximized: *Auto* (default; like macOS it looks at the top of the wallpaper: a bright picture gets dark text and icons with no dark bar, a darker one gets white text with a soft fade; a maximized window always gives the solid dark bar with white text), *Shadow*, *Clear*, *Tinted* or *Color* (the accent color or any custom color, with an opacity slider; the text turns dark or light to suit it), plus *Darkness*, *Text shadow*, *Text weight*, and **Text size** for the window title and for the clock and status text (8–24 pt, or the theme default). All preview live; the look is written by `macmint-panelbg`.
 
-**Restore page → My saved setups:** name and save the whole current setup (theme, fonts, menu bar, dock, wallpaper choice, MacMint options), then restore or delete it later in one click.
+**My Looks page:** name and save the whole current look (theme, fonts, menu bar, dock, wallpaper choice, MacMint options), then apply or delete it later in one click.
 
 **Fonts page:** default, desktop, window-title, document and monospace fonts, text scaling, hinting, antialiasing and subpixel order (all live), a *Make it look like macOS* button (Inter + slight hinting + grayscale), and a small **font manager**: add fonts or font archives (.ttf, .otf, .zip, .tar…), remove your own, search, preview, and use one as the default. Fonts go to `~/.local/share/fonts/MacMint` (no admin rights). GlassDeck now follows the system font.
 
@@ -97,7 +97,7 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 **Menu bar applet:** `macmint-menubar` is MacMint's own applet (window buttons and window title, one role per instance) replacing the two Maximus applets; the style, text size and background of the menu bar all follow your Settings live.
 
 ### Companion apps
-WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **Restore → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).
+WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **My Looks → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).
 
 ### Experimental
 - **Dark style** – *Standard*, *Matte* (blacker than Standard but still grey) or *Pure black*. Matte and Pure black also colour libadwaita and Qt/KDE apps and get a light outline.

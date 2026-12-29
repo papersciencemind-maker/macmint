@@ -6089,3 +6089,39 @@ Khi dùng theme Frame
 Frame テーマ使用時
 使用 Frame 主题时
 Frame 테마 사용 시
+
+My Looks
+Giao diện của tôi
+マイルック
+我的外观
+내 스타일
+
+Saved looks
+Giao diện đã lưu
+保存したルック
+已保存的外观
+저장한 스타일
+
+Go back
+Quay lại
+元に戻る
+返回之前
+되돌리기
+
+Save the current look
+Lưu giao diện hiện tại
+現在のルックを保存
+保存当前外观
+현재 스타일 저장
+
+A saved look keeps your theme, fonts, menu bar, dock, wallpaper, desklets, dashboard, touchpad and lock screen choices. Pictures and videos themselves are not copied.
+Một giao diện đã lưu giữ theme, phông chữ, thanh menu, dock, hình nền, desklet, bảng điều khiển, bàn di chuột và màn khoá. Ảnh và video không được sao chép.
+保存したルックには、テーマ、フォント、メニューバー、ドック、壁紙、デスクレット、ダッシュボード、タッチパッド、ロック画面の設定が含まれます。写真や動画はコピーされません。
+已保存的外观包含主题、字体、菜单栏、程序坞、壁纸、桌面小工具、仪表板、触摸板和锁屏设置。图片和视频本身不会复制。
+저장한 스타일에는 테마, 글꼴, 메뉴 막대, 독, 배경화면, 데스크릿, 대시보드, 터치패드, 잠금 화면 설정이 담깁니다. 사진과 동영상은 복사되지 않습니다.
+
+Save the current look under this name again
+Lưu lại giao diện hiện tại vào tên này
+現在のルックをこの名前で保存し直す
+以此名称重新保存当前外观
+현재 스타일을 이 이름으로 다시 저장
