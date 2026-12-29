@@ -194,7 +194,8 @@ except (OSError, ValueError): pass' 2>/dev/null) || video=""
   [ -n "$ls_" ] && tar -tzf "$d/files.tar.gz" 2>/dev/null | grep -x '.config/macmint/lockscreen.json' >/dev/null && { "$ls_" --apply >/dev/null 2>&1 || true; }
   say "restored. If the panel looks half-changed, press Alt+F2, type r, Enter."
 }
-if [ "$REFRESH" = 1 ];    then [ "$DRY" = 1 ] || python3 "$SNAP" refresh | while read -r l; do say "$l"; done; exit 0; fi
+if [ "$REFRESH" = 1 ];    then [ "$DRY" = 1 ] || { python3 "$SNAP" refresh | while read -r l; do say "$l"; done
+  AC="$SELF_DIR/macmint-appcss"; [ -x "$AC" ] || AC="$(command -v macmint-appcss || true)"; [ -z "$AC" ] || "$AC" refresh; }; exit 0; fi
 if [ "$UNINSTALL" = 1 ];  then
   [ "$DRY" = 1 ] && { echo "[dry] would go back to 'original' and remove MacMint's copies"; exit 0; }
   if [ -d "$SNAPS/original" ]; then snap_restore original; sleep 2; fi

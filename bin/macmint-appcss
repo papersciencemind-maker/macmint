@@ -3,7 +3,7 @@
 Calculator a layout that fills a wide window.
 
 GTK cannot target an application by name, so every rule here uses class or element names only that app has."""
-import os, re, shutil, subprocess, sys
+import json, os, re, shutil, subprocess, sys
 
 PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "gtk-3.0", "gtk.css")
 BEGIN, END = "/* >>> macmint apps >>> */", "/* <<< macmint apps <<< */"
@@ -54,6 +54,24 @@ mathconverter combobox button { border-radius: 9px; }
 
 /* the layout follows the window at once when its mode changes */
 .math-buttons > grid, .math-buttons button, mathdisplay, mathconverter, .bit-panel, clamp > grid > :first-child { transition: none; }
+"""
+
+
+def under_frame():
+    """Halo's frame rounds the screen's corners off and casts a shadow over the windows: in a window that fills it, the
+    menus (File, Edit...) begin clear of both."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(PATH)), "macmint", "config.json"), encoding="utf-8") as f:
+            config = json.load(f)
+        if config.get("preset") != "frame":
+            return ""
+        radius = min(max(float(config.get("corner_radius", 20)), 0), 60)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return ""
+    side, top = round(radius * 0.6), round(radius * 0.2)
+    return f"""
+/* a window that fills Halo's frame: its menus stay clear of the rounded corner */
+window.maximized menubar {{ padding: {top}px {side}px 0 {side}px; }}
 """
 
 
@@ -158,7 +176,7 @@ def main():
     rest = re.sub(r"\n?" + re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", "\n", old, flags=re.S).strip("\n")
     new = rest + "\n" if rest else ""
     if sys.argv[1] == "on":
-        new += ("\n" if new else "") + BEGIN + CSS + END + "\n"
+        new += ("\n" if new else "") + BEGIN + CSS + under_frame() + END + "\n"
     if new == old:
         return
     if new:
