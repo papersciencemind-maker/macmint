@@ -127,6 +127,31 @@ function quarter(p) {
     return points;
 }
 
+// How far the corners of a tab reach while only `h` of it is out: where it leaves the bar, and at its free end.
+// Together never more than there is, or the outline would cross itself as the tab comes out.
+function tabCorners(shape, w, h) {
+    return [Math.min(shape.reach, h / 2), Math.min(shape.reach, w / 2, h / 2)];
+}
+
+// The outline of a tab hanging from the bar at `top`: out of the bar, round, and back into it - or, with `side`,
+// into the frame's right side there. The tab and its shadow both follow it, so the two cannot come apart.
+function hangingEdge(cr, shape, x, top, w, h, side) {
+    let [f, r] = tabCorners(shape, w, h), q = quarter(shape.p);
+    for (let [c, n] of q)
+        cr.lineTo(x - f + f * n, top + f - f * c);
+    for (let [c, n] of q)
+        cr.lineTo(x + r - r * c, top + h - r + r * n);
+    if (side !== undefined) {
+        for (let [c, n] of q)
+            cr.lineTo(side - f + f * n, top + h + f - f * c);
+        return;
+    }
+    for (let [c, n] of q)
+        cr.lineTo(x + w - r + r * n, top + h - r + r * c);
+    for (let [c, n] of q)
+        cr.lineTo(x + w + f - f * c, top + f - f * n);
+}
+
 function roundedPath(cr, w, h, shape) {
     let r = Math.min(shape.reach, w / 2, h / 2), q = quarter(shape.p), back = q.slice().reverse();
     for (let [c, s] of back)
@@ -1123,11 +1148,21 @@ class Shell {
             cr.lineTo(L, B - far);
         } else {
             cr.moveTo(L, T);
-            for (let [c, n] of q)                       // down out of the bar
-                cr.lineTo(x - f + f * n, T + f - f * c);
-            for (let [c, n] of q)
-                cr.lineTo(x + r - r * c, y + h - r + r * n);
-            if (tab.sides === "tr") {
+            if (tab.over) {                             // ours: exactly as it is drawn
+                hangingEdge(cr, shape, x, T, w, y + h - T, tab.sides === "tr" ? R : undefined);
+                f = tabCorners(shape, w, y + h - T)[0];
+            } else {
+                for (let [c, n] of q)                   // down out of the bar
+                    cr.lineTo(x - f + f * n, T + f - f * c);
+                for (let [c, n] of q)
+                    cr.lineTo(x + r - r * c, y + h - r + r * n);
+            }
+            if (tab.over && tab.sides === "tr") {
+                cr.lineTo(R, y + h + f + far);
+            } else if (tab.over) {
+                cr.lineTo(x + w + f + far, T);
+                cr.lineTo(x + w + f + far, T + far);
+            } else if (tab.sides === "tr") {
                 for (let [c, n] of q)                   // into the frame's right side
                     cr.lineTo(R - f + f * n, y + h + f - f * c);
                 cr.lineTo(R, y + h + f + far);
@@ -1144,6 +1179,56 @@ class Shell {
         cr.closePath();
     }
 
+    castTab(cr, tab) {
+        this.tabPath(cr, tab);
+        cr.clip();
+        this.cast(cr, () => this.tabPath(cr, tab));
+    }
+
+    // The dashboard's shadow is too much work to be drawn anew at every step of its way out of the bar, and only its
+    // straight sides grow. So it is drawn once, for a low tab, and from then on that picture is pulled apart there.
+    stretchShadow(cr, tab) {
+        if (tab.sides !== "t" || !tab.over)
+            return false;
+        let g = tab.region, r = tab.rect, s = this.scale, reach = this.reach(), straight = 8;
+        let shape = corner(this.corners.radius * s, this.corners.squircle);
+        let end = Math.ceil(shape.reach + reach) + 1, low = 2 * end + straight;     // all of either end, and some of the sides
+        if (r.height < low || g.y !== r.y || r.width < 2 * end)
+            return false;
+        let key = JSON.stringify([r.x, r.y, r.width, g.x, g.width, s, this.corners]);
+        if (!this.stretched || this.stretched.key !== key) {
+            let picture = new imports.cairo.ImageSurface(imports.cairo.Format.ARGB32, Math.ceil(g.width), low + reach);
+            let its = new imports.cairo.Context(picture);
+            its.translate(-g.x, -g.y);
+            this.castTab(its, Object.assign({}, tab, {rect: {x: r.x, y: r.y, width: r.width, height: low}}));
+            its.$dispose();
+            this.stretched = {key: key, picture: picture};
+        }
+        let picture = this.stretched.picture;
+        // rows of the picture from `from` on, `rows` of them, over `height` from `y` down
+        let lay = (from, rows, y, height) => {
+            cr.save();
+            cr.rectangle(g.x, y, g.width, height);
+            cr.clip();
+            cr.translate(g.x, y);
+            cr.scale(1, height / rows);
+            cr.setSourceSurface(picture, 0, -from);
+            cr.paint();
+            cr.restore();
+        };
+        let bottom = Math.floor(r.y + r.height) - end, part = r.height - Math.floor(r.height);
+        lay(0, end, r.y, end);
+        // from the middle of the straight stretch: its neighbours are the same, so nothing blurs into it
+        lay(end + 3, 2, r.y + end, bottom - r.y - end);
+        cr.save();
+        cr.rectangle(g.x, bottom, g.width, end + reach + 1);
+        cr.clip();
+        cr.setSourceSurface(picture, g.x, bottom + part - end - straight);
+        cr.paint();
+        cr.restore();
+        return true;
+    }
+
     paintTab(area, tab) {
         let cr = area.get_context();
         if (tab && tab.region) {
@@ -1158,9 +1243,8 @@ class Shell {
             cr.save();
             cr.rectangle(r.x, r.y, r.width, r.height);
             cr.clip();
-            this.tabPath(cr, tab);
-            cr.clip();
-            this.cast(cr, () => this.tabPath(cr, tab));
+            if (!this.stretchShadow(cr, tab))
+                this.castTab(cr, tab);
             cr.restore();
             if (tab.covering.length) {
                 for (let w of tab.covering)
@@ -1514,7 +1598,7 @@ class Shell {
         panel.set_position(m.x + (m.width - width) / 2 - fillet, m.y);
         panel.set_size(width + 2 * fillet, drop + height);
 
-        // the page, sliding out from under the bar
+        // the page, sliding out from under the bar on a sheet that grows out of it
         let window = new St.Widget({clip_to_allocation: true});
         window.set_position(0, drop);
         window.set_size(width + 2 * fillet, height);
@@ -1524,25 +1608,18 @@ class Shell {
         shape.set_size(width + 2 * fillet, height);
         shape.connect("repaint", () => {
             let cr = shape.get_context();
-            let [w, h] = shape.get_surface_size();
-            let f = fillet, q = quarter(edgeShape.p);
-            cr.setSourceRGBA(...rgb(c.surface), 1);
-            cr.moveTo(0, 0);                                        // flows out of the frame
-            for (let [cos, sin] of q)
-                cr.lineTo(f * sin, f - f * cos);
-            for (let [cos, sin] of q)
-                cr.lineTo(f + f - f * cos, h - f + f * sin);
-            for (let [cos, sin] of q)
-                cr.lineTo(w - f - f + f * sin, h - f + f * cos);
-            for (let [cos, sin] of q)
-                cr.lineTo(w - f * cos, f - f * sin);
-            cr.fillPreserve();
-            cr.setSourceRGBA(...rgb(c.soft), 1);
-            cr.setLineWidth(1);
-            cr.stroke();
+            let [w, h] = shape.get_surface_size(), out = Math.min(h, h + slide.translation_y);
+            if (out > 1) {
+                hangingEdge(cr, edgeShape, fillet, 0, w - 2 * fillet, out);
+                cr.setSourceRGBA(...rgb(c.surface), 1);
+                cr.fillPreserve();
+                cr.setSourceRGBA(...rgb(c.soft), 1);
+                cr.setLineWidth(1);
+                cr.stroke();
+            }
             cr.$dispose();
         });
-        slide.add_child(shape);
+        window.add_child(shape);            // it stays at the bar and grows; only what is on it slides
         this.body = new St.Bin({x_fill: true, y_fill: true});
         this.body.set_position(fillet + 18 * s, 6 * s);
         slide.add_child(this.body);
@@ -1613,7 +1690,10 @@ class Shell {
         this.cast_ = () => this.setTab("dashboard", {x: panel.x + fillet, y: panel.y + drop, width: parts.width,
                                                    height: Math.max(0, parts.height + slide.translation_y)}, "t", panel);
         let cast = this.cast_;
-        slide.connect("notify::translation-y", cast);
+        slide.connect("notify::translation-y", () => {
+            shape.queue_repaint();
+            cast();
+        });
         panel.connect("destroy", () => this.removeTab("dashboard", panel));
         cast();
 
@@ -2960,7 +3040,7 @@ class Toasts {
         let slide = new St.Widget();
         box.add_child(slide);
         let back = new St.DrawingArea();
-        slide.add_child(back);
+        box.insert_child_below(back, slide);
         let list = new St.BoxLayout({vertical: true, width: width - 20 * s, style: "spacing: 8px;"});
         list.set_position(fillet + 10 * s, 6 * s);
         slide.add_child(list);
@@ -2977,18 +3057,14 @@ class Toasts {
         height += 18 * s;
         back.set_size(width + fillet, height + fillet);
         back.connect("repaint", () => {
-            let cr = back.get_context(), q = quarter(shape.p), f = fillet, right = width + f;
-            cr.setSourceRGBA(...rgb(c.surface), 1);
-            cr.moveTo(0, 0);
-            for (let [cos, sin] of q)                                   // out of the bar
-                cr.lineTo(f * sin, f - f * cos);
-            for (let [cos, sin] of q)                                   // the free corner
-                cr.lineTo(f + f - f * cos, height - f + f * sin);
-            for (let [cos, sin] of q)                                   // into the frame's right side
-                cr.lineTo(right - f + f * sin, height + f - f * cos);
-            cr.lineTo(right, 0);
-            cr.closePath();
-            cr.fill();
+            let cr = back.get_context(), out = Math.min(height, height + slide.translation_y);
+            if (out > 1) {
+                hangingEdge(cr, shape, fillet, 0, width, out, fillet + width);
+                cr.lineTo(fillet + width, 0);
+                cr.closePath();
+                cr.setSourceRGBA(...rgb(c.surface), 1);
+                cr.fill();
+            }
             cr.$dispose();
         });
         slide.set_size(width + fillet, height + fillet);
@@ -3001,7 +3077,10 @@ class Toasts {
                 shell.setTab("toasts", {x: box.x + fillet, y: box.y, width: width,
                                         height: Math.max(0, height + slide.translation_y)}, "tr", box);
         };
-        slide.connect("notify::translation-y", cast);
+        slide.connect("notify::translation-y", () => {
+            back.queue_repaint();
+            cast();
+        });
         box.connect("destroy", () => shell.removeTab("toasts", box));
         if (fresh) {        // down out of the bar, like the dashboard
             slide.translation_y = -(height + fillet);

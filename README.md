@@ -11,7 +11,7 @@ Bundles everything from your hand-made setup into one pack:
 |---|---|
 | WhiteSur Dark/Light (GTK + window borders) | macOS windows, traffic-light buttons on the left |
 | CBlack + transparent-panels + BlurCinnamon | translucent blurred menu bar |
-| macmint-menubar (own applet) + cinnamon-maximus | traffic lights (when a window is maximized) and the window title in the menu bar |
+| macmint-menubar + macmint-titlebar (own) | traffic lights (when a window is maximized) and the window title in the menu bar |
 | Clock `Thu Dec 17  08:44`, status icons on the right | macOS menu-bar layout |
 | **WaveDock** config | bottom dock, wave magnification, transparent |
 | **GlassDeck** config | Control Center from the top-right hot corner |

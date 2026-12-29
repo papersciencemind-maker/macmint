@@ -30,6 +30,8 @@ MARK = "macmint-black"
 MARKED = {"gtk4.css": ".config/gtk-4.0/gtk.css", "kdeglobals": ".config/kdeglobals"}
 QT = re.compile(r"# >>> macmint-qt.*?# <<< macmint-qt\n?", re.S)
 BUTTONS = re.compile(r"/\* >>> macmint window buttons >>> \*/.*?/\* <<< macmint window buttons <<< \*/\n?", re.S)
+REPLACED = {"cinnamon-maximus@fmete": "macmint-titlebar@macmint"}     # extensions MacMint came with, and what does their work now
+OUTDATED = os.path.join(STATE, "replaced")
 DUMPS = (("cinnamon.ini", "/org/cinnamon/"), ("gnome-interface.ini", "/org/gnome/desktop/interface/"),
          ("nemo-desktop.ini", "/org/nemo/desktop/"), ("gnome-wm.ini", "/org/gnome/desktop/wm/preferences/"),
          ("portal.ini", "/org/x/apps/portal/"))
@@ -286,8 +288,28 @@ def copies():
                 yield kind, name, os.path.join(folder, name), to
 
 
+def replace_extensions():
+    """An extension MacMint has replaced by one of its own: the new one takes its place, where MacMint is in use."""
+    from gi.repository import Gio
+    cinnamon = Gio.Settings.new("org.cinnamon")
+    enabled = cinnamon.get_strv("enabled-extensions")
+    if "macmint-tilegap@macmint" not in enabled:        # not MacMint's desktop (any more)
+        return
+    for old, new in REPLACED.items():
+        if old in enabled:
+            shutil.copytree(os.path.join(PAYLOAD, "extensions", new), home(f".local/share/cinnamon/extensions/{new}"),
+                            dirs_exist_ok=True)
+            enabled = [e for e in enabled if e not in (old, new)] + [new]
+            cinnamon.set_strv("enabled-extensions", enabled)
+            Gio.Settings.sync()
+            with open(OUTDATED, "a") as f:      # the old one is MacMint's copy: it may go when MacMint does
+                f.write(old + "\n")
+            print("replaced", old)
+
+
 def refresh():
     from gi.repository import Gio, GLib
+    replace_extensions()
     reload = []
     for kind, name, source, to in copies():
         changed = False
@@ -331,6 +353,10 @@ def uninstall():
         ("org.cinnamon.desktop.interface", "gtk-theme"), ("org.cinnamon.desktop.wm.preferences", "theme"), ("org.cinnamon.theme", "name"))}
     for kind, name, _source, to in list(copies()):
         if name not in (themes if kind == "themes" else used):
+            shutil.rmtree(to)
+    for old in set((read(OUTDATED) or "").split()) & set(REPLACED):
+        to = home(f".local/share/cinnamon/extensions/{old}")
+        if old not in used and os.path.isdir(to):
             shutil.rmtree(to)
     try:
         made = [n for n in os.listdir(home(".themes")) if re.match(r"MacMint-|WhiteSur-(Dark|Light)-solid-btn", n)]
