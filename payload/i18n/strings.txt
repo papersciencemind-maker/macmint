@@ -6149,3 +6149,15 @@ Fetching…
 取得中… 
 正在获取… 
 가져오는 중… 
+
+Corner size
+Độ bo góc
+角の丸さ
+圆角大小
+모서리 크기
+
+The same as MacMint until you change it
+Bằng với MacMint cho đến khi bạn đổi
+変更するまで MacMint と同じ
+更改之前与 MacMint 相同
+바꾸기 전까지 MacMint와 동일

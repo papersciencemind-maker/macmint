@@ -343,8 +343,23 @@ class DeskletsPage:
                 colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
                 rows.append(self.row("Frame colour", colour, "Auto is light or dark, as the theme is"))
             rounded = Gtk.Switch(active=item.get("round") is not False)
-            rounded.connect("notify::active", lambda w, _p: self.desklet_set(ident, round=w.get_active()))
+            rounded.connect("notify::active", lambda w, _p: (
+                self.desklet_set(ident, round=w.get_active()), GLib.idle_add(lambda: self.desklet_fill() and False)))
             rows.append(self.row("Rounded corners", rounded))
+            if item.get("round") is not False:
+                try:
+                    with open(os.path.expanduser("~/.config/macmint/config.json")) as f:
+                        usual = max(0, min(40, int(json.load(f).get("corner_radius", 20))))
+                except (OSError, ValueError, TypeError, AttributeError):
+                    usual = 20
+                level = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 40, 1)
+                level.set_value(usual if item.get("corner") is None else item["corner"])
+                level.set_size_request(180, -1); level.set_value_pos(Gtk.PositionType.RIGHT)
+                level.connect("format-value", lambda sc, v: f"{int(v)} px")
+                # at MacMint's own value nothing is stored, so the frame goes on following MacMint
+                level.connect("value-changed", lambda sc: self.desklet_set(
+                    ident, corner=None if int(sc.get_value()) == usual else int(sc.get_value())))
+                rows.append(self.row("Corner size", level, "The same as MacMint until you change it"))
         elif kind == "note":
             entry = Gtk.Entry(width_chars=32, max_length=400)
             entry.set_text(item.get("text", ""))

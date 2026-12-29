@@ -185,8 +185,13 @@ def main(argv):
     idx = os.path.join(dst, "index.theme")
     text = open(idx).read().replace(src_name, name)
     open(idx, "w").write(text)
-    shutil.rmtree(final, ignore_errors=True)
+    # swap by renaming: the theme must not be missing while a program (Cinnamon's title bars) may be reading it
+    old = final + ".old"
+    shutil.rmtree(old, ignore_errors=True)
+    if os.path.isdir(final):
+        os.rename(final, old)
     os.rename(dst, final)
+    shutil.rmtree(old, ignore_errors=True)
     print("built", name)
     return 0
 

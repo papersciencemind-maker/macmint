@@ -24,15 +24,15 @@ const MARGIN = 26;                  // room round a card for its shadow: the sam
 const GAP = 16, NEAR = 22;          // between cards set side by side; how close counts as meant
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]];     // Media Deck's glass edge
 const WORDS = {
-    en: {folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
+    en: {lumi: "Open with Lumi", folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
          sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
-    vi: {folder: "Mở thư mục chứa ảnh", wallpaper: "Đặt làm hình nền", choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", fetching: "Đang tải album…",
+    vi: {lumi: "Mở với Lumi", folder: "Mở thư mục chứa ảnh", wallpaper: "Đặt làm hình nền", choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", fetching: "Đang tải album…",
          sky: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"]},
-    ja: {folder: "フォルダーで表示", wallpaper: "壁紙に設定", choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", fetching: "アルバムを取得中…",
+    ja: {lumi: "Lumi で開く", folder: "フォルダーで表示", wallpaper: "壁紙に設定", choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", fetching: "アルバムを取得中…",
          sky: ["快晴", "晴れ時々曇り", "曇り", "霧", "霧雨", "雨", "雪", "雷雨"]},
-    zh: {folder: "在文件夹中显示", wallpaper: "设为壁纸", choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", fetching: "正在获取相册…",
+    zh: {lumi: "用 Lumi 打开", folder: "在文件夹中显示", wallpaper: "设为壁纸", choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", fetching: "正在获取相册…",
          sky: ["晴", "多云", "阴", "雾", "毛毛雨", "雨", "雪", "雷雨"]},
-    ko: {folder: "폴더에서 보기", wallpaper: "배경화면으로 설정", choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", fetching: "앨범 가져오는 중…",
+    ko: {lumi: "Lumi로 열기", folder: "폴더에서 보기", wallpaper: "배경화면으로 설정", choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", fetching: "앨범 가져오는 중…",
          sky: ["맑음", "구름 조금", "흐림", "안개", "이슬비", "비", "눈", "뇌우"]},
 };
 
@@ -359,6 +359,16 @@ class MacMintDesklet extends Desklet.Desklet {
         let item = new PopupMenu.PopupMenuItem("MacMint Settings…");
         item.connect("activate", () => Util.spawnCommandLine("macmint-settings --desklets"));
         this._menu.addMenuItem(item);
+        let lumi = Gio.DesktopAppInfo.new("io.github.papersciencemind.Lumi.desktop");
+        let first = null;
+        if (lumi) {                     // our own picture app, at the very top
+            first = new PopupMenu.PopupMenuItem(words().lumi);
+            first.connect("activate", () => {
+                if (this.files && this.files.length)
+                    lumi.launch([Gio.File.new_for_path(this.files[this.at])], global.create_app_launch_context());
+            });
+            this._menu.addMenuItem(first, 0);
+        }
         let open = new PopupMenu.PopupMenuItem(words().open);
         open.connect("activate", () => {
             if (this.type === "photo" && this.files && this.files.length)
@@ -380,7 +390,11 @@ class MacMintDesklet extends Desklet.Desklet {
                 asWallpaper(this.files[this.at]);
         });
         this._menu.addMenuItem(wall);
-        this.watch(this._menu, "open-state-changed", () => open.actor.visible = folder.actor.visible = wall.actor.visible = this.type === "photo");
+        this.watch(this._menu, "open-state-changed", () => {
+            open.actor.visible = folder.actor.visible = wall.actor.visible = this.type === "photo";
+            if (first)
+                first.actor.visible = this.type === "photo";
+        });
         ALL.add(this);
         this.build();
         if (this._draggable)
@@ -578,7 +592,10 @@ class MacMintDesklet extends Desklet.Desklet {
         let [W, H] = this.back.get_surface_size();
         let c = this.c, m = this.edge(), w = this.px(this.w), h = this.px(this.h);
         let square = this.type === "photo" && this.o.round === false;
-        let r = this.px(Math.max(c.radius * 1.3, 10) * (c.radius && !square ? 1 : 0));
+        // the picture frame may have a corner size of its own; until it does, it follows MacMint's
+        let own = this.type === "photo" && Number.isFinite(this.o.corner);
+        let level = own ? Math.max(0, Math.min(40, this.o.corner)) : c.radius;
+        let r = square || !level ? 0 : this.px(own ? level * 1.3 : Math.max(level * 1.3, 10));
         let outline = (inset) => shapePath(cr, m + inset, m + inset, w - 2 * inset, h - 2 * inset, Math.max(0, r - inset), c.squircle);
         if (this.look !== "clear" || this.type === "photo") {
             cr.save();                  // the shadow stays outside the card, or it would show through the glass
