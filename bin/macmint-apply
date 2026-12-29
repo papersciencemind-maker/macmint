@@ -169,7 +169,10 @@ snap_restore(){
   # programs MacMint itself had set to start at login, before which they were not there: they go too
   for a in wavedock glassdeck glimmer; do if grep -qx "gone $a" <<<"$gone"; then run=$(sed "s/\b$a\b//" <<<"$run"); [ $a = glimmer ] && { pkill -u "$(id -u)" -f "$GL_RUN" 2>/dev/null || true; }; fi; done
   local sh_="$SELF_DIR/macmint-shelf"; [ -x "$sh_" ] || sh_="$(command -v macmint-shelf || true)"
-  [ -z "$sh_" ] || [ -e "$HOME/.config/autostart/macmint-shelf.desktop" ] || "$sh_" --quit >/dev/null 2>&1 || true
+  if [ -n "$sh_" ]; then      # the Shelf runs when the return point starts it at login (a second start does nothing)
+    if [ -e "$HOME/.config/autostart/macmint-shelf.desktop" ]; then nohup "$sh_" --daemon >/dev/null 2>&1 & disown
+    else "$sh_" --quit >/dev/null 2>&1 || true; fi
+  fi
   [ -n "${BB:-}" ] && [ -f "$HOME/.config/macmint/panel-buttons" ] && "$BB" --panel-theme "$("$BB" --panel-get)" >/dev/null 2>&1 || true   # re-sync the panel buttons
   if [ -f "$HOME/.config/macmint/panelbg.json" ]; then
     PB2="$SELF_DIR/macmint-panelbg"; [ -x "$PB2" ] || PB2="$(command -v macmint-panelbg || true)"
