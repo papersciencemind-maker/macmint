@@ -5585,3 +5585,291 @@ Countdown
 カウントダウン
 倒计时
 카운트다운
+
+Under your windows · they move with what the speakers play
+Nằm dưới các cửa sổ · nhảy theo âm thanh đang phát ra loa
+ウィンドウの下に表示 · スピーカーの音に合わせて動きます
+位于窗口下方 · 随扬声器的声音跳动
+창 아래에 표시 · 스피커 소리에 맞춰 움직입니다
+
+Where
+Vị trí
+位置
+位置
+위치
+
+One or more: the edges of the screen, or a ring in the middle
+Chọn một hoặc nhiều: các cạnh màn hình, hoặc vòng tròn ở giữa
+画面の端、または中央のリング（複数選択可）
+屏幕边缘或中央圆环，可多选
+화면 가장자리 또는 가운데 원 (여러 개 선택 가능)
+
+Ring
+Vòng tròn
+リング
+圆环
+원형
+
+Ends of the bars
+Đầu thanh
+バーの先端
+音乐条端点
+막대 끝
+
+Round
+Bo tròn
+丸
+圆角
+둥글게
+
+Square
+Vuông
+四角
+方角
+각지게
+
+Thickness
+Độ to
+太さ
+粗细
+두께
+
+Thicker bars stand further apart, so there are fewer
+Thanh càng to thì càng thưa, số thanh ít đi
+太くするほど間隔が広がり、本数が減ります
+音乐条越粗，间距越大，数量越少
+막대가 굵을수록 간격이 넓어지고 개수가 줄어듭니다
+
+Size of the ring
+Cỡ vòng tròn
+リングの大きさ
+圆环大小
+원 크기
+
+Bottom
+Dưới
+下
+下
+아래
+
+Top
+Trên
+上
+上
+위
+
+Left
+Trái
+左
+左
+왼쪽
+
+Right
+Phải
+右
+右
+오른쪽
+
+Desklets
+Desklet
+デスクレット
+桌面小部件
+데스크릿
+
+Drag one onto the desktop, or press Add
+Kéo ra màn hình, hoặc bấm Thêm
+デスクトップにドラッグするか「追加」を押します
+拖到桌面上，或点击“添加”
+바탕 화면으로 끌거나 '추가'를 누르세요
+
+Drag onto the desktop
+Kéo ra màn hình
+デスクトップにドラッグ
+拖到桌面
+바탕 화면으로 끌기
+
+Digital clock
+Đồng hồ số
+デジタル時計
+数字时钟
+디지털 시계
+
+Clock with hands
+Đồng hồ kim
+アナログ時計
+指针时钟
+아날로그 시계
+
+Weather
+Thời tiết
+天気
+天气
+날씨
+
+Picture frame
+Khung ảnh
+フォトフレーム
+相框
+액자
+
+On the desktop
+Đang ở trên màn hình
+デスクトップ上
+桌面上
+바탕 화면에 있는 항목
+
+None yet.
+Chưa có cái nào.
+まだありません。
+还没有。
+아직 없습니다.
+
+Moving them
+Di chuyển
+移動
+移动
+이동
+
+Locked in place
+Khóa vị trí
+位置を固定
+锁定位置
+위치 잠금
+
+Switch off to drag them about the desktop
+Tắt để kéo chúng đi chỗ khác
+オフにするとドラッグで移動できます
+关闭后可在桌面上拖动
+끄면 바탕 화면에서 끌어 옮길 수 있습니다
+
+Line them up
+Tự căn hàng
+整列する
+对齐网格
+정렬
+
+A moved desklet settles on a grid
+Desklet sẽ bám vào lưới khi thả
+移動するとグリッドに吸着します
+移动后自动吸附到网格
+옮기면 격자에 맞춰집니다
+
+Remove from the desktop
+Gỡ khỏi màn hình
+デスクトップから削除
+从桌面移除
+바탕 화면에서 제거
+
+Small
+Nhỏ
+小
+小
+작게
+
+Large
+Lớn
+大
+大
+크게
+
+Card
+Thẻ đặc
+カード
+卡片
+카드
+
+Hours
+Kiểu giờ
+時刻表示
+时制
+시간 형식
+
+24-hour
+24 giờ
+24時間
+24小时
+24시간
+
+12-hour
+12 giờ
+12時間
+12小时
+12시간
+
+Second hand
+Kim giây
+秒針
+秒针
+초침
+
+Redraws every second
+Vẽ lại mỗi giây
+毎秒再描画します
+每秒重绘
+매초 다시 그립니다
+
+Name of a town or city
+Tên thành phố, thị xã
+市区町村名
+城市名称
+도시 이름
+
+Find
+Tìm
+検索
+查找
+찾기
+
+Place
+Địa điểm
+場所
+地点
+위치
+
+The place you type is sent to open-meteo.com for its forecast
+Tên nơi bạn gõ được gửi tới open-meteo.com để lấy dự báo
+入力した場所は予報取得のため open-meteo.com に送信されます
+您输入的地点会发送到 open-meteo.com 以获取预报
+입력한 위치는 예보를 받기 위해 open-meteo.com 으로 전송됩니다
+
+Folder of pictures
+Thư mục ảnh
+写真フォルダ
+图片文件夹
+사진 폴더
+
+Another picture every
+Đổi ảnh sau mỗi
+写真の切り替え間隔
+更换图片间隔
+사진 바꾸는 간격
+
+1 minute
+1 phút
+1分
+1分钟
+1분
+
+10 minutes
+10 phút
+10分
+10分钟
+10분
+
+1 hour
+1 giờ
+1時間
+1小时
+1시간
+
+Could not reach the weather service.
+Không kết nối được dịch vụ thời tiết.
+天気サービスに接続できません。
+无法连接天气服务。
+날씨 서비스에 연결할 수 없습니다.
+
+No such place.
+Không tìm thấy nơi đó.
+その場所は見つかりません。
+找不到该地点。
+해당 위치가 없습니다.

@@ -1,0 +1,9 @@
+{
+    "uuid": "macmint-desklet@macmint",
+    "name": "MacMint Desklets",
+    "description": "Clock, calendar, system load, weather, picture and note for the desktop, in MacMint's colours. Add them from MacMint Settings.",
+    "version": "1.0.0",
+    "max-instances": "24",
+    "prevent-decorations": true,
+    "url": "https://github.com/papersciencemind-maker/macmint"
+}

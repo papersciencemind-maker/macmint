@@ -46,6 +46,7 @@ for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/paylo
         sys.path.insert(0, _d); break
 import mmshortcuts_ui   # the Shortcuts page and the quick guide
 import mmgestures_ui    # the Touchpad & Gestures page
+import mmdesklets_ui    # the Desklets page
 import mmlock_ui        # the custom lock screen and its editor
 import mmtheme          # theme presets and Auto light / dark
 import mmroot           # installing packages with the administrator's password
@@ -579,7 +580,7 @@ def draw_preset(key):
     return draw
 
 
-class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
+class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_ui.DeskletsPage, Gtk.Window):
     def __init__(self):
         super().__init__(title="MacMint Settings")
         self.get_style_context().add_class("mm-win")
@@ -625,6 +626,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                  ("menubar", "Menu bar", "view-list-symbolic", 1, self.page_menubar),
                  ("fonts", "Fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
+                 ("desklets", "Desklets", "view-grid-symbolic", 5, self.page_desklets),
                  ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
                  ("shortcuts", "Shortcuts", "input-keyboard-symbolic", 2, self.page_shortcuts),
                  ("touchpad", "Touchpad", "input-touchpad-symbolic", 5, self.page_touchpad),
@@ -1798,6 +1800,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                    {"name": "Media", "cards": [{"type": "media"}]},
                    {"name": "Performance", "cards": [{"type": "system"}]}]
 
+    BAR_PLACES = [("bottom", "Bottom"), ("top", "Top"), ("left", "Left"), ("right", "Right"), ("circle", "Ring")]
+
     def board_path(self):
         return os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "dashboard.json")
 
@@ -1823,7 +1827,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
                 clean.append({"name": str(page.get("name") or "Tab")[:24], "cards": cards[:8]})
         return {"pages": clean[:6] or json.loads(json.dumps(self.BOARD_PAGES)),
                 "visualizer": saved.get("visualizer") is True,
-                "visualizer_height": saved.get("visualizer_height") or 90}
+                "visualizer_places": [p for p, _n in self.BAR_PLACES if p in (saved.get("visualizer_places") or ["bottom"])] or ["bottom"],
+                "visualizer_shape": "square" if saved.get("visualizer_shape") == "square" else "round",
+                "visualizer_width": saved.get("visualizer_width") or 6,
+                "visualizer_height": saved.get("visualizer_height") or 90,
+                "visualizer_size": saved.get("visualizer_size") or 320}
 
     def board_write(self, **change):
         now = {**self.board_read(), **change}
@@ -1847,14 +1855,38 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, Gtk.Window):
         self.board_switch = Gtk.Switch(active=now["visualizer"])
         self.board_switch.connect("notify::active", lambda sw, _p: sw.get_active() != self.board_read()["visualizer"]
                                   and self.board_write(visualizer=sw.get_active()))
-        tall = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 240, 5)
-        tall.set_value(now["visualizer_height"]); tall.set_size_request(180, -1); tall.set_value_pos(Gtk.PositionType.RIGHT)
-        tall.connect("format-value", lambda sc, v: f"{int(v)} px")
-        tall.connect("value-changed", lambda sc: self.board_write(visualizer_height=int(sc.get_value())))
+        def slider(key, low, high, step):
+            w = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
+            w.set_value(now[key]); w.set_size_request(180, -1); w.set_value_pos(Gtk.PositionType.RIGHT)
+            w.connect("format-value", lambda sc, v: f"{int(v)} px")
+            w.connect("value-changed", lambda sc: self.board_write(**{key: int(sc.get_value())}))
+            return w
+
+        places = Gtk.Box(); places.get_style_context().add_class("linked")
+        chosen = {}
+        for key, label in self.BAR_PLACES:
+            chosen[key] = b = Gtk.ToggleButton(label=label, active=key in now["visualizer_places"])
+            places.add(b)
+
+        def placed(button):
+            picked = [k for k, b in chosen.items() if b.get_active()]
+            if picked:
+                self.board_write(visualizer_places=picked)
+            else:
+                button.set_active(True)         # nowhere at all is what the switch above is for
+        for b in chosen.values():
+            b.connect("toggled", placed)
+        shapes, shape, shaped = self.segmented([("round", "Round"), ("square", "Square")], now["visualizer_shape"])
+        for b in shaped.values():
+            b.connect("toggled", lambda w: w.get_active() and self.board_write(visualizer_shape=shape()))
         fold, self._fold = getattr(self, "_fold", False), False
         self.card(holder, [self.row("Tabs and cards", edit, "Name your own tabs and put on them what you like: pictures, calendar, music, notes"),
-                           self.row("Music bars on the desktop", self.board_switch, "Along the bottom edge, under your windows · they move with what the speakers play"),
-                           self.row("Height of the bars", tall)])
+                           self.row("Music bars on the desktop", self.board_switch, "Under your windows · they move with what the speakers play"),
+                           self.row("Where", places, "One or more: the edges of the screen, or a ring in the middle"),
+                           self.row("Ends of the bars", shapes),
+                           self.row("Thickness", slider("visualizer_width", 2, 30, 1), "Thicker bars stand further apart, so there are fewer"),
+                           self.row("Height of the bars", slider("visualizer_height", 30, 300, 5)),
+                           self.row("Size of the ring", slider("visualizer_size", 120, 700, 10))])
         self._fold = fold
         # the dashboard's own button writes the file too
         self.board_monitor = Gio.File.new_for_path(self.board_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
@@ -4919,6 +4951,8 @@ if __name__ == "__main__":
     app.hold()
     if "--dashboard" in sys.argv:      # FrameDeck's own button: the tabs and cards at once
         GLib.idle_add(lambda: w.board_open() and False)
+    if "--desklets" in sys.argv:       # a desklet's own menu
+        w.side.select_row(next(r for r in w.side.get_children() if r.key == "desklets"))
     if "--page" in sys.argv:
         w.side.select_row(w.side.get_row_at_index(int(sys.argv[sys.argv.index("--page") + 1])))
     w.connect("destroy", Gtk.main_quit)

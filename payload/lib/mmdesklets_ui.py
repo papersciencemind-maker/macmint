@@ -1,0 +1,333 @@
+"""The Desklets page: put MacMint's desklets (and Media Deck) on the desktop, by dragging them out or with a button.
+Each instance's kind and options are kept in ~/.config/macmint/desklets.json, which the desklet reads and watches."""
+import filecmp, json, os, shutil, subprocess, threading, urllib.parse, urllib.request
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib
+
+UUID = "macmint-desklet@macmint"
+HERE = os.path.dirname(os.path.abspath(__file__))
+SOURCE = os.path.join(HERE, "..", "desklets", UUID)
+PREVIEWS = os.path.join(HERE, "..", "desklets", "previews")
+KINDS = [("clock", "Digital clock"), ("analog", "Clock with hands"), ("calendar", "Calendar"), ("system", "System load"),
+         ("weather", "Weather"), ("photo", "Picture frame"), ("note", "Note")]
+
+
+def store_path():
+    return os.path.join(GLib.get_user_config_dir(), "macmint", "desklets.json")
+
+
+def read_store():
+    try:
+        with open(store_path()) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    items = data.get("items") if isinstance(data, dict) else None
+    return items if isinstance(items, dict) else {}
+
+
+def write_store(items):
+    os.makedirs(os.path.dirname(store_path()), exist_ok=True)
+    with open(store_path() + ".new", "w") as f:
+        json.dump({"items": items}, f, ensure_ascii=False)
+    os.replace(store_path() + ".new", store_path())
+
+
+def install_desklet():
+    """Copy the desklet where Cinnamon looks (a package upgrade cannot do that for each user)."""
+    target = os.path.join(GLib.get_user_data_dir(), "cinnamon", "desklets", UUID)
+    changed = False
+    try:
+        os.makedirs(target, exist_ok=True)
+        for name in os.listdir(SOURCE):
+            old = os.path.join(target, name)
+            if not os.path.exists(old) or not filecmp.cmp(os.path.join(SOURCE, name), old, shallow=False):
+                changed = os.path.exists(old) or changed
+                shutil.copyfile(os.path.join(SOURCE, name), old)
+    except OSError:
+        return
+    if changed and placed():
+        Gio.bus_get_sync(Gio.BusType.SESSION).call(
+            "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "ReloadXlet", GLib.Variant("(ss)", (UUID, "DESKLET")),
+            None, Gio.DBusCallFlags.NONE, 3000, None, None)
+
+
+def cinnamon():
+    return Gio.Settings.new("org.cinnamon")
+
+
+def placed():
+    """The instances on the desktop now: ids in the order they were added."""
+    return [entry.split(":")[1] for entry in cinnamon().get_strv("enabled-desklets") if entry.startswith(UUID + ":")]
+
+
+def add_desklet(kind, x=None, y=None):
+    install_desklet()
+    settings = cinnamon()
+    enabled = settings.get_strv("enabled-desklets")
+    taken = [int(e.split(":")[1]) for e in enabled if e.count(":") == 3 and e.split(":")[1].isdigit()]
+    ident = max([settings.get_int("next-desklet-id")] + [i + 1 for i in taken])
+    monitor = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+    area, scale = monitor.get_geometry(), monitor.get_scale_factor()
+    if x is None:           # a little further down and across each time, so none hides another
+        step = len(placed()) % 8
+        x, y = (area.x + 90 + 60 * step) * scale, (area.y + 90 + 50 * step) * scale
+    x = int(max((area.x + 12) * scale, min(x, (area.x + area.width - 200) * scale)))
+    y = int(max((area.y + 50) * scale, min(y, (area.y + area.height - 150) * scale)))
+    items = {k: v for k, v in read_store().items() if k in placed()}
+    items[str(ident)] = {"type": kind}
+    write_store(items)                       # before Cinnamon builds it
+    settings.set_int("next-desklet-id", ident + 1)
+    settings.set_strv("enabled-desklets", enabled + [f"{UUID}:{ident}:{x}:{y}"])
+    Gio.Settings.sync()
+    return str(ident)
+
+
+def remove_desklet(ident):
+    settings = cinnamon()
+    settings.set_strv("enabled-desklets", [e for e in settings.get_strv("enabled-desklets")
+                                          if not e.startswith(f"{UUID}:{ident}:")])
+    Gio.Settings.sync()
+    write_store({k: v for k, v in read_store().items() if k != ident})
+
+
+# ---- Media Deck is an app of its own that already lives on the desktop; here it is put there and taken away
+def deck_running():
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", r"^\S*python3 /usr/bin/media-deck"], stdout=subprocess.DEVNULL).returncode == 0
+
+
+def deck_show(x=None, y=None):
+    if x is not None and not deck_running():        # where it was dropped; a running one is dragged on the desktop
+        path = os.path.join(GLib.get_user_config_dir(), "media-deck", "config.json")
+        try:
+            with open(path) as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            saved = {}
+        saved.update(x=int(x), y=int(y))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump(saved, f, indent=2)
+    subprocess.run(["media-deck", "--autostart"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+    subprocess.Popen(["media-deck", "--show"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def deck_hide():
+    for option in ("--no-autostart", "--quit"):
+        subprocess.run(["media-deck", option], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+
+
+class DeskletsPage:
+    def page_desklets(self):
+        box = self.page("Desklets")
+        install_desklet()
+        self.section(box, "Drag one onto the desktop, or press Add")
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=10, row_spacing=10,
+                           homogeneous=True, min_children_per_line=2, max_children_per_line=4)
+        for kind, title in KINDS:
+            flow.add(self.desklet_tile(title, self.desklet_picture(kind), lambda x=None, y=None, k=kind: self.desklet_add(k, x, y)))
+        self.deck_button = None
+        if shutil.which("media-deck"):
+            icon = Gtk.IconTheme.get_default().lookup_icon("media-deck", 96, Gtk.IconLookupFlags.FORCE_SIZE)
+            picture = icon.load_icon() if icon else None
+            flow.add(self.desklet_tile("Media Deck", picture, self.deck_add, deck=True))
+        box.pack_start(flow, False, False, 0)
+
+        self.section(box, "On the desktop")
+        self.desklet_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
+        box.pack_start(self.desklet_list, False, False, 0)
+
+        self.section(box, "Moving them")
+        settings = self.desklet_settings = cinnamon()
+
+        def switch(key):
+            w = Gtk.Switch(active=settings.get_boolean(key))
+            w.connect("notify::active", lambda *_: (settings.set_boolean(key, w.get_active()), Gio.Settings.sync()))
+            return w
+        self.card(box, [self.row("Locked in place", switch("lock-desklets"), "Switch off to drag them about the desktop"),
+                        self.row("Line them up", switch("desklet-snap"), "A moved desklet settles on a grid")])
+        settings.connect("changed::enabled-desklets", lambda *_: GLib.idle_add(lambda: self.desklet_fill() and False))
+        self.desklet_fill()
+        return box
+
+    def desklet_picture(self, kind):
+        try:
+            return GdkPixbuf.Pixbuf.new_from_file_at_scale(os.path.join(PREVIEWS, kind + ".png"), 150, 96, True)
+        except GLib.Error:
+            return None
+
+    def desklet_tile(self, title, picture, add, deck=False):
+        tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=4)
+        grab = Gtk.EventBox(tooltip_text="Drag onto the desktop")
+        image = Gtk.Image.new_from_pixbuf(picture) if picture else Gtk.Image.new_from_icon_name("image-missing", Gtk.IconSize.DIALOG)
+        image.set_size_request(150, 100)
+        grab.add(image)
+        grab.drag_source_set(Gdk.ModifierType.BUTTON1_MASK,
+                             [Gtk.TargetEntry.new("application/x-macmint-desklet", 0, 0)], Gdk.DragAction.COPY)
+        if picture:
+            grab.drag_source_set_icon_pixbuf(picture)
+        cancelled = []
+
+        def failed(widget, context, result):
+            if result == Gtk.DragResult.USER_CANCELLED:
+                cancelled.append(True)
+            return True             # nothing on the desktop takes the drop: no flying back
+
+        def ended(widget, context):
+            if cancelled:
+                cancelled.clear()
+                return
+            _screen, x, y = widget.get_display().get_default_seat().get_pointer().get_position()
+            win = self.get_window()
+            frame = win.get_frame_extents() if win else None
+            if frame and frame.x <= x <= frame.x + frame.width and frame.y <= y <= frame.y + frame.height:
+                return              # let go over this window: not meant
+            scale = self.get_scale_factor()
+            add((x - 60) * scale, (y - 30) * scale)
+        grab.connect("drag-failed", failed)
+        grab.connect("drag-end", ended)
+        grab.connect("realize", lambda w: w.get_window().set_cursor(Gdk.Cursor.new_from_name(w.get_display(), "grab")))
+        tile.pack_start(grab, False, False, 0)
+        tile.pack_start(Gtk.Label(label=title), False, False, 0)
+        button = Gtk.Button(label="Add", halign=Gtk.Align.CENTER)
+        button.get_style_context().add_class("mm-soft")
+        if deck:
+            self.deck_button = button
+            button.set_label("Remove" if deck_running() else "Add")
+            button.connect("clicked", lambda *_: self.deck_toggle())
+        else:
+            button.connect("clicked", lambda *_: add())
+        tile.pack_start(button, False, False, 0)
+        return tile
+
+    def desklet_add(self, kind, x=None, y=None):
+        add_desklet(kind, x, y)
+        self.desklet_fill()
+
+    def deck_add(self, x=None, y=None):
+        deck_show(x, y)
+        if self.deck_button:
+            self.deck_button.set_label("Remove")
+
+    def deck_toggle(self):
+        if deck_running():
+            deck_hide()
+            self.deck_button.set_label("Add")
+        else:
+            self.deck_add()
+
+    def desklet_set(self, ident, rebuild=False, **change):
+        items = read_store()
+        items[ident] = {**items.get(ident, {"type": "clock"}), **change}
+        write_store(items)
+        if rebuild:
+            GLib.idle_add(lambda: self.desklet_fill() and False)
+
+    def desklet_fill(self):
+        holder = self.desklet_list
+        for child in holder.get_children():
+            holder.remove(child)
+        items, names = read_store(), dict(KINDS)
+        idents = placed()
+        if not idents:
+            empty = Gtk.Label(label="None yet.", xalign=0)
+            empty.get_style_context().add_class("dim-label")
+            holder.pack_start(empty, False, False, 0)
+        for ident in idents:
+            item = items.get(ident, {"type": "clock"})
+            kind = item.get("type") if item.get("type") in names else "clock"
+            self.desklet_card(holder, ident, kind, names[kind], item)
+        holder.show_all()
+
+    def desklet_choice(self, ident, key, options, now):
+        combo = Gtk.ComboBoxText()
+        for value, label in options:
+            combo.append(value, label)
+        combo.set_active_id(now)
+        combo.connect("changed", lambda c: self.desklet_set(ident, **{key: c.get_active_id()}))
+        return combo
+
+    def desklet_card(self, holder, ident, kind, title, item):
+        remove = Gtk.Button.new_from_icon_name("user-trash-symbolic", Gtk.IconSize.BUTTON)
+        remove.get_style_context().add_class("mm-soft")
+        remove.set_tooltip_text("Remove from the desktop")
+        remove.connect("clicked", lambda *_: (remove_desklet(ident), self.desklet_fill()))
+        controls = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        controls.pack_start(self.desklet_choice(ident, "size", [("s", "Small"), ("m", "Medium"), ("l", "Large")],
+                                                item.get("size", "m")), False, False, 0)
+        if kind != "photo":
+            controls.pack_start(self.desklet_choice(ident, "look", [("card", "Card"), ("glass", "Glass"), ("clear", "Clear")],
+                                                    item.get("look", "card")), False, False, 0)
+        controls.pack_start(remove, False, False, 0)
+        rows = [self.row(title, controls)]
+        if kind == "clock":
+            rows.append(self.row("Hours", self.desklet_choice(ident, "hours", [("24", "24-hour"), ("12", "12-hour")],
+                                                             item.get("hours", "24"))))
+        elif kind == "analog":
+            seconds = Gtk.Switch(active=item.get("seconds") is True)
+            seconds.connect("notify::active", lambda w, _p: self.desklet_set(ident, seconds=w.get_active()))
+            rows.append(self.row("Second hand", seconds, "Redraws every second"))
+        elif kind == "weather":
+            place = item.get("place") or {}
+            entry = Gtk.Entry(placeholder_text="Name of a town or city", width_chars=24)
+            entry.set_text(place.get("name", ""))
+            find = Gtk.Button(label="Find")
+            find.connect("clicked", lambda *_: self.find_place(ident, entry))
+            entry.connect("activate", lambda *_: self.find_place(ident, entry))
+            line = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
+            line.pack_start(entry, False, False, 0); line.pack_start(find, False, False, 0)
+            rows.append(self.row("Place", line, "The place you type is sent to open-meteo.com for its forecast"))
+        elif kind == "photo":
+            source = item.get("source") or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or ""
+            choose = Gtk.FileChooserButton(title="Folder of pictures", action=Gtk.FileChooserAction.SELECT_FOLDER)
+            if os.path.isdir(source):
+                choose.set_filename(source)
+            choose.connect("file-set", lambda w: self.desklet_set(ident, source=w.get_filename()))
+            rows.append(self.row("Folder of pictures", choose))
+            rows.append(self.row("Another picture every", self.desklet_choice(
+                ident, "minutes", [("1", "1 minute"), ("10", "10 minutes"), ("60", "1 hour")], str(item.get("minutes", 10)))))
+        elif kind == "note":
+            entry = Gtk.Entry(width_chars=32, max_length=400)
+            entry.set_text(item.get("text", ""))
+            entry.connect("changed", lambda w: self.desklet_set(ident, text=w.get_text()))
+            rows.append(self.row("Words", entry))
+        fold, self._fold = getattr(self, "_fold", False), False
+        self.card(holder, rows)
+        self._fold = fold
+
+    # ---- where the weather is for
+    def find_place(self, ident, entry):
+        name = entry.get_text().strip()
+        if len(name) < 2:
+            return
+        language = (GLib.get_language_names()[0] or "en")[:2]
+
+        def work():
+            url = "https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode(
+                {"name": name, "count": 6, "language": language, "format": "json"})
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "MacMint"}), timeout=10) as r:
+                    found = json.load(r).get("results") or []
+            except (OSError, ValueError):
+                found = None
+            GLib.idle_add(show, found)
+
+        def show(found):
+            if entry.get_toplevel() is None or not entry.get_mapped():
+                return False
+            pop = Gtk.Popover.new(entry)
+            column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin=8)
+            if not found:
+                column.add(Gtk.Label(label="Could not reach the weather service." if found is None else "No such place."))
+            for place in found or []:
+                words = ", ".join(dict.fromkeys(p for p in (place.get("name"), place.get("admin1"), place.get("country")) if p))
+                b = Gtk.Button(label=words, relief=Gtk.ReliefStyle.NONE)
+                b.connect("clicked", lambda _b, p=place: (pop.popdown(), self.desklet_set(
+                    ident, rebuild=True, place={"name": p.get("name", name), "lat": p["latitude"], "lon": p["longitude"]})))
+                column.add(b)
+            pop.add(column)
+            column.show_all()
+            pop.popup()
+            return False
+        threading.Thread(target=work, daemon=True).start()
