@@ -2,7 +2,7 @@
     "uuid": "macmint-keys@macmint",
     "name": "MacMint Keys",
     "description": "A screenshot tool works over an open panel menu, and each window or workspace in the overview has a key to jump to it.",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "url": "https://github.com/papersciencemind-maker/macmint",
     "cinnamon-version": ["6.4", "6.6", "6.8"]
 }

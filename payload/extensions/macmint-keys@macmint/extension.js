@@ -1,4 +1,5 @@
-// Two keyboard helpers, and one for the pointer.
+// Two keyboard helpers, one for the pointer, one for the desklets.
+// 4. Desklets go back where they stood when a screen arrangement returns, and never stay off the screen.
 // 3. With a second screen, the pointer does not slip past the corners of the main one into it: the hot
 //    corners there stay easy to hit. It crosses over anywhere in between.
 // 1. A screenshot tool that appears while a panel menu (or a view) holds the keyboard: the picture is taken by
@@ -225,7 +226,116 @@ function buildFences() {
         fences.push(new Meta.Barrier({display: global.display, x1, y1, x2, y2, directions: back[side]}));
 }
 
+// ---- where the desklets stand, remembered for every arrangement of screens
+
+const DeskletManager = imports.ui.deskletManager;
+let places = null, placedIn = "", settling = 0, saving = 0, deskletsChanged = 0, arranged = 0;
+
+const layoutKey = () => Main.layoutManager.monitors.map(m => [m.x, m.y, m.width, m.height].join(",")).sort().join(";");
+const placesFile = () => GLib.get_user_config_dir() + "/macmint/places.json";
+
+function readPlaces() {
+    try {
+        const [ok, data] = GLib.file_get_contents(placesFile());
+        const saved = JSON.parse(imports.byteArray.toString(data));
+        if (ok && saved.layouts)
+            return saved;
+    } catch (e) {
+    }
+    return {layouts: {}};
+}
+
+function record() {
+    if (settling || layoutKey() !== placedIn)       // the screens are changing: these places mean nothing yet
+        return;
+    const now = {};
+    for (const d of DeskletManager.definitions)
+        now[d.desklet_id] = [d.x, d.y];
+    places.layouts[placedIn] = now;
+    places.last = placedIn;
+    GLib.mkdir_with_parents(GLib.get_user_config_dir() + "/macmint", 0o700);
+    GLib.file_set_contents(placesFile(), JSON.stringify(places));
+}
+
+// A place that fits the screens as they are now: as far from the same corner of the main screen as it was
+// from the corner of the screen it stood on.
+function carried(x, y, w, h, from) {
+    const screens = from.split(";").map(part => part.split(",").map(Number));
+    const was = screens.find(([a, b, c, d]) => x >= a && x < a + c && y >= b && y < b + d) || screens[0];
+    const to = Main.layoutManager.primaryMonitor;
+    const along = (at, size, start, length, newStart, newLength) => {
+        const before = at - start, after = start + length - at - size;
+        const spot = before <= after ? newStart + before : newStart + newLength - size - after;
+        return Math.round(Math.max(newStart, Math.min(spot, newStart + newLength - size)));
+    };
+    return [along(x, w, was[0], was[2], to.x, to.width), along(y, h, was[1], was[3], to.y, to.height)];
+}
+
+function arrange() {
+    settling = 0;
+    const key = layoutKey(), known = places.layouts[key] || {}, from = places.last || key;
+    const list = global.settings.get_strv("enabled-desklets");
+    let moved = false;
+    for (const d of DeskletManager.definitions) {
+        const actor = d.desklet && d.desklet.actor;
+        const w = actor ? actor.width : 200, h = actor ? actor.height : 200;
+        const visible = Main.layoutManager.monitors.some(m => d.x + w / 2 >= m.x && d.x + w / 2 < m.x + m.width &&
+                                                              d.y + h / 2 >= m.y && d.y + h / 2 < m.y + m.height);
+        const spot = known[d.desklet_id] || (visible ? null : carried(d.x, d.y, w, h, from));
+        if (!spot || (spot[0] === d.x && spot[1] === d.y))
+            continue;
+        const at = list.findIndex(line => line.split(":")[1] === String(d.desklet_id));
+        if (at < 0)
+            continue;
+        [d.x, d.y] = spot;                  // told to the manager first, so it does not load the desklet anew
+        if (actor)
+            actor.set_position(d.x, d.y);
+        list[at] = [d.uuid, d.desklet_id, d.x, d.y].join(":");
+        moved = true;
+    }
+    placedIn = key;
+    if (moved)
+        global.settings.set_strv("enabled-desklets", list);
+    record();
+}
+
+function screensMoved() {
+    if (settling)
+        GLib.source_remove(settling);
+    settling = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+        arrange();
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+function followScreens() {
+    places = readPlaces();
+    arranged = Main.layoutManager.connect("monitors-changed", screensMoved);
+    deskletsChanged = global.settings.connect("changed::enabled-desklets", () => {
+        if (saving)
+            GLib.source_remove(saving);
+        saving = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+            saving = 0;
+            record();
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+    screensMoved();         // at login the screens may differ from last time
+}
+
+function leaveScreens() {
+    if (arranged)
+        Main.layoutManager.disconnect(arranged);
+    if (deskletsChanged)
+        global.settings.disconnect(deskletsChanged);
+    for (const timer of [settling, saving])
+        if (timer)
+            GLib.source_remove(timer);
+    arranged = deskletsChanged = settling = saving = 0;
+}
+
 function enable() {
+    followScreens();
     screensChanged = Main.layoutManager.connect("monitors-changed", buildFences);
     screensFile = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/screens.json")
         .monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
@@ -237,6 +347,7 @@ function enable() {
 }
 
 function disable() {
+    leaveScreens();
     if (screensChanged) {
         Main.layoutManager.disconnect(screensChanged);
         screensChanged = 0;
