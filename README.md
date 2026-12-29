@@ -42,7 +42,7 @@ It can also rest on battery. A video of 30 frames a second, no larger than the s
 **Settings → Menus → App menu** chooses what the logo button and the Super key open:
 
 - **Mint**: the usual Mint menu.
-- **Panel** (default): a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), style (Matte, Clear, or Portal, which shows the wallpaper through the windows), tint and search box size can be set. Its corners follow the windows' corner radius and squircle setting.
+- **Panel** (default): a large panel in the middle of the screen with search, pinned apps, newly installed apps and all apps. Its width, height, icon size, theme (auto / light / dark), style (Solid, Clear, or Portal, which shows the wallpaper through the windows), tint and search box size can be set. Its corners follow the windows' corner radius and squircle setting.
 - **Full screen**: the same, over the whole screen.
 
 **Layout** can be Default, or Detailed: categories and places on the left, pinned and often used apps in the middle, and on the right the processor / memory / disk load, a calendar and recently opened files (the broom empties that list; the files stay). Every style works with both.
@@ -133,7 +133,7 @@ MacMint's own scripts are original and released under the GPL-3.0 (see `LICENSE`
 
 ## Menus and notifications
 
-Settings → Menus → *Menus and notifications*: style (Glass, Frosted, Matte, Clear), *Glass in Dark mode*, compact or normal size, tint, corner radius and border. Changes show at once and are undone if you close without Apply. The blur behind menus needs Blur Cinnamon; MacMint sets its popup and notification values.
+Settings → Menus → *Menus and notifications*: style (Solid, Frosted, Glass, Clear), *Glass in Dark mode*, compact or normal size, tint, corner radius and border. Changes show at once and are undone if you close without Apply. The blur behind menus needs Blur Cinnamon; MacMint sets its popup and notification values.
 
 ## Menu bar shape
 

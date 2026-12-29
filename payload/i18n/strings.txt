@@ -222,12 +222,6 @@ Sáng
 浅色
 라이트
 
-Matte
-Đặc
-マット
-哑光
-매트
-
 Pure black
 Đen tuyền
 ピュアブラック
@@ -913,7 +907,7 @@ Shown while no window is maximized. When a window is maximized the bar is solid,
 최대화한 창이 없을 때의 모습입니다. 창을 최대화하면 macOS처럼 막대가 불투명해집니다.
 
 Frosted
-Kính mờ
+Mờ
 すりガラス
 磨砂
 반투명
@@ -953,12 +947,6 @@ Menu và thông báo
 メニューと通知
 菜单与通知
 메뉴와 알림
-
-Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through
-Kính: viền sáng, mờ lỏng · Kính mờ: mờ nhẹ · Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên
-ガラス：明るい縁と液体のようなぼかし · すりガラス：柔らかいぼかし · マット：不透明 · 透明：背景が透ける
-玻璃：亮边、流动模糊 · 磨砂：柔和模糊 · 哑光：不透明 · 通透：可看穿
-유리: 밝은 테두리와 액체 같은 흐림 · 반투명: 부드러운 흐림 · 매트: 불투명 · 투명: 비쳐 보임
 
 Style
 Kiểu
@@ -3643,14 +3631,14 @@ Follows the settings below as you change them
 아래 설정을 바꾸면 바로 반영됩니다
 
 Clear in Dark mode
-Dùng Clear khi ở Dark mode
-ダークモードではクリア
+Trong suốt ở chế độ Tối
+ダークモードでは透明
 深色模式使用通透
 다크 모드에서 투명
 
 Switch to Clear by itself whenever the desktop is dark
-Tự chuyển sang Clear khi giao diện tối
-暗い画面では自動でクリアに切り替え
+Tự chuyển sang Trong suốt khi giao diện tối
+暗い画面では自動で透明に切り替え
 桌面为深色时自动切换为通透
 화면이 어두우면 자동으로 투명으로 전환
 
@@ -3665,12 +3653,6 @@ Portal
 ポータル
 传送门
 포털
-
-Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper
-Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên, viền bắt sáng · Portal: hiện hình nền của bạn
-Matte: 不透明 · Clear: 透けて縁が光る · Portal: 壁紙を映す
-Matte：实心 · Clear：通透，边缘带光 · Portal：显示壁纸
-Matte: 불투명 · Clear: 비치며 가장자리가 빛남 · Portal: 배경화면 표시
 
 Layout
 Bố cục
@@ -5484,12 +5466,6 @@ Lớn
 大
 크게
 
-Card
-Thẻ đặc
-カード
-卡片
-카드
-
 Hours
 Kiểu giờ
 時刻表示
@@ -6137,3 +6113,87 @@ Desktop
 デスクトップ
 桌面
 바탕화면
+
+Switching windows
+Chuyển cửa sổ
+ウインドウの切り替え
+切换窗口
+창 전환
+
+Tiling and placing
+Xếp và đặt cửa sổ
+タイルと配置
+平铺与摆放
+타일 및 배치
+
+Workspaces
+Workspace
+ワークスペース
+工作区
+작업 공간
+
+Sound and media
+Âm thanh và nhạc
+サウンドとメディア
+声音与媒体
+소리와 미디어
+
+Screenshots and recording
+Chụp và quay màn hình
+スクリーンショットと録画
+截屏与录屏
+스크린샷 및 녹화
+
+Launchers
+Mở ứng dụng
+アプリの起動
+启动程序
+앱 실행
+
+Custom shortcuts
+Phím tắt tự tạo
+カスタムショートカット
+自定义快捷键
+사용자 단축키
+
+Name of the tab
+Tên tab
+タブの名前
+标签页名称
+탭 이름
+
+Cards
+Các thẻ
+カード
+卡片
+카드
+
+Drag to change the order
+Kéo để đổi thứ tự
+ドラッグして並べ替え
+拖动以调整顺序
+끌어서 순서 바꾸기
+
+For a tab that holds one picture and nothing else
+Dùng cho tab chỉ có một khung ảnh
+写真1枚だけのタブに使われます
+用于只有一张图片的标签页
+사진 한 장만 있는 탭에 적용
+
+Glass: bright rim, liquid blur · Frosted: soft blur · Solid: not see-through · Clear: see-through
+Kính: viền sáng, mờ lỏng · Mờ: mờ nhẹ · Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên
+ガラス：明るい縁と液体のようなぼかし · すりガラス：柔らかいぼかし · 不透明：透けない · 透明：背景が透ける
+玻璃：亮边、流动模糊 · 磨砂：柔和模糊 · 不透明：看不穿 · 通透：可看穿
+유리: 밝은 테두리와 액체 같은 흐림 · 반투명: 부드러운 흐림 · 불투명: 비치지 않음 · 투명: 비쳐 보임
+
+Solid: not see-through · Clear: see-through, with light on the edges · Portal: shows your wallpaper
+Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên, viền bắt sáng · Portal: hiện hình nền của bạn
+不透明：透けない · 透明：透けて縁が光る · Portal：壁紙を映す
+不透明：看不穿 · 通透：可看穿，边缘带光 · Portal：显示壁纸
+불투명: 비치지 않음 · 투명: 비치며 가장자리가 빛남 · Portal: 배경화면 표시
+
+Undo
+Hoàn tác
+元に戻す
+撤销
+실행 취소

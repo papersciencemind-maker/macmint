@@ -187,6 +187,7 @@ window.mm-win .mm-sidebar { background: #e3e3e6; }
 .mm-side-row {{ padding: 2px 8px; margin: 1px 10px; border-radius: 9px; }}
 .mm-side-row:selected {{ background: transparent; }}
 .mm-side-row:selected label {{ color: #ffffff; }}
+.mm-tile {{ background: alpha(@theme_fg_color, 0.07); border-radius: 10px; }}
 .mm-side-title {{ font-weight: 600; opacity: .55; font-size: 11px; margin: 12px 20px 3px 20px; }}
 .mm-title {{ font-size: 26px; font-weight: 700; }}
 .mm-section {{ font-size: 12px; font-weight: 600; opacity: .55; margin: 6px 6px 0 6px; }}
@@ -745,6 +746,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
              "delay": "Minutes", "random": "Random order", "album": "Album", "desktop": "Desktop", "titlebar": "Title bar",
              "document": "Documents", "monospace": "Monospace", "radius": "Corner radius", "width": "Width", "height": "Height",
              "theme": "Theme", "gap": "Gap", "weight": "Weight", "tint": "Tint", "mode": "Layout", "layout": "Layout"}
+    MATERIALS = {"matte": "Solid", "frosted": "Frosted", "glass": "Glass", "clear": "Clear", "transparent": "Clear",
+                 "portal": "Portal", "auto": "Auto", "shadow": "Shadow", "tinted": "Tinted", "color": "Color"}
+    VALUES = {"dark_style": {"standard": "Standard", "matte": "Deep black", "black": "Pure black"},
+              "preset": {"custom": "Horizon", "frame": "Halo"}, "popups.style": MATERIALS, "launcher.style": MATERIALS,
+              "panel.style": MATERIALS, "button_style": {"color": "Plain", "glossy": "Shaded", "symbols": "Symbols", "grey": "Grey", "outline": "Outline"}}
     VIDEO_NAMES = {"video": "Video wallpaper", "lock": "Video on the lock screen", "pause_covered": "Rest while covered",
                    "pause_battery": "Rest on battery", "fps": "Frames a second", "card": "Graphics card",
                    "change": "Change video", "every": "Minutes", "list": "Playlist"}
@@ -814,12 +820,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             name = t(names.get(key, key.replace("_", " ").capitalize()))
             if isinstance(value, dict) and isinstance(old, dict):
                 for part, v in value.items():
+                    words = self.VALUES.get(key + "." + part, {})
                     idle = key == "slideshow" and part != "enabled" and not (old.get("enabled") or value.get("enabled"))
                     if old.get(part) != v and not idle and part != "pureblack":
                         out.append((name + " · " + t(self.PARTS.get(part, part.replace("_", " ").capitalize())),
-                                    self.said(old.get(part)), self.said(v)))
+                                    *(self.said(words.get(x, x) if isinstance(x, str) else x) for x in (old.get(part), v))))
             else:
-                out.append((name, self.said(old), self.said(value)))
+                words = self.VALUES.get(key, {})
+                out.append((name, *(self.said(words.get(x, x) if isinstance(x, str) else x) for x in (old, value))))
         return out
 
     def unsaved(self):
@@ -2017,9 +2025,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.board_fill()
         return box
 
-    def board_change(self, edit, rebuild=True):
-        """Read, let edit(pages) change them, write; what is typed in is not built anew under the cursor."""
+    def board_change(self, edit, rebuild=True, undo=False):
+        """Read, let edit(pages) change them, write; what is typed in is not built anew under the cursor.
+        undo: something is taken away, so what was there is kept for the Undo button until the next change."""
         pages = self.board_read()["pages"]
+        self.board_was = json.loads(json.dumps(pages)) if undo else None
         edit(pages)
         self.board_write(pages=pages)
         if rebuild:
@@ -2032,69 +2042,151 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         b.connect("clicked", lambda *_: action())
         return b
 
+    # icon and width of each kind of card, for the small picture of a tab
+    BOARD_LOOKS = {"clock": ("preferences-system-time-symbolic", 2), "calendar": ("x-office-calendar-symbolic", 3),
+                   "photo": ("image-x-generic-symbolic", 3), "media": ("audio-x-generic-symbolic", 4),
+                   "system": ("utilities-system-monitor-symbolic", 4), "apps": ("view-app-grid-symbolic", 3),
+                   "note": ("accessories-text-editor-symbolic", 2), "countdown": ("alarm-symbolic", 2),
+                   "about": ("avatar-default-symbolic", 2)}
+    board_at = 0            # the tab being edited
+    board_was = None        # the pages before something was removed
+
+    def board_show(self, p):
+        self.board_at = p
+        GLib.idle_add(lambda: self.board_fill() and False)
+
     def board_fill(self):
+        """The tabs in a row; under them the one picked: its cards as they stand, its name, what each card can be told."""
         holder = self.board_list
         holder.set_size_request(-1, holder.get_allocated_height() if holder.get_mapped() else -1)    # the page must not jump meanwhile
         for child in holder.get_children():
             holder.remove(child); child.destroy()
-        pages, names = self.board_read()["pages"], dict(self.BOARD_CARDS)
-        high = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 92, 1)
-        high.set_value(self.board_read()["photo_height"] or 65); high.set_value_pos(Gtk.PositionType.RIGHT)
-        high.connect("format-value", lambda _s, v: "%d%%" % v)
-        high.connect("value-changed", lambda s: self.board_write(photo_height=int(s.get_value())))
-        high.set_size_request(180, -1)
-        self.card(holder, [self.row("Tallest a picture page opens", high)])
+        now = self.board_read(); pages, names = now["pages"], dict(self.BOARD_CARDS)
+        p = self.board_at = max(0, min(self.board_at, len(pages) - 1))
+        page = pages[p]; count = len(page["cards"])
 
         def swap(items, i, j):
             items[i], items[j] = items[j], items[i]
 
-        for p, page in enumerate(pages):
-            head = Gtk.Box(spacing=8)
-            name = Gtk.Entry(text=page["name"], max_length=24)
-            name.connect("changed", lambda e, p=p: self.board_change(lambda pg: pg[p].update(name=e.get_text() or "Tab"), False))
-            head.pack_start(name, True, True, 0)
-            head.pack_start(self.board_button("go-up-symbolic", "Move earlier", lambda p=p: self.board_change(lambda pg: swap(pg, p, p - 1)), p > 0), False, False, 0)
-            head.pack_start(self.board_button("go-down-symbolic", "Move later", lambda p=p: self.board_change(lambda pg: swap(pg, p, p + 1)), p < len(pages) - 1), False, False, 0)
-            head.pack_start(self.board_button("user-trash-symbolic", "Remove this tab", lambda p=p: self.board_change(lambda pg: pg.pop(p)), len(pages) > 1), False, False, 0)
-            holder.pack_start(head, False, False, 0)
-            rows = []
-            for i, card in enumerate(page["cards"]):
-                put = lambda key, value, p=p, i=i, rebuild=True: self.board_change(lambda pg: pg[p]["cards"][i].update({key: value}), rebuild)
-                controls = Gtk.Box(spacing=8)
-                extra = Gtk.Box(spacing=8, halign=Gtk.Align.END)
-                self.board_extra(card, extra, put)
-                count = len(page["cards"])
-                controls.pack_start(self.board_button("go-up-symbolic", "Move earlier", lambda p=p, i=i: self.board_change(lambda pg: swap(pg[p]["cards"], i, i - 1)), i > 0), False, False, 0)
-                controls.pack_start(self.board_button("go-down-symbolic", "Move later", lambda p=p, i=i: self.board_change(lambda pg: swap(pg[p]["cards"], i, i + 1)), i < count - 1), False, False, 0)
-                controls.pack_start(self.board_button("list-remove-symbolic", "Remove", lambda p=p, i=i: self.board_change(lambda pg: pg[p]["cards"].pop(i)), count > 1), False, False, 0)
-                sub = None
-                if card["type"] == "photo":
-                    sub = card.get("source") or "Your Pictures folder"
-                    sub = sub.replace(os.path.expanduser("~"), "~", 1)
-                if extra.get_children():            # a line of its own: beside the arrows it would widen the window
-                    controls.set_halign(Gtk.Align.END)
-                    both = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-                    both.pack_start(controls, False, False, 0); both.pack_start(extra, False, False, 0); controls = both
-                rows.append(self.row(names[card["type"]], controls, sub))
-            add = Gtk.ComboBoxText()
-            add.append("", "Add a card…")
-            for key, label in self.BOARD_CARDS:
-                add.append(key, label)
-            add.set_active_id("")
-            add.connect("changed", lambda c, p=p: c.get_active_id() and self.board_change(lambda pg: pg[p]["cards"].append({"type": c.get_active_id()})))
-            if len(page["cards"]) < 8:
-                rows.append(self.row("", add))
-            self.card(holder, rows)
-        more = Gtk.Box(spacing=8)
-        new = Gtk.Button(label="Add a tab")
-        new.set_sensitive(len(pages) < 6)
-        new.connect("clicked", lambda *_: self.board_change(lambda pg: pg.append({"name": "Tab %d" % (len(pg) + 1), "cards": [{"type": "photo"}]})))
-        reset = Gtk.Button(label="Back to the usual three")
-        reset.connect("clicked", lambda *_: (self.board_write(pages=self.BOARD_PAGES), GLib.idle_add(lambda: self.board_fill() and False)))
-        more.pack_start(new, False, False, 0); more.pack_end(reset, False, False, 0)
-        holder.pack_start(more, False, False, 0)
+        def move_tab(to):
+            self.board_at = to
+            self.board_change(lambda pg: swap(pg, p, to))
+
+        # the tabs
+        bar = Gtk.Box(spacing=8)
+        tabs = Gtk.Box(); tabs.get_style_context().add_class("linked")
+        marks = []
+        for i, one in enumerate(pages):
+            word = Gtk.Label(); word.set_markup(GLib.markup_escape_text(one["name"])); marks.append(word)    # as typed: never translated
+            b = Gtk.ToggleButton(active=i == p); b.add(word)
+            b.connect("clicked", lambda _b, i=i: self.board_show(i))
+            tabs.pack_start(b, False, False, 0)
+        bar.pack_start(tabs, False, False, 0)
+
+        def add_tab():
+            self.board_at = len(pages)
+            self.board_change(lambda pg: pg.append({"name": "Tab %d" % (len(pg) + 1), "cards": [{"type": "photo"}]}))
+        bar.pack_start(self.board_button("list-add-symbolic", "Add a tab", add_tab, len(pages) < 6), False, False, 0)
+        holder.pack_start(bar, False, False, 0)
+
+        # the tab picked
+        strip = Gtk.Box(spacing=8); strip.get_style_context().add_class("mm-row")
+        for i, card in enumerate(page["cards"]):
+            strip.pack_start(self.board_tile(card["type"], names[card["type"]], i, p), True, True, 0)
+        name = Gtk.Entry(text=page["name"], max_length=24, width_chars=18)
+
+        def named(e):
+            marks[p].set_markup(GLib.markup_escape_text(e.get_text() or "Tab"))
+            self.board_change(lambda pg: pg[p].update(name=e.get_text() or "Tab"), False)
+        name.connect("changed", named)
+        head = Gtk.Box(spacing=8); head.pack_start(name, False, False, 0)
+        head.pack_start(self.board_button("go-previous-symbolic", "Move earlier", lambda: move_tab(p - 1), p > 0), False, False, 0)
+        head.pack_start(self.board_button("go-next-symbolic", "Move later", lambda: move_tab(p + 1), p < len(pages) - 1), False, False, 0)
+        head.pack_start(self.board_button("user-trash-symbolic", "Remove this tab", lambda: self.board_change(lambda pg: pg.pop(p), undo=True), len(pages) > 1), False, False, 0)
+        self.card(holder, [strip, self.row("Name of the tab", head)])
+
+        rows = []
+        for i, card in enumerate(page["cards"]):
+            put = lambda key, value, i=i, rebuild=True: self.board_change(lambda pg: pg[p]["cards"][i].update({key: value}), rebuild)
+            controls = Gtk.Box(spacing=8)
+            extra = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+            self.board_extra(card, extra, put)
+            controls.pack_start(self.board_button("go-up-symbolic", "Move earlier", lambda i=i: self.board_change(lambda pg: swap(pg[p]["cards"], i, i - 1)), i > 0), False, False, 0)
+            controls.pack_start(self.board_button("go-down-symbolic", "Move later", lambda i=i: self.board_change(lambda pg: swap(pg[p]["cards"], i, i + 1)), i < count - 1), False, False, 0)
+            controls.pack_start(self.board_button("list-remove-symbolic", "Remove", lambda i=i: self.board_change(lambda pg: pg[p]["cards"].pop(i), undo=True), count > 1), False, False, 0)
+            sub = None
+            if card["type"] == "photo":
+                sub = card.get("source") or "Your Pictures folder"
+                sub = sub.replace(os.path.expanduser("~"), "~", 1)
+            if extra.get_children():            # a line of its own: beside the arrows it would widen the window
+                controls.set_halign(Gtk.Align.END)
+                both = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                both.pack_start(controls, False, False, 0); both.pack_start(extra, False, False, 0); controls = both
+            rows.append(self.row(names[card["type"]], controls, sub))
+        add = Gtk.ComboBoxText()
+        add.append("", "Add a card…")
+        for key, label in self.BOARD_CARDS:
+            add.append(key, label)
+        add.set_active_id("")
+        add.connect("changed", lambda c: c.get_active_id() and self.board_change(lambda pg: pg[p]["cards"].append({"type": c.get_active_id()})))
+        if count < 8:
+            rows.append(self.row("", add))
+        self.section(holder, "Cards"); self.card(holder, rows)
+
+        if any(card["type"] == "photo" for one in pages for card in one["cards"]):
+            high = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 92, 1)
+            high.set_value(now["photo_height"] or 65); high.set_value_pos(Gtk.PositionType.RIGHT)
+            high.connect("format-value", lambda _s, v: "%d%%" % v)
+            high.connect("value-changed", lambda s: self.board_write(photo_height=int(s.get_value())))
+            high.set_size_request(180, -1)
+            self.card(holder, [self.row("Tallest a picture page opens", high, "For a tab that holds one picture and nothing else")])
+        foot = Gtk.Box(spacing=8)
+        reset = Gtk.Button(label="Back to the usual three"); reset.get_style_context().add_class("mm-soft")
+
+        def put_all(new, undo):
+            self.board_change(lambda pg: pg.__setitem__(slice(None), json.loads(json.dumps(new))), undo=undo)
+
+        def usual(*_):
+            self.board_at = 0
+            put_all(self.BOARD_PAGES, True)
+        reset.connect("clicked", usual)
+        foot.pack_end(reset, False, False, 0)
+        if self.board_was:
+            back = Gtk.Button(label="Undo"); back.get_style_context().add_class("mm-soft")
+            back.connect("clicked", lambda _b, was=self.board_was: put_all(was, False))
+            foot.pack_end(back, False, False, 0)
+        holder.pack_start(foot, False, False, 0)
         holder.show_all()
         GLib.timeout_add(60, lambda: holder.set_size_request(-1, -1))
+
+    def board_tile(self, kind, title, i, p):
+        """A card in the picture of its tab: drag it onto another one to take that place."""
+        symbol, wide = self.BOARD_LOOKS[kind]
+        tile = Gtk.EventBox(tooltip_text="Drag to change the order"); tile.get_style_context().add_class("mm-tile")
+        inside = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=10, valign=Gtk.Align.CENTER)
+        inside.pack_start(Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+        inside.pack_start(Gtk.Label(label=title, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1), False, False, 0)
+        tile.add(inside); tile.set_size_request(24 * wide, 78)
+        kinds = [Gtk.TargetEntry.new("application/x-macmint-card", Gtk.TargetFlags.SAME_APP, 0)]
+        tile.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, kinds, Gdk.DragAction.MOVE)
+        tile.drag_source_set_icon_name(symbol)
+        tile.drag_dest_set(Gtk.DestDefaults.MOTION | Gtk.DestDefaults.HIGHLIGHT, kinds, Gdk.DragAction.MOVE)
+
+        def begun(*_):
+            self.board_drop = None
+
+        def dropped(_w, context, _x, _y, time_):
+            self.board_drop = i
+            Gtk.drag_finish(context, True, False, time_)
+            return True
+
+        def ended(*_):                          # the drag is over: only now may its tile be made anew
+            to, self.board_drop = getattr(self, "board_drop", None), None
+            if to is not None and to != i:
+                self.board_change(lambda pg: pg[p]["cards"].insert(to, pg[p]["cards"].pop(i)))
+        tile.connect("drag-begin", begun); tile.connect("drag-drop", dropped); tile.connect("drag-end", ended)
+        tile.connect("realize", lambda w: w.get_window().set_cursor(Gdk.Cursor.new_from_name(w.get_display(), "grab")))
+        return tile
 
     def board_extra(self, card, controls, put):
         """What one kind of card can be told."""
@@ -2790,7 +2882,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             pass
         o.update(self.saved.get("popups") or {})
         self.pop_orig = None
-        style, self.get_popstyle, sbtns = self.segmented([("glass", "Glass"), ("frosted", "Frosted"), ("matte", "Matte"), ("clear", "Clear")], o["style"])
+        style, self.get_popstyle, sbtns = self.segmented([("glass", "Glass"), ("frosted", "Frosted"), ("matte", "Solid"), ("clear", "Clear")], o["style"])
         size, self.get_popsize, zbtns = self.segmented([("compact", "Compact"), ("normal", "Normal")], o["size"])
         self.pop_glass = Gtk.Switch(active=bool(o["glass_dark"]))
         def scale(v, lo, hi, fmt):
@@ -2806,7 +2898,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         r_tint = self.row("Tint", self.pop_tint, "How solid the background is · far left is automatic")
         r_bop = self.row("Border opacity", self.pop_bop)
         self.card(box, [self.feature_row("blur"),
-                        self.row("Style", style, "Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through"),
+                        self.row("Style", style, "Glass: bright rim, liquid blur · Frosted: soft blur · Solid: not see-through · Clear: see-through"),
                         r_tint, self.row("Size", size), self.row("Corner radius", self.pop_radius),
                         self.row("Close app pop-ups by themselves", self.pop_close,
                                  "Also the “urgent” ones apps like Chrome send · they stay in the notification list")],
@@ -2830,7 +2922,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         now = kit.clean(now)
         mode, self.get_lmode, lbtns = self.segmented([("mint", "Mint"), ("grid", "Panel"), ("full", "Full screen")], now["mode"])
         theme, self.get_ltheme, tbtns = self.segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], now["theme"])
-        look, self.get_llook, kbtns = self.segmented([("matte", "Matte"), ("clear", "Clear"), ("portal", "Portal")], now["style"])
+        look, self.get_llook, kbtns = self.segmented([("matte", "Solid"), ("clear", "Clear"), ("portal", "Portal")], now["style"])
         layout, self.get_llayout, ybtns = self.segmented([("default", "Default"), ("detailed", "Detailed")], now["layout"])
         ink, self.get_link, ibtns = self.segmented([("auto", "Auto"), ("white", "White"), ("black", "Black")], now["ink"])
         self.l_auto = Gtk.Switch(active=now["auto_tint"])
@@ -2855,7 +2947,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.row("Preview", self.launcher_picture(), "Follows the settings below as you change them"),
                 self.row("Layout", layout, "Detailed adds categories, often used apps, the computer's load, a calendar and recent files"),
                 self.row("Light or dark", theme, "Auto follows Dark / Light on the Theme page"),
-                self.row("Background", look, "Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
+                self.row("Background", look, "Solid: not see-through · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
                 self.row("Clear in Dark mode", self.l_clear, "Switch to Clear by itself whenever the desktop is dark"),
                 self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
                 self.row("Text color", ink, "Auto: black letters only where everything behind is light, white otherwise"),
@@ -4721,7 +4813,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             return []
         facts = []
         if c.get("mode"):
-            facts.append(("Frame, " if c.get("preset") == "frame" else "") + {"light": "Light", "dark": "Dark"}.get(c["mode"], "Auto"))
+            facts.append(("Halo, " if c.get("preset") == "frame" else "") + {"light": "Light", "dark": "Dark"}.get(c["mode"], "Auto"))
         if isinstance(desk, dict) and desk.get("items"):
             facts.append("Desklets: %d" % len(desk["items"]))
         if isinstance(live, dict) and live.get("video"):

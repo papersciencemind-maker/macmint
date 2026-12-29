@@ -236,7 +236,7 @@ class DeskletsPage:
         remove.connect("clicked", lambda *_: (remove_desklet(ident), self.desklet_fill()))
         controls = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         if kind != "photo":
-            look = self.desklet_choice(ident, "look", [("card", "Card"), ("glass", "Glass"), ("clear", "Clear")],
+            look = self.desklet_choice(ident, "look", [("card", "Solid"), ("glass", "Glass"), ("clear", "Clear")],
                                        item.get("look", "card"))
             look.connect("changed", lambda *_: GLib.idle_add(lambda: self.desklet_fill() and False))
             controls.pack_start(look, False, False, 0)

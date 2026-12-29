@@ -98,6 +98,15 @@ def caps(accel):
     return box
 
 
+def said(text):
+    """In the language of the window, for a text that is put together before it reaches a label."""
+    try:
+        import i18n
+    except ImportError:
+        return text
+    return i18n.tr(text)
+
+
 class ShortcutsPage:
     """Mixed into the Settings window: self.row / self.card / self.section / self.page come from there."""
 
@@ -212,7 +221,7 @@ class ShortcutsPage:
                         self.sc_fold(holder, f"{app} ({len(part)})", sub, "app:" + app, searching or ("app:" + app) in self.sc_open)
             else:
                 self.card(holder, [self.sc_row(e, e.id in dup_ids) for e in items])
-            self.sc_fold(self.sc_list, f"{group} ({len(items)})", holder, group, searching or group in self.sc_open)
+            self.sc_fold(self.sc_list, f"{said(group)} ({len(items)})", holder, group, searching or group in self.sc_open)
         if not total:
             self.sc_list.pack_start(Gtk.Label(label="Nothing matches.", xalign=0), False, False, 0)
         self.sc_list.show_all()
