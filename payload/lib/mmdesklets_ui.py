@@ -447,6 +447,11 @@ class DeskletsPage:
         entry.connect("activate", lambda *_: state["places"] and choose(state["places"][0]))     # Enter takes the first
         entry.connect("key-press-event", key)
         # a click elsewhere puts the list away; not at once, or a click on the list itself would miss
-        entry.connect("focus-out-event", lambda *_: GLib.timeout_add(250, lambda: (
-            not (pop.get_toplevel().get_focus() and pop.get_toplevel().get_focus().is_ancestor(pop)) and pop.popdown(), False)[1]) and False)
+        def away():
+            top = entry.get_toplevel()      # the window: the popover's own "toplevel" may be the popover
+            focus = top.get_focus() if isinstance(top, Gtk.Window) else None
+            if focus is None or (focus is not entry and not focus.is_ancestor(pop)):
+                pop.popdown()
+            return False
+        entry.connect("focus-out-event", lambda *_: GLib.timeout_add(250, away) and False)
         return entry
