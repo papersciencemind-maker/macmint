@@ -16,6 +16,7 @@ const Pango = imports.gi.Pango;
 const MessageTray = imports.ui.messageTray;
 const AppletManager = imports.ui.appletManager;
 
+const PAUSE = 160;      // ms the bar stays empty between the dashboard's tabs and the title
 const EDGE = 10, ROUND = 20, CARD = 16;       // ROUND: when MacMint has not set one
 const PANEL_W = 660, BODY_H = 290;
 const TOAST_W = 380, TOASTS = 3, TOAST_SECONDS = 6;      // notifications: width, how many at once, how long
@@ -307,7 +308,7 @@ class Shell {
                 this.dressPanels();
             this.inkIcons();
             this.showCover();
-            if (!this.panel)
+            if (!this.panel && !this.leaving)
                 this.showTitle(true);
             let top = this.panelAt(true);
             let lost = top && !Main.overview.visible && !Main.expo.visible && !global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex) &&
@@ -1373,6 +1374,8 @@ class Shell {
 
     // the words in the middle of the bar make way for the dashboard's tabs
     showTitle(on) {
+        this.stop("title");
+        this.leaving = null;
         for (let panel of Main.panelManager.panels) {
             let box = panel && panel._centerBox;
             if (box && box.opacity !== (on ? 255 : 0))
@@ -1674,6 +1677,7 @@ class Shell {
         bar.add_child(tabs);
         panel.add_child(bar);
         this.parts.bar = bar;
+        this.parts.tabs = tabs;
 
         this.panel = panel;
         Main.layoutManager.addChrome(panel, {affectsStruts: false, visibleInFullscreen: false});
@@ -1727,18 +1731,26 @@ class Shell {
         this.syncSound();
         if (!this.panel)
             return;
-        let panel = this.panel, slide = this.slide;
+        let panel = this.panel, slide = this.slide, tabs = this.parts.tabs;
         this.panel = this.body = this.bars = this.parts = this.cast_ = this.held = null;
-        this.showTitle(true);
         let gone = () => {
             Main.layoutManager.removeChrome(panel);
             panel.destroy();
         };
-        if (at_once)
+        if (at_once) {
             gone();
-        else
-            slide.ease({translation_y: -panel.height, duration: 130, mode: Clutter.AnimationMode.EASE_IN_CUBIC,
-                        onComplete: gone});
+            this.showTitle(true);
+            return;
+        }
+        this.leaving = panel;       // the title waits for it
+        // one after the other: the tabs go in with the page, the bar is empty for a moment, then the title is back
+        tabs.ease({opacity: 0, duration: 130, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        slide.ease({translation_y: -panel.height, duration: 130, mode: Clutter.AnimationMode.EASE_IN_CUBIC,
+                    onComplete: () => {
+                        gone();
+                        if (this.leaving === panel)         // not opened again, or switched off, in the meantime
+                            this.later("title", PAUSE, () => this.showTitle(true));
+                    }});
     }
 
     // one swipe of two fingers, one tab; after the last comes the first again
