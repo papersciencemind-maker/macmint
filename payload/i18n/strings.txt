@@ -6047,3 +6047,33 @@ Width of the frame
 枠の幅
 边框宽度
 테두리 두께
+
+Second screen
+Màn hình thứ hai
+2 台目の画面
+第二屏幕
+두 번째 화면
+
+Keep the corners of the main screen
+Giữ các góc của màn hình chính
+メイン画面の角を保つ
+保留主屏幕的边角
+기본 화면의 모서리 유지
+
+The pointer crosses to the other screen between the corners, not through them
+Chuột sang màn kia ở khoảng giữa hai góc, không đi qua góc
+ポインターは角ではなく、その間から別の画面へ移ります
+指针从两角之间进入另一屏幕，而不是从角上
+포인터는 모서리가 아닌 그 사이로 다른 화면에 넘어갑니다
+
+How much of each end is closed
+Độ dài đoạn chặn ở mỗi đầu
+両端で閉じる長さ
+两端封闭的长度
+양 끝에서 막는 길이
+
+Pictures in the album: 
+Số ảnh trong album: 
+アルバムの写真: 
+相册中的图片: 
+앨범의 사진: 

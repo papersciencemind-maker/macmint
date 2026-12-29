@@ -33,6 +33,13 @@ class Album(unittest.TestCase):
         self.assertEqual(album.sync(LINK, True), 1)
         self.assertEqual(len(self.names()), 1)
 
+    def test_holds_only_a_few(self):
+        many = ["https://lh3.googleusercontent.com/pw/" + "p%02d" % i + "x" * 50 for i in range(50)]
+        self.serve(many)
+        self.assertEqual(album.sync(LINK, True), 0)
+        self.assertEqual(len(self.names()), album.HELD)
+        self.assertEqual(album.status(LINK)["of"], 50)
+
     def test_only_share_links(self):
         for bad in ("https://example.com/x", "http://photos.app.goo.gl/a", "file:///etc/passwd",
                     "https://photos.app.goo.gl/a b", "https://photos.google.com.evil.example/share/a"):

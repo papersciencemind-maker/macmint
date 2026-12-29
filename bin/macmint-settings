@@ -48,6 +48,7 @@ import mmshortcuts_ui   # the Shortcuts page and the quick guide
 import mmgestures_ui    # the Touchpad & Gestures page
 import mmdesklets_ui    # the Desklets page
 import mmalbum          # shared online albums
+import mmxlets          # keeps the installed copies of MacMint's extensions current
 import mmlock_ui        # the custom lock screen and its editor
 import mmtheme          # theme presets and Auto light / dark
 import mmroot           # installing packages with the administrator's password
@@ -4117,6 +4118,29 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.show_preview(self.sel_path)
                 self.mark_thumb(self.sel_path)
 
+    def screen_rows(self):
+        path = os.path.join(os.path.dirname(CFG), "screens.json")
+        try:
+            with open(path) as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            saved = {}
+        guard = Gtk.Switch(active=saved.get("corner_guard") is not False, valign=Gtk.Align.CENTER)
+        size = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 20, 300, 10)
+        size.set_value(saved.get("guard") or 80); size.set_size_request(180, -1); size.set_value_pos(Gtk.PositionType.RIGHT)
+        size.connect("format-value", lambda s, v: f"{int(v)} px")
+
+        def keep(*_):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".new", "w") as f:
+                json.dump({"corner_guard": guard.get_active(), "guard": int(size.get_value())}, f)
+            os.replace(path + ".new", path)
+        guard.connect("notify::active", keep)
+        size.connect("value-changed", keep)
+        return [self.row("Keep the corners of the main screen", guard,
+                         "The pointer crosses to the other screen between the corners, not through them"),
+                self.row("How much of each end is closed", size)]
+
     def page_features(self):
         box = self.page("Features")
         self.switches = {}; self.app_rows = {}; self.feat_rows = {}
@@ -4225,6 +4249,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         note.get_style_context().add_class("mm-sub"); more.pack_start(note, False, False, 0)
         self.collapsible(box, "More to install", more)
         self.section(box, "Keyboard"); self.card(box, rows_misc)
+        self.section(box, "Second screen"); self.card(box, self.screen_rows())
         self.section(box, "Experimental"); self.card(box, rows_exp)
         self.apps_busy = False
         self.refresh_apps(); self.refresh_glimmer_key()
@@ -5004,6 +5029,7 @@ if __name__ == "__main__":
         w.present_with_time(Gtk.get_current_event_time())
     app.connect("activate", bring_here)
     app.hold()
+    mmxlets.refresh("macmint-keys@macmint")
     if "--dashboard" in sys.argv:      # FrameDeck's own button: the tabs and cards at once
         GLib.idle_add(lambda: w.board_open() and False)
     if "--desklets" in sys.argv:       # a desklet's own menu

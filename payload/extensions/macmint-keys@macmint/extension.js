@@ -1,11 +1,13 @@
-// Two keyboard helpers.
+// Two keyboard helpers, and one for the pointer.
+// 3. With a second screen, the pointer does not slip past the corners of the main one into it: the hot
+//    corners there stay easy to hit. It crosses over anywhere in between.
 // 1. A screenshot tool that appears while a panel menu (or a view) holds the keyboard: the picture is taken by
 //    then, so the menu is closed and the tool can be used. Without this the tool never gets the keyboard and quits.
 // 2. In the window view and the workspace view every window / workspace carries a key: press it to go there.
 //    The bottom letter row (Z X C V ...) and F1-F12 both work.
 const Main = imports.ui.main;
 const PopupMenu = imports.ui.popupMenu;
-const { Clutter, GLib, Meta, St } = imports.gi;
+const { Clutter, Gio, GLib, Meta, St } = imports.gi;
 
 // by the key's place on the keyboard (X11 keycodes), so it is the same under any input method or layout
 const ROW = [["Z", 52], ["X", 53], ["C", 54], ["V", 55], ["B", 56], ["N", 57], ["M", 58], [",", 59], [".", 60], ["/", 61]];
@@ -165,13 +167,85 @@ function onKey(actor, event) {
     return Clutter.EVENT_STOP;
 }
 
+// ---- the corners between two screens
+
+let fences = [], screensChanged = 0, screensFile = null;
+
+function screensChoice() {
+    try {
+        const [ok, data] = GLib.file_get_contents(GLib.get_user_config_dir() + "/macmint/screens.json");
+        const saved = ok ? JSON.parse(imports.byteArray.toString(data)) : {};
+        return {on: saved.corner_guard !== false, size: Math.max(10, Math.min(300, Number(saved.guard) || 80))};
+    } catch (e) {
+        return {on: true, size: 80};
+    }
+}
+
+// The pieces of the main screen's sides to close: [x1, y1, x2, y2, side]. Only towards a screen next to it,
+// and only at the ends of that side; the way back is always open.
+function corners(main, others, size) {
+    const out = [];
+    const ends = (from, to, mainFrom, mainTo, piece) => {
+        if (to - from <= 3 * size)
+            return;
+        if (from === mainFrom)
+            piece(from, from + size);
+        if (to === mainTo)
+            piece(to - size, to);
+    };
+    for (const m of others) {
+        const top = Math.max(main.y, m.y), bottom = Math.min(main.y + main.height, m.y + m.height);
+        const left = Math.max(main.x, m.x), right = Math.min(main.x + main.width, m.x + m.width);
+        for (const [next, side, x] of [[m.x === main.x + main.width, "right", main.x + main.width],
+                                       [m.x + m.width === main.x, "left", main.x]])
+            if (next)
+                ends(top, bottom, main.y, main.y + main.height, (a, b) => out.push([x, a, x, b, side]));
+        for (const [next, side, y] of [[m.y === main.y + main.height, "bottom", main.y + main.height],
+                                       [m.y + m.height === main.y, "top", main.y]])
+            if (next)
+                ends(left, right, main.x, main.x + main.width, (a, b) => out.push([a, y, b, y, side]));
+    }
+    return out;
+}
+
+function dropFences() {
+    for (const fence of fences)
+        fence.destroy();
+    fences = [];
+}
+
+function buildFences() {
+    dropFences();
+    const choice = screensChoice(), main = Main.layoutManager.primaryMonitor;
+    if (!choice.on || !main)
+        return;
+    const others = Main.layoutManager.monitors.filter(m => m !== main);
+    const D = Meta.BarrierDirection, back = {right: D.NEGATIVE_X, left: D.POSITIVE_X, bottom: D.NEGATIVE_Y, top: D.POSITIVE_Y};
+    for (const [x1, y1, x2, y2, side] of corners(main, others, Math.round(choice.size * global.ui_scale)))
+        fences.push(new Meta.Barrier({display: global.display, x1, y1, x2, y2, directions: back[side]}));
+}
+
 function enable() {
+    screensChanged = Main.layoutManager.connect("monitors-changed", buildFences);
+    screensFile = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/screens.json")
+        .monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+    screensFile.connect("changed", buildFences);
+    buildFences();
     created = global.display.connect("window-created", onWindow);
     captured = global.stage.connect("captured-event", onKey);
     views = [Main.overview, Main.expo].map(view => [view, view.connect("showing", start), view.connect("hiding", clear)]);
 }
 
 function disable() {
+    if (screensChanged) {
+        Main.layoutManager.disconnect(screensChanged);
+        screensChanged = 0;
+    }
+    if (screensFile) {
+        screensFile.cancel();
+        screensFile = null;
+    }
+    dropFences();
     if (created) {
         global.display.disconnect(created);
         created = 0;

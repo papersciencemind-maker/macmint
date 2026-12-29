@@ -36,7 +36,7 @@ def entry(link, keep):
         if found.get("error"):
             said.set_text("No pictures found: is the album shared by link?")
         elif found.get("count"):
-            said.set_text("Pictures: %d" % found["count"])
+            said.set_text("Pictures in the album: %d" % (found.get("of") or found["count"]))
         else:
             said.set_text("")
 

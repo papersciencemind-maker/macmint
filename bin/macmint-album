@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""macmint-album — the pictures of a shared online album, kept in a folder for the picture frames.
+"""macmint-album — a shared online album for the picture frames: a few of its pictures at a time.
 
-  macmint-album LINK          fetch what is new (does nothing when fetched in the last 6 hours)
-  macmint-album LINK --now    fetch now
+  macmint-album LINK          take a few others (does nothing within 20 minutes of the last time)
+  macmint-album LINK --now    take them now
+
+The album is not copied: no more than 20 of its pictures are held at a time, picked at random, and they
+give way to others as time goes by.
 
 LINK is the share link of a Google Photos album (https://photos.app.goo.gl/… or https://photos.google.com/share/…).
 Only that page and its pictures are asked for, without signing in. Google offers no interface for shared
 albums, so the pictures are read off the page itself: should Google change the page, this stops finding them.
 """
-import fcntl, hashlib, json, os, re, sys, time, urllib.parse, urllib.request
+import fcntl, hashlib, json, os, random, re, sys, time, urllib.parse, urllib.request
 
 LINK = re.compile(r"https://(photos\.app\.goo\.gl/[A-Za-z0-9_-]+|photos\.google\.com/share/[A-Za-z0-9_\-/]+(\?[A-Za-z0-9_=&%-]*)?)")
 PHOTO = re.compile(r'\["(https://lh3\.googleusercontent\.com/(?:pw/)?[A-Za-z0-9_-]{40,})",(\d+),(\d+)')
-MOST, PAGE_BYTES, PICTURE_BYTES, FRESH = 200, 12 << 20, 20 << 20, 6 * 3600
+MOST, HELD, PAGE_BYTES, PICTURE_BYTES, FRESH = 1000, 20, 12 << 20, 20 << 20, 20 * 60
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "macmint", "albums")
 
 
@@ -74,8 +77,8 @@ def sync(link, now=False):
             note(where, count=last.get("count", 0), error=trouble)
             print(trouble, file=sys.stderr)
             return 1
-        kept = set()
-        for url in found:
+        kept, total = set(), len(found)
+        for url in random.sample(found, min(HELD, total)):
             name = hashlib.md5(url.encode()).hexdigest() + ".jpg"
             path = os.path.join(where, name)
             if not os.path.exists(path):
@@ -89,12 +92,12 @@ def sync(link, now=False):
                     f.write(data)
                 os.replace(path + ".part", path)
             kept.add(name)
-            note(where, count=len(kept), of=len(found), busy=True)
+            note(where, count=len(kept), of=total, busy=True)
         if kept:                # pictures taken out of the album go from here too
             for name in os.listdir(where):
                 if name.endswith((".jpg", ".part")) and name not in kept:
                     os.remove(os.path.join(where, name))
-        note(where, count=len(kept), of=len(found))
+        note(where, count=len(kept), of=total)
         print(len(kept))
         return 0 if kept else 1
 
