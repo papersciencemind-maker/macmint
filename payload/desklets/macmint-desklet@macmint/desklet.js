@@ -13,22 +13,26 @@ const St = imports.gi.St;
 const Desklet = imports.ui.desklet;
 const PopupMenu = imports.ui.popupMenu;
 const Util = imports.misc.util;
+const DeskletManager = imports.ui.deskletManager;
+
+const ALL = new Set();              // every MacMint desklet on the desktop, for lining them up
 
 const CONF = GLib.build_filenamev([GLib.get_user_config_dir(), "macmint"]);
 const STORE = GLib.build_filenamev([CONF, "desklets.json"]);
 const OLD_SIZES = {s: 0.8, m: 1, l: 1.35};
-const MARGIN = 26;                  // room round a card for its shadow
+const MARGIN = 26;                  // room round a card for its shadow: the same at every size, so cards line up
+const GAP = 16, NEAR = 22;          // between cards set side by side; how close counts as meant
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]];     // Media Deck's glass edge
 const WORDS = {
-    en: {choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today",
+    en: {choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing",
          sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
-    vi: {choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay",
+    vi: {choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát",
          sky: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"]},
-    ja: {choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日",
+    ja: {choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません",
          sky: ["快晴", "晴れ時々曇り", "曇り", "霧", "霧雨", "雨", "雪", "雷雨"]},
-    zh: {choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天",
+    zh: {choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放",
          sky: ["晴", "多云", "阴", "雾", "毛毛雨", "雨", "雪", "雷雨"]},
-    ko: {choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘",
+    ko: {choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음",
          sky: ["맑음", "구름 조금", "흐림", "안개", "이슬비", "비", "눈", "뇌우"]},
 };
 
@@ -320,7 +324,64 @@ class MacMintDesklet extends Desklet.Desklet {
         let item = new PopupMenu.PopupMenuItem("MacMint Settings…");
         item.connect("activate", () => Util.spawnCommandLine("macmint-settings --desklets"));
         this._menu.addMenuItem(item);
+        ALL.add(this);
         this.build();
+        if (this._draggable)
+            this.watch(this._draggable, "drag-end", () => GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this.align();
+                return GLib.SOURCE_REMOVE;
+            }));
+    }
+
+    edge() {
+        return Math.round(MARGIN * this.s);
+    }
+
+    // the card itself on the screen, without the room for its shadow
+    rect() {
+        let [ax, ay] = this.actor.get_position();
+        let [tx, ty] = this.actor.get_transformed_position();
+        let [bx, by] = this.back.get_transformed_position();
+        return {x: Math.round(ax + bx - tx) + this.edge(), y: Math.round(ay + by - ty) + this.edge(),
+                w: this.px(this.w), h: this.px(this.h)};
+    }
+
+    others() {
+        return [...ALL].filter(d => d !== this && !d.gone && d.back).map(d => d.rect());
+    }
+
+    // dropped near another card or a side of the screen: set in line with it
+    align() {
+        if (this.gone || !global.settings.get_boolean("desklet-snap"))
+            return;
+        let me = this.rect(), gap = Math.round(GAP * this.s);
+        // Cinnamon's own grid has already moved the drop by up to one of its steps: reach past that
+        let near = Math.max(NEAR, global.settings.get_int("desklet-snap-interval") + 6) * this.s;
+        let screen = global.display.get_current_monitor();
+        let area = global.display.get_monitor_geometry(screen);
+        let xs = [area.x + gap, area.x + area.width - gap - me.w], ys = [area.y + area.height - gap - me.h];
+        for (let o of this.others()) {
+            xs.push(o.x, o.x + o.w - me.w, o.x + o.w + gap, o.x - gap - me.w);
+            ys.push(o.y, o.y + o.h - me.h, o.y + o.h + gap, o.y - gap - me.h);
+        }
+        let shift = (from, to) => to.reduce((best, v) =>
+            Math.abs(v - from) <= near && (!best || Math.abs(v - from) < Math.abs(best)) ? v - from : best, 0);
+        let dx = shift(me.x, xs), dy = shift(me.y, ys);
+        if (dx || dy)
+            this.place(Math.round(this.actor.x + dx), Math.round(this.actor.y + dy));
+    }
+
+    place(x, y) {
+        this.actor.set_position(x, y);
+        // Cinnamon loads a desklet anew when its saved place differs from what it remembers: tell it first
+        for (let known of DeskletManager.definitions || [])
+            if (String(known.desklet_id) === this.id && known.uuid === this.metadata.uuid)
+                known.x = x, known.y = y;
+        let list = global.settings.get_strv("enabled-desklets").map(entry => {
+            let parts = entry.split(":");
+            return parts[0] === this.metadata.uuid && parts[1] === this.id ? [parts[0], parts[1], x, y].join(":") : entry;
+        });
+        global.settings.set_strv("enabled-desklets", list);
     }
 
     watch(object, signal, callback) {
@@ -329,6 +390,7 @@ class MacMintDesklet extends Desklet.Desklet {
 
     on_desklet_removed() {
         this.gone = true;
+        ALL.delete(this);
         for (let name of ["timer", "pending", "look_timer", "look_every", "resizing"])
             if (this[name])
                 GLib.source_remove(this[name]);
@@ -366,7 +428,7 @@ class MacMintDesklet extends Desklet.Desklet {
     darkBehind() {
         let c = this.c;
         let [x, y] = this.actor.get_position();
-        let behind = brightness(x + this.px(MARGIN), y + this.px(MARGIN), this.px(this.w), this.px(this.h));
+        let behind = brightness(x + this.edge(), y + this.edge(), this.px(this.w), this.px(this.h));
         if (behind === null)
             return c.dark;
         let tint = this.look === "glass" ? this.tint : 0;
@@ -405,7 +467,7 @@ class MacMintDesklet extends Desklet.Desklet {
         // each kind: how it is drawn, and its size before scaling
         let kinds = {clock: ["clockFace", 320, 190], analog: ["analogFace", 230, 230], calendar: ["calendarFace", 290, 300],
                      system: ["systemFace", 350, 180], weather: ["weatherFace", 340, 336], photo: ["photoFace", 320, 220],
-                     note: ["noteFace", 300, 150]};
+                     note: ["noteFace", 300, 150], media: ["mediaFace", 380, 150]};
         this.type = kinds[o.type] ? o.type : "clock";
         let [face, w, h] = kinds[this.type];
         this.w = w;
@@ -439,25 +501,25 @@ class MacMintDesklet extends Desklet.Desklet {
     fit(w, h) {
         this.w = w;
         this.h = h;
-        let W = this.px(w + 2 * MARGIN), H = this.px(h + 2 * MARGIN);
+        let W = this.px(w) + 2 * this.edge(), H = this.px(h) + 2 * this.edge();
         this.root.set_size(W, H);
         this.back.set_size(W, H);
         this.back.queue_repaint();
-        this.holder.set_position(this.px(MARGIN), this.px(MARGIN));
+        this.holder.set_position(this.edge(), this.edge());
         this.holder.set_size(this.px(w), this.px(h));
         let [right, bottom, corner] = this.grips;
-        right.set_position(this.px(MARGIN + w) - 8 * this.s, this.px(MARGIN + 20));
+        right.set_position((this.edge() + this.px(w)) - 8 * this.s, (this.edge() + this.px(20)));
         right.set_size(16 * this.s, this.px(h - 40));
-        bottom.set_position(this.px(MARGIN + 20), this.px(MARGIN + h) - 8 * this.s);
+        bottom.set_position((this.edge() + this.px(20)), (this.edge() + this.px(h)) - 8 * this.s);
         bottom.set_size(this.px(w - 40), 16 * this.s);
-        corner.set_position(this.px(MARGIN + w) - 26 * this.s, this.px(MARGIN + h) - 26 * this.s);
+        corner.set_position((this.edge() + this.px(w)) - 26 * this.s, (this.edge() + this.px(h)) - 26 * this.s);
         corner.set_size(30 * this.s, 30 * this.s);
     }
 
     paintBack() {
         let cr = this.back.get_context();
         let [W, H] = this.back.get_surface_size();
-        let c = this.c, m = this.px(MARGIN), w = this.px(this.w), h = this.px(this.h);
+        let c = this.c, m = this.edge(), w = this.px(this.w), h = this.px(this.h);
         let r = this.px(Math.max(c.radius * 1.3, 10) * (c.radius ? 1 : 0));
         let outline = (inset) => shapePath(cr, m + inset, m + inset, w - 2 * inset, h - 2 * inset, Math.max(0, r - inset), c.squircle);
         if (this.look !== "clear" || this.type === "photo") {
@@ -581,18 +643,36 @@ class MacMintDesklet extends Desklet.Desklet {
     drag(way) {
         let [x0, y0] = global.get_pointer();
         let start = this.k, width = this.px(this.w), height = this.px(this.h), k = start;
-        this.root.set_pivot_point(0, 0);
+        let me = this.rect(), others = this.others(), near = 14 * this.s;
+        // the card's top left corner stays where it is while the rest grows
+        this.root.set_pivot_point(this.edge() / this.root.width, this.edge() / this.root.height);
         // the pointer is asked for: over the desktop's own window no events reach Cinnamon
         this.resizing = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
             let [x, y, mods] = global.get_pointer();
             let dx = (width + x - x0) / width, dy = (height + y - y0) / height;
-            k = Math.max(0.5, Math.min(2.5, start * (way === "x" ? dx : way === "y" ? dy : Math.max(dx, dy))));
+            k = start * (way === "x" ? dx : way === "y" ? dy : Math.max(dx, dy));
+            if (global.settings.get_boolean("desklet-snap")) {
+                // the size at which the right or the bottom edge meets that of another card
+                let fits = [], reach = near;
+                for (let o of others) {
+                    if (way !== "y")
+                        for (let right of [o.x + o.w, o.x - Math.round(GAP * this.s)])
+                            fits.push([Math.abs(me.x + width * k / start - right), start * (right - me.x) / width]);
+                    if (way !== "x")
+                        for (let bottom of [o.y + o.h, o.y - Math.round(GAP * this.s)])
+                            fits.push([Math.abs(me.y + height * k / start - bottom), start * (bottom - me.y) / height]);
+                }
+                for (let [off, fit] of fits)
+                    if (off <= reach)
+                        reach = off, k = fit;
+            }
+            k = Math.max(0.5, Math.min(2.5, k));
             this.root.set_scale(k / start, k / start);
             if (mods & Clutter.ModifierType.BUTTON1_MASK)
                 return GLib.SOURCE_CONTINUE;
             this.resizing = 0;
             global.unset_cursor();
-            this.keep({scale: Math.round(k * 100) / 100});
+            this.keep({scale: Math.round(k * 1000) / 1000});
             this.build();
             return GLib.SOURCE_REMOVE;
         });
@@ -1009,6 +1089,161 @@ class MacMintDesklet extends Desklet.Desklet {
             at += 1 + Math.floor(Math.random() * Math.max(1, files.length - 1));
             load();
         });
+    }
+
+    mediaFace() {
+        let c = this.c, bus = Gio.DBus.session, box = this.box;
+        let say = words(), size = 106, player = null, shown = "", art = null, artOf = "", at = 0, length = 0;
+        let row = new St.BoxLayout({style: `padding: 0 ${this.css(22)}px; spacing: ${this.css(16)}px;`});
+        let cover = this.canvas(size, size, (cr, w, h) => {
+            shapePath(cr, 0, 0, w, h, c.radius ? this.px(18) : 0, c.squircle);
+            if (art) {
+                cr.clip();
+                Gdk.cairo_set_source_pixbuf(cr, art, (w - art.get_width()) / 2, (h - art.get_height()) / 2);
+                cr.paint();
+            } else {
+                cr.setSourceRGBA(...rgb(this.ink), 0.1);
+                cr.fill();
+                cr.setSourceRGBA(...rgb(c.accent), 1);
+                cr.setLineCap(Cairo.LineCap.ROUND);
+                cr.setLineWidth(w * 0.055);
+                [0.22, 0.42, 0.3, 0.16].forEach((tall, i) => {
+                    let x = w * (0.32 + 0.12 * i);
+                    cr.moveTo(x, h * (0.5 - tall / 2));
+                    cr.lineTo(x, h * (0.5 + tall / 2));
+                    cr.stroke();
+                });
+            }
+        });
+        row.add_child(cover);
+        let side = new St.BoxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER, style: `spacing: ${this.css(4)}px;`});
+        let wide = this.w - 44 - 16 - size;
+        let line = (words_, big, colour, weight) => {
+            let label = this.text(words_, big, colour, weight);
+            label.x_align = Clutter.ActorAlign.START;
+            label.clutter_text.ellipsize = 3;           // here a long title is cut short
+            label.width = this.px(wide);
+            side.add_child(label);
+            return label;
+        };
+        let title = line(say.quiet, 17, this.ink, "bold");
+        let artist = line("", 13, this.faint);
+        let bar = this.canvas(wide, 5, (cr, w, h) => {
+            cr.setLineCap(Cairo.LineCap.ROUND);
+            cr.setLineWidth(h);
+            cr.setSourceRGBA(...rgb(this.ink), 0.18);
+            cr.moveTo(h / 2, h / 2);
+            cr.lineTo(w - h / 2, h / 2);
+            cr.stroke();
+            if (length > 0) {
+                cr.setSourceRGBA(...rgb(c.accent), 1);
+                cr.moveTo(h / 2, h / 2);
+                cr.lineTo(h / 2 + (w - h) * Math.max(0, Math.min(1, at / length)), h / 2);
+                cr.stroke();
+            }
+        });
+        side.add_child(new St.Bin({child: bar, x_align: St.Align.START, style: `padding: ${this.css(5)}px 0;`}));
+        let keys = new St.BoxLayout({x_align: Clutter.ActorAlign.CENTER, style: `spacing: ${this.css(18)}px;`});
+        let button = (name, big, method) => {
+            let image = new St.Icon({icon_name: name, icon_type: St.IconType.SYMBOLIC, icon_size: Math.round(big * this.k),
+                                     style: `color: ${this.ink};`});
+            let b = new St.Button({child: image, reactive: true});
+            b.connect("clicked", () => {
+                if (player)
+                    bus.call(player, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", method, null, null,
+                             Gio.DBusCallFlags.NONE, 1000, null, null);
+                this.poll();
+            });
+            keys.add_child(b);
+            return image;
+        };
+        button("media-skip-backward-symbolic", 18, "Previous");
+        let play = button("media-playback-start-symbolic", 26, "PlayPause");
+        button("media-skip-forward-symbolic", 18, "Next");
+        side.add_child(keys);
+        row.add_child(side);
+        this.box.add_child(row);
+
+        let load = url => {
+            if (url === artOf)
+                return;
+            artOf = url;
+            art = null;
+            cover.queue_repaint();
+            let read = path => {
+                try {
+                    if (url === artOf) {
+                        let side_ = this.px(size);
+                        let [, fw, fh] = GdkPixbuf.Pixbuf.get_file_info(path);
+                        let k = Math.max(side_ / fw, side_ / fh);
+                        art = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, Math.ceil(fw * k), Math.ceil(fh * k), true);
+                        cover.queue_repaint();
+                    }
+                } catch (e) {
+                }
+            };
+            if (/^file:\/\//.test(url))
+                read(Gio.File.new_for_uri(url).get_path());
+            else if (/^https?:\/\//.test(url)) {      // the player's own address of the cover
+                let kept = GLib.build_filenamev([GLib.get_user_cache_dir(), "macmint",
+                    "art-" + GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, url, -1)]);
+                if (GLib.file_test(kept, GLib.FileTest.EXISTS))
+                    return read(kept);
+                GLib.mkdir_with_parents(GLib.path_get_dirname(kept), 0o700);
+                try {
+                    Gio.Subprocess.new(["wget", "-q", "--timeout=15", "--tries=1", "-O", kept, url], Gio.SubprocessFlags.NONE)
+                        .wait_async(null, () => read(kept));
+                } catch (e) {
+                    global.logError(e);
+                }
+            }
+        };
+        let alive = () => !this.gone && box === this.box;
+        let show = found => {
+            let data = found ? found.data : null, meta = data && data.Metadata || {};
+            player = found ? found.name : null;
+            at = data ? Number(found.position || 0) : 0;
+            length = Number(meta["mpris:length"] || 0);
+            let now = JSON.stringify([player, data && data.PlaybackStatus, meta["xesam:title"], meta["xesam:artist"], meta["mpris:artUrl"]]);
+            if (now !== shown) {
+                shown = now;
+                title.set_text(String(meta["xesam:title"] || (data ? found.name.split(".")[3] : say.quiet)));
+                artist.set_text([].concat(meta["xesam:artist"] || []).join(", "));
+                play.icon_name = data && data.PlaybackStatus === "Playing" ? "media-playback-pause-symbolic"
+                                                                           : "media-playback-start-symbolic";
+                load(String(meta["mpris:artUrl"] || ""));
+            }
+            bar.queue_repaint();
+        };
+        // every player is asked, without waiting on any: the one playing is shown, else one paused
+        let ask = (name, path, iface, method, args, then) =>
+            bus.call(name, path, iface, method, args, null, Gio.DBusCallFlags.NONE, 1500, null, (b, result) => {
+                let out = null;
+                try {
+                    out = b.call_finish(result).recursiveUnpack();
+                } catch (e) {
+                }
+                if (alive())
+                    then(out);
+            });
+        this.poll = () => ask("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", null, out => {
+            let names = (out ? out[0] : []).filter(n => n.startsWith("org.mpris.MediaPlayer2.")), left = names.length, found = [];
+            if (!left)
+                return show(null);
+            for (let name of names)
+                ask(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "GetAll",
+                    new GLib.Variant("(s)", ["org.mpris.MediaPlayer2.Player"]), got => {
+                        if (got)
+                            found.push({name: name, data: got[0], position: got[0].Position});
+                        if (--left)
+                            return;
+                        let rank = f => f.data.PlaybackStatus === "Playing" ? 0 : f.name === player ? 1 :
+                                        f.data.PlaybackStatus === "Paused" ? 2 : 3;
+                        show(found.sort((a, b) => rank(a) - rank(b))[0] || null);
+                    });
+        });
+        this.poll();
+        this.every(1, this.poll);
     }
 
     noteFace() {

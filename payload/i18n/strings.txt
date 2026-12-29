@@ -5921,3 +5921,27 @@ Desklet:
 デスクレット: 
 桌面组件: 
 데스클릿: 
+
+Accent colour
+Màu nhấn
+アクセントカラー
+强调色
+강조 색상
+
+My own
+Tự chọn
+カスタム
+自定义
+직접 선택
+
+Colour of the bars
+Màu cột sóng
+バーの色
+音柱颜色
+막대 색상
+
+Nothing playing
+Không có gì đang phát
+再生していません
+未在播放
+재생 중인 항목 없음

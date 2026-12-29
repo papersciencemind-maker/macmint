@@ -1831,7 +1831,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 "visualizer_shape": "square" if saved.get("visualizer_shape") == "square" else "round",
                 "visualizer_width": saved.get("visualizer_width") or 6,
                 "visualizer_height": saved.get("visualizer_height") or 90,
-                "visualizer_size": saved.get("visualizer_size") or 320}
+                "visualizer_size": saved.get("visualizer_size") or 320,
+                "visualizer_color": saved.get("visualizer_color") if re.fullmatch("#[0-9a-fA-F]{6}", str(saved.get("visualizer_color"))) else ""}
 
     def board_write(self, **change):
         now = {**self.board_read(), **change}
@@ -1879,11 +1880,26 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         shapes, shape, shaped = self.segmented([("round", "Round"), ("square", "Square")], now["visualizer_shape"])
         for b in shaped.values():
             b.connect("toggled", lambda w: w.get_active() and self.board_write(visualizer_shape=shape()))
+        inks, ink, inked = self.segmented([("accent", "Accent colour"), ("custom", "My own")],
+                                          "custom" if now["visualizer_color"] else "accent")
+        start = Gdk.RGBA(); start.parse(now["visualizer_color"] or "#0a84ff")
+        picker = Gtk.ColorButton(rgba=start, sensitive=bool(now["visualizer_color"]))
+
+        def painted(*_):
+            own = ink() == "custom"
+            picker.set_sensitive(own)
+            c = picker.get_rgba()
+            self.board_write(visualizer_color="#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue)) if own else "")
+        picker.connect("color-set", painted)
+        for b in inked.values():
+            b.connect("toggled", lambda w: w.get_active() and painted())
+        colour = Gtk.Box(spacing=8); colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
         fold, self._fold = getattr(self, "_fold", False), False
         self.card(holder, [self.row("Tabs and cards", edit, "Name your own tabs and put on them what you like: pictures, calendar, music, notes"),
                            self.row("Music bars on the desktop", self.board_switch, "Under your windows · they move with what the speakers play"),
                            self.row("Where", places, "One or more: the edges of the screen, or a ring in the middle"),
                            self.row("Ends of the bars", shapes),
+                           self.row("Colour of the bars", colour),
                            self.row("Thickness", slider("visualizer_width", 2, 30, 1), "Thicker bars stand further apart, so there are fewer"),
                            self.row("Height of the bars", slider("visualizer_height", 30, 300, 5)),
                            self.row("Size of the ring", slider("visualizer_size", 120, 700, 10))])

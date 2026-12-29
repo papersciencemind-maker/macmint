@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, "..", "desklets", UUID)
 PREVIEWS = os.path.join(HERE, "..", "desklets", "previews")
 KINDS = [("clock", "Digital clock"), ("analog", "Clock with hands"), ("calendar", "Calendar"), ("system", "System load"),
-         ("weather", "Weather"), ("photo", "Picture frame"), ("note", "Note")]
+         ("weather", "Weather"), ("media", "Now playing"), ("photo", "Picture frame"), ("note", "Note")]
 
 
 def store_path():
