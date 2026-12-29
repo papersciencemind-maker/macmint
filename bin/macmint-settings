@@ -4578,7 +4578,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.saves_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.saves_box.pack_start(srow, False, False, 0); self.saves_box.pack_start(self.saves_list, False, False, 0)
         self.card(box, [self.saves_box])
-        note = Gtk.Label(label="A saved setup keeps your theme, fonts, menu bar, dock, wallpaper choice and every MacMint option, so you can switch back in one click.", xalign=0, wrap=True)
+        note = Gtk.Label(label="A saved setup keeps your theme, fonts, menu bar, dock, wallpaper, desklets, dashboard, touchpad and lock screen choices. Pictures and videos themselves are not copied.", xalign=0, wrap=True)
         note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
         self.fill_saves()
         self.section(box, "Reset")
@@ -4613,20 +4613,45 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             h = Gtk.Box(spacing=8); h.set_margin_top(4)
             v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             v.pack_start(Gtk.Label(label=n, xalign=0), False, False, 0)
-            d = Gtk.Label(label=created[:16].replace("T", "  "), xalign=0); d.get_style_context().add_class("mm-sub")
+            d = Gtk.Label(label="   ·   ".join([created[:16].replace("T", "  ")] + [(i18n.tr if i18n else str)(f) for f in self.setup_facts(n)]), xalign=0)
+            d.get_style_context().add_class("mm-sub")
             v.pack_start(d, False, False, 0)
             h.pack_start(v, True, True, 0)
             rb = Gtk.Button(label="Restore"); rb.get_style_context().add_class("mm-soft")
             db = Gtk.Button(label="Delete"); db.get_style_context().add_class("mm-soft")
+            ub = Gtk.Button(label="Update"); ub.get_style_context().add_class("mm-soft")
+            ub.set_tooltip_text("Save the current setup under this name again")
+            ub.connect("clicked", lambda _b, n=n: (self.save_name.set_text(n), self.on_save_setup()))
             rb.connect("clicked", lambda _b, n=n: self.on_restore_setup(n))
             db.connect("clicked", lambda _b, n=n: self.on_delete_setup(n))
-            h.pack_end(db, False, False, 0); h.pack_end(rb, False, False, 0)
+            h.pack_end(db, False, False, 0); h.pack_end(ub, False, False, 0); h.pack_end(rb, False, False, 0)
             self.saves_list.pack_start(h, False, False, 0)
             self.saves_list.pack_start(Gtk.Separator(), False, False, 2)
         if not items:
             l = Gtk.Label(label="Nothing saved yet.", xalign=0); l.get_style_context().add_class("mm-sub")
             self.saves_list.pack_start(l, False, False, 4)
         self.saves_list.show_all()
+
+    def setup_facts(self, name):
+        """A few words on what a saved setup holds, from the choices inside it."""
+        try:
+            with tarfile.open(os.path.join(self.SNAPDIR, name, "files.tar.gz")) as tar:
+                def read(path):
+                    try:
+                        return json.load(tar.extractfile(path))
+                    except (KeyError, ValueError, AttributeError):
+                        return {}
+                c, desk, live = (read(".config/macmint/" + f) for f in ("config.json", "desklets.json", "livewall.json"))
+        except (OSError, tarfile.TarError):
+            return []
+        facts = []
+        if c.get("mode"):
+            facts.append(("Frame, " if c.get("preset") == "frame" else "") + {"light": "Light", "dark": "Dark"}.get(c["mode"], "Auto"))
+        if isinstance(desk, dict) and desk.get("items"):
+            facts.append("Desklets: %d" % len(desk["items"]))
+        if isinstance(live, dict) and live.get("video"):
+            facts.append("Video wallpaper")
+        return facts
 
     def on_save_setup(self):
         name = re.sub(r"\s+", " ", self.save_name.get_text()).strip()

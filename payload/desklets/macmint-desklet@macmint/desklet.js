@@ -1,11 +1,14 @@
 // MacMint desklets: one desklet, several kinds. Which kind an instance is, and its options, are in
-// ~/.config/macmint/desklets.json, which MacMint Settings writes.
+// ~/.config/macmint/desklets.json, which MacMint Settings writes (and this file, when an edge is dragged).
 const Cairo = imports.cairo;
+const Cinnamon = imports.gi.Cinnamon;
 const Clutter = imports.gi.Clutter;
 const Gdk = imports.gi.Gdk;
 const GdkPixbuf = imports.gi.GdkPixbuf;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
+const Pango = imports.gi.Pango;
+const PangoCairo = imports.gi.PangoCairo;
 const St = imports.gi.St;
 const Desklet = imports.ui.desklet;
 const PopupMenu = imports.ui.popupMenu;
@@ -13,9 +16,25 @@ const Util = imports.misc.util;
 
 const CONF = GLib.build_filenamev([GLib.get_user_config_dir(), "macmint"]);
 const STORE = GLib.build_filenamev([CONF, "desklets.json"]);
-const SIZES = {s: 0.8, m: 1, l: 1.35};
-const CHOOSE = {vi: "Chọn nơi trong MacMint Settings", ja: "MacMint Settings で場所を選択", zh: "请在 MacMint Settings 中选择地点",
-                ko: "MacMint Settings에서 위치를 선택하세요", en: "Choose a place in MacMint Settings"};
+const OLD_SIZES = {s: 0.8, m: 1, l: 1.35};
+const MARGIN = 26;                  // room round a card for its shadow
+const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]];     // Media Deck's glass edge
+const WORDS = {
+    en: {choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today",
+         sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
+    vi: {choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay",
+         sky: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"]},
+    ja: {choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日",
+         sky: ["快晴", "晴れ時々曇り", "曇り", "霧", "霧雨", "雨", "雪", "雷雨"]},
+    zh: {choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天",
+         sky: ["晴", "多云", "阴", "雾", "毛毛雨", "雨", "雪", "雷雨"]},
+    ko: {choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘",
+         sky: ["맑음", "구름 조금", "흐림", "안개", "이슬비", "비", "눈", "뇌우"]},
+};
+
+function words() {
+    return WORDS[(GLib.get_language_names()[0] || "en").slice(0, 2)] || WORDS.en;
+}
 
 function readJSON(path) {
     try {
@@ -26,35 +45,98 @@ function readJSON(path) {
     }
 }
 
+function readFile(path) {
+    try {
+        let [ok, data] = GLib.file_get_contents(path);
+        return ok ? imports.byteArray.toString(data) : "";
+    } catch (e) {
+        return "";
+    }
+}
+
 function rgb(hex) {
     return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 }
 
-function css(hex, alpha) {
-    return `rgba(${rgb(hex).map(v => Math.round(v * 255)).join(",")},${alpha})`;
+function rgba(colour, alpha) {
+    return `rgba(${rgb(colour).map(v => Math.round(v * 255)).join(",")},${alpha})`;
 }
 
-// the Frame theme's own colours when it is on, else light or dark with the accent
-function colours() {
+// the Frame theme's own colours when it is on, else light or dark with the accent; and the corners chosen
+function theme() {
     let own = readJSON(GLib.build_filenamev([CONF, "config.json"]));
     let palette = own.preset === "frame" ?
         readJSON(GLib.build_filenamev([GLib.get_user_config_dir(), "framedeck", "palette.json"])) : {};
-    if (palette.surface)
-        return {surface: palette.surface, raised: palette.raised, soft: palette.soft, text: palette.text, dim: palette.dim,
-                accent: palette.accent, on: palette.on_accent};
     let dark = own.mode === "dark";
-    return {surface: dark ? "#1c1c1f" : "#f4f4f6", raised: dark ? "#2a2a2e" : "#ffffff", soft: dark ? "#3a3a40" : "#dcdce2",
-            text: dark ? "#f2f2f4" : "#1d1d1f", dim: dark ? "#a0a0a8" : "#6b6b73",
-            accent: /^#[0-9a-f]{6}$/i.test(own.accent) ? own.accent : "#0a84ff", on: "#ffffff"};
+    let c = palette.surface ?
+        {surface: palette.surface, raised: palette.raised, soft: palette.soft, text: palette.text, dim: palette.dim,
+         accent: palette.accent, on: palette.on_accent, dark: palette.mode === "dark"} :
+        {surface: dark ? "#1c1c1f" : "#f2f2f5", raised: dark ? "#2a2a2f" : "#ffffff", soft: dark ? "#3a3a40" : "#d8d8de",
+         text: dark ? "#f4f4f6" : "#1d1d1f", dim: dark ? "#a0a0a8" : "#6b6b73",
+         accent: /^#[0-9a-f]{6}$/i.test(own.accent) ? own.accent : "#0a84ff", on: "#ffffff", dark: dark};
+    c.squircle = own.squircle !== false;
+    c.radius = Number.isFinite(own.corner_radius) ? Math.max(0, Math.min(40, own.corner_radius)) : 20;
+    return c;
 }
 
-function roundedPath(cr, w, h, r) {
+// a rectangle with round corners, or with the continuous corners of a squircle (as WaveDock and Media Deck draw them)
+function shapePath(cr, x, y, w, h, radius, squircle) {
+    let r = Math.max(0, Math.min(radius * (squircle ? 1.5 : 1), w / 2, h / 2));
+    let e = squircle ? 2 / 3 : 1;
     cr.newSubPath();
-    cr.arc(w - r, r, r, -Math.PI / 2, 0);
-    cr.arc(w - r, h - r, r, 0, Math.PI / 2);
-    cr.arc(r, h - r, r, Math.PI / 2, Math.PI);
-    cr.arc(r, r, r, Math.PI, 1.5 * Math.PI);
+    for (let [cx, cy, sx, sy, back] of [[x + w - r, y + r, 1, -1, true], [x + w - r, y + h - r, 1, 1, false],
+                                        [x + r, y + h - r, -1, 1, true], [x + r, y + r, -1, -1, false]]) {
+        for (let i = 0; i <= 14; i++) {
+            let t = Math.PI / 2 * (back ? 1 - i / 14 : i / 14);
+            cr.lineTo(cx + sx * r * Math.pow(Math.max(0, Math.cos(t)), e), cy + sy * r * Math.pow(Math.max(0, Math.sin(t)), e));
+        }
+    }
     cr.closePath();
+}
+
+// how bright is the wallpaper under a rectangle of the screen (0..1), or null when it cannot be told
+let picture = null;         // [path, time written, pixbuf]
+function brightness(x, y, w, h) {
+    try {
+        let source = Gio.SettingsSchemaSource.get_default().lookup("org.cinnamon.desktop.background", true);
+        if (!source)
+            return null;
+        let settings = new Gio.Settings({schema_id: "org.cinnamon.desktop.background"});
+        let option = settings.get_string("picture-options"), uri = "";
+        if (source.has_key("picture-uri-list")) {          // Cinnamon 6.8
+            let listed = settings.get_value("picture-uri-list").recursiveUnpack();
+            uri = listed.length ? String(listed[0]["picture-uri"] || listed[0].uri || "") : "";
+        }
+        uri = uri || settings.get_string("picture-uri");
+        if (option === "none" || !uri.startsWith("file://"))
+            return null;
+        let path = decodeURIComponent(uri.slice(7));
+        let info = Gio.File.new_for_path(path).query_info("time::modified", Gio.FileQueryInfoFlags.NONE, null);
+        let written = info.get_attribute_uint64("time::modified");
+        if (!picture || picture[0] !== path || picture[1] !== written)
+            picture = [path, written, GdkPixbuf.Pixbuf.new_from_file_at_size(path, 640, 640)];
+        let pb = picture[2], pw = pb.get_width(), ph = pb.get_height();
+        let monitor = global.display.get_monitor_geometry(global.display.get_primary_monitor());
+        let k = option === "centered" ? 1 : option === "scaled" ? Math.min(monitor.width / pw, monitor.height / ph)
+                                                                : Math.max(monitor.width / pw, monitor.height / ph);
+        let left = (monitor.width - pw * k) / 2, top = (monitor.height - ph * k) / 2;
+        let data = pb.get_pixels(), stride = pb.get_rowstride(), n = pb.get_n_channels(), total = 0, count = 0;
+        for (let j = 0; j < 8; j++) {
+            for (let i = 0; i < 16; i++) {
+                let u = Math.floor((x - monitor.x + w * (i + 0.5) / 16 - left) / k);
+                let v = Math.floor((y - monitor.y + h * (j + 0.5) / 8 - top) / k);
+                if (u >= 0 && u < pw && v >= 0 && v < ph) {
+                    let o = v * stride + u * n;
+                    total += 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2];
+                    count++;
+                }
+            }
+        }
+        return count ? total / count / 255 : null;
+    } catch (e) {
+        global.logError(e);
+        return null;
+    }
 }
 
 // EXIF orientation 5 to 8: a camera held upright writes the picture lying down
@@ -113,24 +195,104 @@ function pictures(source) {
     return files;
 }
 
-// Open-Meteo's weather codes, as the icons every theme has
-function sky(code, day) {
-    let night = day ? "" : "-night";
+// Open-Meteo's weather codes: which of the eight skies of WORDS
+function skyOf(code) {
     if (code === 0)
-        return "weather-clear" + night;
+        return 0;
     if (code <= 2)
-        return "weather-few-clouds" + night;
+        return 1;
     if (code === 3)
-        return "weather-overcast";
+        return 2;
     if (code <= 48)
-        return "weather-fog";
+        return 3;
     if (code >= 95)
-        return "weather-storm";
+        return 7;
     if ((code >= 71 && code <= 77) || code === 85 || code === 86)
-        return "weather-snow";
-    if (code >= 80)
-        return "weather-showers-scattered";
-    return "weather-showers";
+        return 6;
+    return code <= 57 ? 4 : 5;
+}
+
+// the sky in colour, drawn: the theme's symbolic icons are all one grey
+function drawSky(cr, size, kind, day, ink) {
+    let disc = (x, y, r) => {
+        cr.newSubPath();
+        cr.arc(x * size, y * size, r * size, 0, 2 * Math.PI);
+    };
+    let sun = (x, y, r) => {
+        cr.setSourceRGBA(1, 0.76, 0.18, 1);
+        disc(x, y, r);
+        cr.fill();
+        cr.setLineWidth(size * 0.055);
+        cr.setLineCap(Cairo.LineCap.ROUND);
+        for (let i = 0; i < 8; i++) {
+            let a = i * Math.PI / 4;
+            cr.moveTo((x + Math.cos(a) * r * 1.4) * size, (y + Math.sin(a) * r * 1.4) * size);
+            cr.lineTo((x + Math.cos(a) * r * 1.75) * size, (y + Math.sin(a) * r * 1.75) * size);
+            cr.stroke();
+        }
+    };
+    let moon = (x, y, r) => {
+        cr.setSourceRGBA(0.99, 0.86, 0.46, 1);
+        cr.newSubPath();
+        cr.arc(x * size, y * size, r * size, 0.35 * Math.PI, 1.65 * Math.PI);
+        cr.arcNegative((x + r * 0.72) * size, y * size, r * 0.82 * size, 1.45 * Math.PI, 0.55 * Math.PI);
+        cr.fill();
+    };
+    let cloud = (x, y, k, grey) => {
+        let shade = new Cairo.LinearGradient(0, (y - 0.25 * k) * size, 0, (y + 0.2 * k) * size);
+        shade.addColorStopRGBA(0, grey ? 0.82 : 1, grey ? 0.85 : 1, grey ? 0.9 : 1, 1);
+        shade.addColorStopRGBA(1, grey ? 0.6 : 0.8, grey ? 0.65 : 0.85, grey ? 0.73 : 0.93, 1);
+        cr.setSource(shade);
+        disc(x - 0.2 * k, y + 0.04 * k, 0.16 * k);
+        disc(x + 0.02 * k, y - 0.07 * k, 0.24 * k);
+        disc(x + 0.24 * k, y + 0.05 * k, 0.15 * k);
+        cr.rectangle((x - 0.2 * k) * size, (y + 0.04 * k) * size, 0.44 * k * size, 0.16 * k * size);
+        cr.fill();
+    };
+    let body = day ? sun : moon;
+    if (kind === 0) {
+        body(0.5, 0.5, 0.26);
+    } else if (kind === 1) {
+        body(0.64, 0.35, 0.19);
+        cloud(0.43, 0.62, 1, false);
+    } else if (kind === 2) {
+        cloud(0.62, 0.38, 0.8, true);
+        cloud(0.44, 0.6, 1.05, false);
+    } else if (kind === 3) {
+        cloud(0.5, 0.36, 0.95, true);
+        cr.setSourceRGBA(...rgb(ink), 0.6);
+        cr.setLineWidth(size * 0.06);
+        cr.setLineCap(Cairo.LineCap.ROUND);
+        for (let [y, a, b] of [[0.68, 0.2, 0.74], [0.82, 0.3, 0.84]]) {
+            cr.moveTo(a * size, y * size);
+            cr.lineTo(b * size, y * size);
+            cr.stroke();
+        }
+    } else {
+        cloud(0.5, 0.4, 1.05, kind === 5 || kind === 7);
+        cr.setLineCap(Cairo.LineCap.ROUND);
+        if (kind === 6) {
+            cr.setSourceRGBA(0.66, 0.86, 1, 1);
+            for (let [x, y] of [[0.32, 0.74], [0.5, 0.86], [0.68, 0.74]]) {
+                disc(x, y, 0.045);
+                cr.fill();
+            }
+        } else if (kind === 7) {
+            cr.setSourceRGBA(1, 0.76, 0.18, 1);
+            cr.moveTo(0.54 * size, 0.58 * size);
+            for (let [x, y] of [[0.4, 0.78], [0.5, 0.78], [0.44, 0.96], [0.64, 0.72], [0.53, 0.72], [0.62, 0.58]])
+                cr.lineTo(x * size, y * size);
+            cr.fill();
+        } else {
+            cr.setSourceRGBA(0.29, 0.66, 1, 1);
+            cr.setLineWidth(size * (kind === 4 ? 0.045 : 0.065));
+            for (let x of [0.34, 0.5, 0.66]) {
+                cr.moveTo(x * size, 0.7 * size);
+                cr.lineTo((x - 0.07) * size, (kind === 4 ? 0.8 : 0.9) * size);
+                cr.stroke();
+            }
+        }
+    }
 }
 
 class MacMintDesklet extends Desklet.Desklet {
@@ -138,7 +300,8 @@ class MacMintDesklet extends Desklet.Desklet {
         super(metadata, id);
         this.id = String(id);
         this.setHeader("MacMint");
-        this.timer = 0;
+        this.timer = this.pending = this.look_timer = this.resizing = 0;
+        this.signals = [];
         this.monitors = [];
         for (let path of [STORE, GLib.build_filenamev([CONF, "config.json"]),
                           GLib.build_filenamev([GLib.get_user_config_dir(), "framedeck", "palette.json"])]) {
@@ -146,18 +309,33 @@ class MacMintDesklet extends Desklet.Desklet {
             monitor.connect("changed", () => this.soon());
             this.monitors.push(monitor);
         }
+        // the letters of a clear or glass card follow what is behind it: moved, or another wallpaper
+        this.watch(this.actor, "notify::x", () => this.lookSoon());
+        this.watch(this.actor, "notify::y", () => this.lookSoon());
+        this.watch(new Gio.Settings({schema_id: "org.cinnamon.desktop.background"}), "changed", () => this.lookSoon());
+        this.look_every = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 20, () => {
+            this.lookBehind();
+            return GLib.SOURCE_CONTINUE;
+        });
         let item = new PopupMenu.PopupMenuItem("MacMint Settings…");
         item.connect("activate", () => Util.spawnCommandLine("macmint-settings --desklets"));
         this._menu.addMenuItem(item);
         this.build();
     }
 
+    watch(object, signal, callback) {
+        this.signals.push([object, object.connect(signal, callback)]);
+    }
+
     on_desklet_removed() {
         this.gone = true;
-        for (let name of ["timer", "pending"])
+        for (let name of ["timer", "pending", "look_timer", "look_every", "resizing"])
             if (this[name])
                 GLib.source_remove(this[name]);
-        this.timer = this.pending = 0;
+        this.timer = this.pending = this.look_timer = this.look_every = this.resizing = 0;
+        for (let [object, id] of this.signals)
+            object.disconnect(id);
+        this.signals = [];
         for (let monitor of this.monitors)
             monitor.cancel();
     }
@@ -166,12 +344,38 @@ class MacMintDesklet extends Desklet.Desklet {
     soon() {
         if (this.pending || this.gone)
             return;
-        this.pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+        this.pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
             this.pending = 0;
-            if (JSON.stringify([this.options(), colours()]) !== this.built)
+            if (!this.resizing && JSON.stringify([this.options(), theme()]) !== this.built)
                 this.build();
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    lookSoon() {
+        if (this.look_timer || this.gone)
+            return;
+        this.look_timer = GLib.timeout_add(GLib.PRIORITY_LOW, 350, () => {
+            this.look_timer = 0;
+            this.lookBehind();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // white letters or black ones: what is behind, with the glass's tint over it
+    darkBehind() {
+        let c = this.c;
+        let [x, y] = this.actor.get_position();
+        let behind = brightness(x + this.px(MARGIN), y + this.px(MARGIN), this.px(this.w), this.px(this.h));
+        if (behind === null)
+            return c.dark;
+        let tint = this.look === "glass" ? this.tint : 0;
+        return behind * (1 - tint) + (c.dark ? 0.11 : 0.96) * tint < 0.58;
+    }
+
+    lookBehind() {
+        if (!this.gone && !this.resizing && this.look !== "card" && this.type !== "photo" && this.darkBehind() !== this.onDark)
+            this.build();
     }
 
     options() {
@@ -192,95 +396,328 @@ class MacMintDesklet extends Desklet.Desklet {
         if (this.timer)
             GLib.source_remove(this.timer);
         this.timer = 0;
-        let o = this.options(), c = colours();
+        let o = this.options(), c = theme();
         this.built = JSON.stringify([o, c]);
         this.o = o;
         this.c = c;
-        this.k = SIZES[o.size] || 1;
+        this.k = Math.max(0.5, Math.min(2.5, Number.isFinite(o.scale) ? o.scale : OLD_SIZES[o.size] || 1));
         this.s = global.ui_scale;
-        this.clear = o.look === "clear";
-        this.ink = this.clear ? "#ffffff" : c.text;
-        this.faint = this.clear ? "#e6e6ea" : c.dim;
-        let kinds = {clock: "clockFace", analog: "analogFace", calendar: "calendarFace", system: "systemFace",
-                     weather: "weatherFace", photo: "photoFace", note: "noteFace"};
-        let type = kinds[o.type] ? o.type : "clock";
+        // each kind: how it is drawn, and its size before scaling
+        let kinds = {clock: ["clockFace", 320, 190], analog: ["analogFace", 230, 230], calendar: ["calendarFace", 290, 300],
+                     system: ["systemFace", 350, 180], weather: ["weatherFace", 340, 336], photo: ["photoFace", 320, 220],
+                     note: ["noteFace", 300, 150]};
+        this.type = kinds[o.type] ? o.type : "clock";
+        let [face, w, h] = kinds[this.type];
+        this.w = w;
+        this.h = h;
+        this.look = ["card", "glass", "clear"].indexOf(o.look) >= 0 ? o.look : "card";
+        this.tint = Math.max(0, Math.min(100, Number.isFinite(o.tint) ? o.tint : 14)) / 100;
+        this.art = null;
+
+        let look = this.look === "card" || this.type === "photo" ? null : this.darkBehind();
+        this.onDark = look;
+        this.ink = look === null ? c.text : look ? "#ffffff" : "#1c1c1e";
+        this.faint = look === null ? c.dim : this.ink;
+        this.faintness = look === null ? 1 : 0.72;
+        this.shade = look === null ? "" : look ? " text-shadow: 0px 1px 3px rgba(0,0,0,0.6);"
+                                               : " text-shadow: 0px 1px 2px rgba(255,255,255,0.7);";
+
+        this.root = new St.Widget({reactive: true, track_hover: true});
+        this.back = new St.DrawingArea();
+        this.back.connect("repaint", () => this.paintBack());
+        this.root.add_child(this.back);
         this.box = new St.BoxLayout({vertical: true});
-        let k = this.k, alpha = o.look === "glass" ? 0.62 : 0.97;
-        let pad = type === "photo" ? 0 : Math.round(18 * k);
-        let back = this.clear || type === "photo" ? "" :
-            `background-color: ${css(c.surface, alpha)}; border: 1px solid ${css(c.soft, alpha)};`;
-        this.box.set_style(`padding: ${pad}px; border-radius: ${Math.round(24 * k)}px; spacing: ${Math.round(6 * k)}px; ${back}`);
-        this.setContent(this.box);
-        this[kinds[type]]();
+        this.holder = new St.Bin({child: this.box, x_fill: true, y_fill: false, y_align: St.Align.MIDDLE});
+        this.root.add_child(this.holder);
+        this.setContent(this.root);
+        this.handles();
+        this.fit(this.w, this.h);
+        this[face]();
     }
 
-    text(words, size, colour, bold) {
-        let shadow = this.clear ? " text-shadow: 0px 1px 4px rgba(0,0,0,0.75);" : "";
-        return new St.Label({text: words, x_align: Clutter.ActorAlign.CENTER,
-            style: `font-size: ${Math.round(size * this.k)}px; color: ${colour || this.ink};` +
-                   (bold ? " font-weight: bold;" : "") + shadow});
+    // the card's size, in the units before scaling
+    fit(w, h) {
+        this.w = w;
+        this.h = h;
+        let W = this.px(w + 2 * MARGIN), H = this.px(h + 2 * MARGIN);
+        this.root.set_size(W, H);
+        this.back.set_size(W, H);
+        this.back.queue_repaint();
+        this.holder.set_position(this.px(MARGIN), this.px(MARGIN));
+        this.holder.set_size(this.px(w), this.px(h));
+        let [right, bottom, corner] = this.grips;
+        right.set_position(this.px(MARGIN + w) - 8 * this.s, this.px(MARGIN + 20));
+        right.set_size(16 * this.s, this.px(h - 40));
+        bottom.set_position(this.px(MARGIN + 20), this.px(MARGIN + h) - 8 * this.s);
+        bottom.set_size(this.px(w - 40), 16 * this.s);
+        corner.set_position(this.px(MARGIN + w) - 26 * this.s, this.px(MARGIN + h) - 26 * this.s);
+        corner.set_size(30 * this.s, 30 * this.s);
+    }
+
+    paintBack() {
+        let cr = this.back.get_context();
+        let [W, H] = this.back.get_surface_size();
+        let c = this.c, m = this.px(MARGIN), w = this.px(this.w), h = this.px(this.h);
+        let r = this.px(Math.max(c.radius * 1.3, 10) * (c.radius ? 1 : 0));
+        let outline = (inset) => shapePath(cr, m + inset, m + inset, w - 2 * inset, h - 2 * inset, Math.max(0, r - inset), c.squircle);
+        if (this.look !== "clear" || this.type === "photo") {
+            cr.save();                  // the shadow stays outside the card, or it would show through the glass
+            cr.setFillRule(Cairo.FillRule.EVEN_ODD);
+            cr.rectangle(0, 0, W, H);
+            outline(0);
+            cr.clip();
+            for (let i = 1; i < 19; i++) {
+                let grow = this.px(i);
+                shapePath(cr, m - grow, m - grow + this.px(6), w + 2 * grow, h + 2 * grow, r + grow, c.squircle);
+                cr.setSourceRGBA(0, 0, 0, (this.look === "glass" ? 0.014 : 0.02) * (1 - i / 19));
+                cr.fill();
+            }
+            cr.restore();
+        }
+        if (this.type === "photo" && this.art) {
+            cr.save();
+            outline(0);
+            cr.clip();
+            Gdk.cairo_set_source_pixbuf(cr, this.art, m + (w - this.art.get_width()) / 2, m + (h - this.art.get_height()) / 2);
+            cr.paint();
+            cr.restore();
+            outline(0.5);
+            cr.setSourceRGBA(1, 1, 1, 0.22);
+            cr.setLineWidth(1);
+            cr.stroke();
+        } else if (this.look === "card" || this.type === "photo") {
+            let shade = new Cairo.LinearGradient(0, m, 0, m + h);
+            let top = rgb(c.raised), bottom = rgb(c.surface);
+            shade.addColorStopRGBA(0, top[0], top[1], top[2], 1);
+            shade.addColorStopRGBA(1, bottom[0], bottom[1], bottom[2], 1);
+            cr.setSource(shade);
+            outline(0);
+            cr.fill();
+            outline(0.5);
+            cr.setSourceRGBA(...rgb(c.text), 0.1);
+            cr.setLineWidth(1);
+            cr.stroke();
+        } else if (this.look === "glass") {
+            let dark = c.dark;
+            cr.setSourceRGBA(dark ? 0.11 : 0.96, dark ? 0.11 : 0.96, dark ? 0.12 : 0.97, this.tint);
+            outline(0);
+            cr.fill();
+            let shine = strength => {
+                let g = new Cairo.LinearGradient(m, m, m + w, m + h);
+                for (let [at, a] of RIM)
+                    g.addColorStopRGBA(at, 1, 1, 1, a * strength);
+                cr.setSource(g);
+            };
+            cr.save();
+            outline(0.5);
+            cr.clip();
+            for (let [width, strength] of [[16, 0.05], [9, 0.08], [4, 0.16]]) {
+                outline(0.5);
+                shine(strength);
+                cr.setLineWidth(this.px(width));
+                cr.stroke();
+            }
+            cr.restore();
+            if (this.onDark === false) {      // on something light a white edge alone disappears
+                outline(0.5);
+                cr.setSourceRGBA(0, 0, 0, 0.16);
+                cr.setLineWidth(1);
+                cr.stroke();
+            }
+            outline(this.onDark === false ? 1.5 : 0.75);
+            shine(1);
+            cr.setLineWidth(1.3 * this.s);
+            cr.stroke();
+        }
+        cr.$dispose();
+    }
+
+    // the right and bottom edges and the corner between them can be dragged to make the desklet larger or smaller
+    handles() {
+        this.grips = [["x", Cinnamon.Cursor ? Cinnamon.Cursor.RESIZE_RIGHT : null],
+                      ["y", Cinnamon.Cursor ? Cinnamon.Cursor.RESIZE_BOTTOM : null],
+                      ["xy", Cinnamon.Cursor ? Cinnamon.Cursor.RESIZE_BOTTOM_RIGHT : null]].map(([way, cursor]) => {
+            let grip = way === "xy" ? new St.DrawingArea({reactive: true}) : new St.Widget({reactive: true});
+            grip.connect("enter-event", () => {
+                if (cursor !== null && cursor !== undefined && !this.locked())
+                    global.set_cursor(cursor);
+                return Clutter.EVENT_PROPAGATE;
+            });
+            grip.connect("leave-event", () => {
+                if (!this.resizing)
+                    global.unset_cursor();
+                return Clutter.EVENT_PROPAGATE;
+            });
+            grip.connect("button-press-event", (actor, event) => {
+                if (event.get_button() !== 1 || this.locked())
+                    return Clutter.EVENT_PROPAGATE;
+                this.drag(way);
+                return Clutter.EVENT_STOP;          // not the start of moving the desklet
+            });
+            this.root.add_child(grip);
+            return grip;
+        });
+        let corner = this.grips[2];
+        corner.opacity = 0;
+        corner.connect("repaint", () => {
+            let cr = corner.get_context();
+            let [w, h] = corner.get_surface_size();
+            cr.setLineCap(Cairo.LineCap.ROUND);
+            for (let [colour, width] of [["#000000", 5], ["#ffffff", 2.5]]) {
+                cr.setSourceRGBA(...rgb(colour), colour === "#000000" ? 0.3 : 0.95);
+                cr.setLineWidth(width * this.s);
+                cr.arc(w * 0.28, h * 0.28, w * 0.46, 0.08 * Math.PI, 0.42 * Math.PI);
+                cr.stroke();
+            }
+            cr.$dispose();
+        });
+        this.root.connect("notify::hover", () => corner.opacity = this.root.hover && !this.locked() ? 255 : 0);
+    }
+
+    locked() {
+        return global.settings.get_boolean("lock-desklets");
+    }
+
+    drag(way) {
+        let [x0, y0] = global.get_pointer();
+        let start = this.k, width = this.px(this.w), height = this.px(this.h), k = start;
+        this.root.set_pivot_point(0, 0);
+        // the pointer is asked for: over the desktop's own window no events reach Cinnamon
+        this.resizing = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+            let [x, y, mods] = global.get_pointer();
+            let dx = (width + x - x0) / width, dy = (height + y - y0) / height;
+            k = Math.max(0.5, Math.min(2.5, start * (way === "x" ? dx : way === "y" ? dy : Math.max(dx, dy))));
+            this.root.set_scale(k / start, k / start);
+            if (mods & Clutter.ModifierType.BUTTON1_MASK)
+                return GLib.SOURCE_CONTINUE;
+            this.resizing = 0;
+            global.unset_cursor();
+            this.keep({scale: Math.round(k * 100) / 100});
+            this.build();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    keep(change) {
+        let data = readJSON(STORE);
+        data.items = data.items || {};
+        data.items[this.id] = Object.assign({type: this.type}, data.items[this.id], change);
+        GLib.mkdir_with_parents(CONF, 0o700);
+        GLib.file_set_contents(STORE, JSON.stringify(data));
+    }
+
+    text(words_, size, colour, weight, more) {
+        let ink = colour || this.ink;
+        let alpha = ink === this.faint && this.faintness < 1 ? this.faintness : 1;
+        let label = new St.Label({text: words_, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
+            style: `font-size: ${(size * this.k).toFixed(1)}px; color: ${rgba(ink, alpha)};` +
+                   (weight ? ` font-weight: ${weight};` : "") + this.shade + (more || "")});
+        label.clutter_text.ellipsize = 0;           // spaced-out letters are not cut short
+        return label;
+    }
+
+    soft(size, more) {
+        return this.text("", size, this.faint, null, more);
     }
 
     px(value) {
         return Math.round(value * this.k * this.s);
     }
 
+    css(value) {
+        return Math.round(value * this.k);
+    }
+
     now() {
         return GLib.DateTime.new_now_local();
     }
 
+    canvas(w, h, draw) {
+        let area = new St.DrawingArea({width: this.px(w), height: this.px(h), y_align: Clutter.ActorAlign.CENTER});
+        area.connect("repaint", () => {
+            let cr = area.get_context();
+            let [width, height] = area.get_surface_size();
+            draw(cr, width, height);
+            cr.$dispose();
+        });
+        return area;
+    }
+
+    row(pad) {
+        return new St.BoxLayout({x_align: Clutter.ActorAlign.CENTER, style: pad ? `spacing: ${this.css(pad)}px;` : ""});
+    }
+
     clockFace() {
-        let time = this.text("", 72, this.ink, true), date = this.text("", 17, this.faint);
-        this.box.set_width(this.px(280));
-        this.box.add_child(time);
-        this.box.add_child(date);
+        let day = this.text("", 15, this.c.accent, "bold", " letter-spacing: 2px;");
+        let time = this.text("", 94, this.ink, "200");
+        let date = this.text("", 17, this.faint);
+        for (let label of [day, time, date])
+            this.box.add_child(label);
         let tick = () => {
             let now = this.now();
+            day.set_text(now.format("%A").toUpperCase());
             time.set_text(now.format(this.o.hours === "12" ? "%l:%M" : "%H:%M").trim());
-            date.set_text(now.format("%A, %e %B").replace("  ", " "));
+            date.set_text(now.format("%e %B %Y").trim());
         };
         tick();
         this.every(5, tick);
     }
 
     analogFace() {
-        let side = this.px(190), c = this.c, seconds = this.o.seconds === true;
-        let area = new St.DrawingArea({width: side, height: side});
-        area.connect("repaint", () => {
-            let cr = area.get_context();
-            let [w, h] = area.get_surface_size();
+        let c = this.c, seconds = this.o.seconds === true;
+        let area = this.canvas(206, 206, (cr, w, h) => {
             let r = Math.min(w, h) / 2, now = this.now();
             cr.translate(w / 2, h / 2);
             cr.setLineCap(Cairo.LineCap.ROUND);
+            cr.setSourceRGBA(...rgb(this.ink), 0.06);
+            cr.arc(0, 0, r - 1, 0, 2 * Math.PI);
+            cr.fill();
+            for (let i = 0; i < 60; i++) {
+                let a = i * Math.PI / 30, long = i % 5 === 0;
+                cr.setSourceRGBA(...rgb(this.ink), long ? 0.55 : 0.22);
+                cr.setLineWidth(r * (long ? 0.018 : 0.01));
+                cr.moveTo(Math.cos(a) * r * (long ? 0.89 : 0.92), Math.sin(a) * r * (long ? 0.89 : 0.92));
+                cr.lineTo(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95);
+                cr.stroke();
+            }
+            let layout = PangoCairo.create_layout(cr);
+            let font = Pango.FontDescription.from_string("Inter, Sans Medium");
+            font.set_absolute_size(r * 0.15 * Pango.SCALE);
+            layout.set_font_description(font);
+            cr.setSourceRGBA(...rgb(this.ink), 0.92);
+            for (let n = 1; n <= 12; n++) {
+                let a = n * Math.PI / 6 - Math.PI / 2;
+                layout.set_text(String(n), -1);
+                let [tw, th] = layout.get_pixel_size();
+                cr.moveTo(Math.cos(a) * r * 0.73 - tw / 2, Math.sin(a) * r * 0.73 - th / 2);
+                PangoCairo.show_layout(cr, layout);
+            }
             let hand = (turn, from, to, width, colour) => {
                 let a = turn * 2 * Math.PI - Math.PI / 2;
-                if (this.clear) {
-                    cr.setSourceRGBA(0, 0, 0, 0.35);
-                    cr.setLineWidth(width * r + 2);
-                    cr.moveTo(Math.cos(a) * from * r, Math.sin(a) * from * r + 1);
-                    cr.lineTo(Math.cos(a) * to * r, Math.sin(a) * to * r + 1);
+                for (let [shadow, dy] of [[true, r * 0.018], [false, 0]]) {
+                    cr.setSourceRGBA(...rgb(shadow ? "#000000" : colour), shadow ? 0.22 : 1);
+                    cr.setLineWidth(width * r);
+                    cr.moveTo(Math.cos(a) * from * r, Math.sin(a) * from * r + dy);
+                    cr.lineTo(Math.cos(a) * to * r, Math.sin(a) * to * r + dy);
                     cr.stroke();
                 }
-                cr.setSourceRGBA(...rgb(colour), 1);
-                cr.setLineWidth(width * r);
-                cr.moveTo(Math.cos(a) * from * r, Math.sin(a) * from * r);
-                cr.lineTo(Math.cos(a) * to * r, Math.sin(a) * to * r);
-                cr.stroke();
             };
-            for (let i = 0; i < 60; i++)
-                if (i % 5 === 0)
-                    hand(i / 60, i % 15 ? 0.86 : 0.8, 0.94, i % 15 ? 0.022 : 0.034, i % 15 ? this.faint : this.ink);
-            let minutes = now.get_minute();
-            hand(((now.get_hour() % 12) + minutes / 60) / 12, 0, 0.5, 0.072, this.ink);
-            hand(minutes / 60, 0, 0.74, 0.048, this.ink);
+            let minutes = now.get_minute() + (seconds ? now.get_second() / 60 : 0);
+            hand(((now.get_hour() % 12) + minutes / 60) / 12, -0.08, 0.46, 0.066, this.ink);
+            hand(minutes / 60, -0.08, 0.68, 0.043, this.ink);
             if (seconds)
-                hand(now.get_second() / 60, -0.12, 0.78, 0.018, c.accent);
+                hand(now.get_second() / 60, -0.18, 0.78, 0.017, c.accent);
             cr.setSourceRGBA(...rgb(c.accent), 1);
-            cr.arc(0, 0, r * 0.055, 0, 2 * Math.PI);
+            cr.arc(0, 0, r * 0.052, 0, 2 * Math.PI);
             cr.fill();
-            cr.$dispose();
+            cr.setSourceRGBA(1, 1, 1, 1);
+            cr.arc(0, 0, r * 0.018, 0, 2 * Math.PI);
+            cr.fill();
         });
-        this.box.add_child(area);
+        area.x_align = Clutter.ActorAlign.CENTER;
+        let line = this.row(0);
+        line.add_child(area);
+        this.box.add_child(line);
         this.every(seconds ? 1 : 5, () => area.queue_repaint());
     }
 
@@ -292,31 +729,40 @@ class MacMintDesklet extends Desklet.Desklet {
                 return;
             day = now.get_day_of_month();
             this.box.destroy_all_children();
-            let cell = this.px(32);
-            this.box.add_child(this.text(now.format("%B %Y"), 17, this.ink, true));
+            let cell = this.px(36);
+            let head = new St.BoxLayout({style: `padding: 0 ${this.css(28)}px ${this.css(10)}px ${this.css(28)}px;`});
+            let month = now.format("%B");
+            head.add_child(this.text(month.charAt(0).toUpperCase() + month.slice(1), 20, c.accent, "bold"));
+            head.add_child(new St.Widget({x_expand: true}));
+            head.add_child(this.text(now.format("%Y"), 16, this.faint));
+            this.box.add_child(head);
+            let line = null;
             let row = () => {
-                let line = new St.BoxLayout();
+                line = this.row(0);
                 this.box.add_child(line);
-                return line;
             };
-            let put = (line, label, mark) => {
+            let put = (label, today) => {
                 let holder = new St.Bin({width: cell, height: cell, child: label, x_align: St.Align.MIDDLE, y_align: St.Align.MIDDLE});
-                if (mark)
-                    holder.set_style(`background-color: ${c.accent}; border-radius: ${cell}px;`);
+                if (today)
+                    holder.set_style(`background-color: ${c.accent}; border-radius: ${this.css(c.squircle ? 13 : 18)}px;`);
                 line.add_child(holder);
             };
-            let head = row();
+            row();
             for (let i = 0; i < 7; i++)         // 2024-01-01 was a Monday
-                put(head, this.text(GLib.DateTime.new_local(2024, 1, 1 + i, 12, 0, 0).format("%a").slice(0, 3), 11, this.faint));
+                put(this.text(GLib.DateTime.new_local(2024, 1, 1 + i, 12, 0, 0).format("%a").slice(0, 2), 11, this.faint, "bold"));
             let first = GLib.DateTime.new_local(now.get_year(), now.get_month(), 1, 12, 0, 0);
             let lead = first.get_day_of_week() - 1;
             let days = first.add_months(1).add_days(-1).get_day_of_month();
-            let line = null;
-            for (let i = 0; i < lead + days; i++) {
+            for (let i = 0; i < Math.ceil((lead + days) / 7) * 7; i++) {
                 if (i % 7 === 0)
-                    line = row();
-                let number = i - lead + 1, today = number === day;
-                put(line, this.text(number > 0 ? String(number) : "", 13, today ? c.on : (i % 7 > 4 ? this.faint : this.ink), today), today);
+                    row();
+                let date = first.add_days(i - lead), today = i - lead + 1 === day;
+                let outside = i < lead || i >= lead + days;
+                let label = this.text(String(date.get_day_of_month()), 14, today ? c.on : (i % 7 > 4 ? this.faint : this.ink),
+                                      today ? "bold" : null);
+                if (outside)
+                    label.opacity = 70;
+                put(label, today);
             }
         };
         draw();
@@ -324,72 +770,79 @@ class MacMintDesklet extends Desklet.Desklet {
     }
 
     systemFace() {
-        let c = this.c, values = {cpu: 0, ram: 0, disk: 0}, last = null, labels = {}, areas = [];
-        let row = new St.BoxLayout({style: `spacing: ${Math.round(14 * this.k)}px;`});
+        let c = this.c, last = null, parts = {};
+        let row = this.row(20);
         this.box.add_child(row);
-        for (let [key, name] of [["cpu", "CPU"], ["ram", "RAM"], ["disk", "DISK"]]) {
-            let side = this.px(84);
-            let column = new St.BoxLayout({vertical: true, style: `spacing: ${Math.round(4 * this.k)}px;`});
-            let ring = new St.Widget({width: side, height: side, layout_manager: new Clutter.BinLayout()});
-            let area = new St.DrawingArea({width: side, height: side});
-            area.connect("repaint", () => {
-                let cr = area.get_context();
-                let [w, h] = area.get_surface_size();
-                cr.setLineWidth(w * 0.09);
+        for (let [key, name, colour] of [["cpu", "CPU", c.accent], ["ram", "RAM", "#30d158"], ["disk", "DISK", "#ff9f0a"]]) {
+            let part = parts[key] = {value: 0};
+            let column = new St.BoxLayout({vertical: true, style: `spacing: ${this.css(3)}px;`});
+            let ring = new St.Widget({width: this.px(86), height: this.px(86), layout_manager: new Clutter.BinLayout()});
+            part.area = this.canvas(86, 86, (cr, w, h) => {
+                cr.setLineWidth(w * 0.1);
                 cr.setLineCap(Cairo.LineCap.ROUND);
-                cr.setSourceRGBA(...rgb(this.clear ? "#000000" : c.soft), this.clear ? 0.35 : 1);
-                cr.arc(w / 2, h / 2, w * 0.42, 0, 2 * Math.PI);
+                cr.setSourceRGBA(...rgb(colour), 0.2);
+                cr.arc(w / 2, h / 2, w * 0.43, 0, 2 * Math.PI);
                 cr.stroke();
-                cr.setSourceRGBA(...rgb(c.accent), 1);
-                cr.arc(w / 2, h / 2, w * 0.42, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.max(0.005, values[key]));
+                cr.setSourceRGBA(...rgb(colour), 1);
+                cr.arc(w / 2, h / 2, w * 0.43, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.max(0.004, part.value));
                 cr.stroke();
-                cr.$dispose();
             });
-            labels[key] = this.text("", 17, this.ink, true);
-            labels[key].x_expand = labels[key].y_expand = true;
-            labels[key].y_align = Clutter.ActorAlign.CENTER;
-            ring.add_child(area);
-            ring.add_child(labels[key]);
+            part.label = this.text("", 19, this.ink, "bold");
+            part.label.x_expand = part.label.y_expand = true;
+            ring.add_child(part.area);
+            ring.add_child(part.label);
             column.add_child(ring);
-            column.add_child(this.text(name, 12, this.faint));
+            column.add_child(this.text(name, 12, this.ink, "bold", ` padding-top: ${this.css(5)}px;`));
+            part.more = this.soft(11);
+            column.add_child(part.more);
             row.add_child(column);
-            areas.push(area);
         }
-        let read = path => {
-            let [ok, data] = GLib.file_get_contents(path);
-            return ok ? imports.byteArray.toString(data) : "";
-        };
+        let heat = null;
+        for (let i = 0; i < 12 && !heat; i++)
+            if (readFile(`/sys/class/thermal/thermal_zone${i}/type`).trim() === "x86_pkg_temp")
+                heat = `/sys/class/thermal/thermal_zone${i}/temp`;
+        let gb = bytes => (bytes / 1073741824).toFixed(bytes > 1e11 ? 0 : 1);
         let tick = () => {
             try {
-                let cpu = read("/proc/stat").split("\n")[0].trim().split(/\s+/).slice(1, 9).map(Number);
+                let cpu = readFile("/proc/stat").split("\n")[0].trim().split(/\s+/).slice(1, 9).map(Number);
                 let total = cpu.reduce((a, b) => a + b, 0), idle = cpu[3] + cpu[4];
                 if (last)
-                    values.cpu = 1 - (idle - last[1]) / Math.max(1, total - last[0]);
+                    parts.cpu.value = 1 - (idle - last[1]) / Math.max(1, total - last[0]);
                 last = [total, idle];
-                let mem = read("/proc/meminfo");
+                parts.cpu.more.set_text(heat ? Math.round(Number(readFile(heat)) / 1000) + " °C"
+                                             : readFile("/proc/loadavg").split(" ")[0]);
+                let mem = readFile("/proc/meminfo");
                 let kb = name => Number((mem.match(new RegExp(name + ":\\s+(\\d+)")) || [0, 0])[1]);
-                values.ram = 1 - kb("MemAvailable") / Math.max(1, kb("MemTotal"));
+                parts.ram.value = 1 - kb("MemAvailable") / Math.max(1, kb("MemTotal"));
+                parts.ram.more.set_text(gb((kb("MemTotal") - kb("MemAvailable")) * 1024) + " GB");
                 let fs = Gio.File.new_for_path("/").query_filesystem_info("filesystem::size,filesystem::free", null);
-                values.disk = 1 - fs.get_attribute_uint64("filesystem::free") / fs.get_attribute_uint64("filesystem::size");
+                let size = fs.get_attribute_uint64("filesystem::size"), free = fs.get_attribute_uint64("filesystem::free");
+                parts.disk.value = 1 - free / size;
+                parts.disk.more.set_text(gb(free) + " GB ◦");
             } catch (e) {
                 global.logError(e);
             }
-            for (let key in labels)
-                labels[key].set_text(Math.round(values[key] * 100) + "%");
-            for (let area of areas)
-                area.queue_repaint();
+            for (let key in parts) {
+                parts[key].label.set_text(Math.round(parts[key].value * 100) + "%");
+                parts[key].area.queue_repaint();
+            }
         };
         tick();
         this.every(2, tick);
     }
 
+    sky(size, code, day) {
+        let ink = this.ink;
+        return this.canvas(size, size, (cr, w) => drawSky(cr, w, skyOf(code), day, ink));
+    }
+
     weatherFace() {
-        let place = this.o.place;
-        this.box.set_width(this.px(280));
+        let place = this.o.place, say = words();
         if (!place || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) {
-            let language = (GLib.get_language_names()[0] || "en").slice(0, 2);
-            this.box.add_child(this.symbol("weather-few-clouds", 56));
-            this.box.add_child(this.text(CHOOSE[language] || CHOOSE.en, 13, this.faint));
+            let line = this.row(0);
+            line.add_child(this.sky(110, 2, true));
+            this.box.add_child(line);
+            this.box.add_child(this.text(say.choose, 13, this.faint));
             return;
         }
         let cache = GLib.build_filenamev([GLib.get_user_cache_dir(), "macmint",
@@ -399,29 +852,77 @@ class MacMintDesklet extends Desklet.Desklet {
             if (box !== this.box || this.gone)
                 return;
             box.destroy_all_children();
-            box.add_child(this.text(place.name || "", 15, this.faint, true));
-            if (!data.current || !data.daily) {
-                box.add_child(this.symbol("weather-overcast", 56));
-                box.add_child(this.text("…", 17, this.faint));
+            let inner = this.w - 44, now = data.current, daily = data.daily;
+            let pad = `padding: 0 ${this.css(22)}px;`;
+            let head = new St.BoxLayout({style: pad});
+            let left = new St.BoxLayout({vertical: true, x_expand: true});
+            let name = this.text(place.name || "", 18, this.ink, "bold");
+            name.x_align = Clutter.ActorAlign.START;
+            left.add_child(name);
+            if (!now || !daily) {
+                head.add_child(left);
+                box.add_child(head);
+                box.add_child(this.text("…", 30, this.faint));
                 return;
             }
-            let top = new St.BoxLayout({x_align: Clutter.ActorAlign.CENTER, style: `spacing: ${Math.round(14 * this.k)}px;`});
-            top.add_child(this.symbol(sky(data.current.weather_code, data.current.is_day), 60));
-            let temp = this.text(Math.round(data.current.temperature_2m) + "°", 56, this.ink, true);
-            temp.y_align = Clutter.ActorAlign.CENTER;
-            top.add_child(temp);
-            box.add_child(top);
-            let days = new St.BoxLayout({x_align: Clutter.ActorAlign.CENTER});
-            data.daily.time.slice(0, 4).forEach((date, i) => {
-                let column = new St.BoxLayout({vertical: true, width: this.px(60), style: `spacing: ${Math.round(4 * this.k)}px;`});
+            let state = this.text(say.sky[skyOf(now.weather_code)], 13, this.faint);
+            state.x_align = Clutter.ActorAlign.START;
+            left.add_child(state);
+            let temp = this.text(Math.round(now.temperature_2m) + "°", 68, this.ink, "200");
+            temp.x_align = Clutter.ActorAlign.START;
+            left.add_child(temp);
+            head.add_child(left);
+            let right = new St.BoxLayout({vertical: true, style: `spacing: ${this.css(4)}px;`});
+            let icon = this.sky(84, now.weather_code, now.is_day);
+            icon.x_align = Clutter.ActorAlign.END;
+            right.add_child(icon);
+            let range = this.text(`↑ ${Math.round(daily.temperature_2m_max[0])}°   ↓ ${Math.round(daily.temperature_2m_min[0])}°`,
+                                  14, this.ink, "bold");
+            range.x_align = Clutter.ActorAlign.END;
+            right.add_child(range);
+            if (Number.isFinite(now.apparent_temperature)) {
+                let feels = this.text(`${say.feels} ${Math.round(now.apparent_temperature)}° · ${now.relative_humidity_2m}%`,
+                                      12, this.faint);
+                feels.x_align = Clutter.ActorAlign.END;
+                right.add_child(feels);
+            }
+            head.add_child(right);
+            box.add_child(head);
+            let line = new St.Widget({height: 1, style: `background-color: ${rgba(this.ink, 0.14)};`});
+            box.add_child(new St.Bin({child: line, x_fill: true, style: `padding: ${this.css(8)}px ${this.css(22)}px;`}));
+            // the days to come, each with where its cold and warm ends lie among them all
+            let days = daily.time.slice(0, 5);
+            let coldest = Math.min(...daily.temperature_2m_min.slice(0, 5));
+            let spread = Math.max(1, Math.max(...daily.temperature_2m_max.slice(0, 5)) - coldest);
+            days.forEach((date, i) => {
                 let [y, m, d] = date.split("-").map(Number);
-                column.add_child(this.text(GLib.DateTime.new_local(y, m, d, 12, 0, 0).format("%a"), 12, this.faint));
-                column.add_child(this.symbol(sky(data.daily.weather_code[i], true), 24));
-                column.add_child(this.text(Math.round(data.daily.temperature_2m_max[i]) + "°", 13, this.ink, true));
-                column.add_child(this.text(Math.round(data.daily.temperature_2m_min[i]) + "°", 12, this.faint));
-                days.add_child(column);
+                let low = daily.temperature_2m_min[i], high = daily.temperature_2m_max[i];
+                let item = new St.BoxLayout({style: pad + " height: " + this.css(27) + "px;"});
+                let column = (label, width) => new St.Bin({child: label, width: this.px(width), x_align: St.Align.START, y_align: St.Align.MIDDLE});
+                item.add_child(column(this.text(i ? GLib.DateTime.new_local(y, m, d, 12, 0, 0).format("%a") : say.today, 13, this.ink, "bold"), 56));
+                item.add_child(column(this.sky(25, daily.weather_code[i], true), 40));
+                item.add_child(column(this.text(Math.round(low) + "°", 13, this.faint), 34));
+                item.add_child(this.canvas(inner - 164, 6, (cr, w, h) => {
+                    cr.setLineCap(Cairo.LineCap.ROUND);
+                    cr.setLineWidth(h);
+                    cr.setSourceRGBA(...rgb(this.ink), 0.14);
+                    cr.moveTo(h / 2, h / 2);
+                    cr.lineTo(w - h / 2, h / 2);
+                    cr.stroke();
+                    let from = h / 2 + (w - h) * (low - coldest) / spread, to = h / 2 + (w - h) * (high - coldest) / spread;
+                    let warmth = new Cairo.LinearGradient(0, 0, w, 0);
+                    warmth.addColorStopRGBA(0, 0.39, 0.82, 1, 1);
+                    warmth.addColorStopRGBA(0.55, 1, 0.84, 0.25, 1);
+                    warmth.addColorStopRGBA(1, 1, 0.45, 0.22, 1);
+                    cr.setSource(warmth);
+                    cr.moveTo(from, h / 2);
+                    cr.lineTo(Math.max(from + 0.1, to), h / 2);
+                    cr.stroke();
+                }));
+                item.add_child(new St.Bin({child: this.text(Math.round(high) + "°", 13, this.ink, "bold"), width: this.px(34),
+                                           x_align: St.Align.END, y_align: St.Align.MIDDLE}));
+                box.add_child(item);
             });
-            box.add_child(days);
         };
         let fetch = () => {
             let age = Infinity;
@@ -430,12 +931,14 @@ class MacMintDesklet extends Desklet.Desklet {
                 age = GLib.get_real_time() / 1e6 - info.get_attribute_uint64("time::modified");
             } catch (e) {
             }
-            if (age < 1700)
+            let kept = readJSON(cache);
+            if (age < 1700 && kept.current && kept.current.apparent_temperature !== undefined)
                 return;
             // only the place chosen in the settings is sent, to Open-Meteo, to get its forecast
-            let url = "https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=4" +
+            let url = "https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=5" +
                 `&latitude=${place.lat.toFixed(2)}&longitude=${place.lon.toFixed(2)}` +
-                "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min";
+                "&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min";
             try {
                 let get = Gio.Subprocess.new(["wget", "-q", "--timeout=15", "--tries=1", "-O", "-", url],
                                              Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
@@ -460,39 +963,16 @@ class MacMintDesklet extends Desklet.Desklet {
         this.every(300, fetch);
     }
 
-    symbol(name, size) {
-        return new St.Icon({icon_name: name + "-symbolic", icon_type: St.IconType.SYMBOLIC, icon_size: Math.round(size * this.k),
-                            x_align: Clutter.ActorAlign.CENTER, style: `color: ${this.ink};`});
-    }
-
     // the card takes the picture's own shape
     photoFace() {
         let source = this.o.source || GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ||
                      GLib.get_home_dir() + "/Pictures";
         let files = pictures(source), at = files.length ? Math.floor(Math.random() * files.length) : 0;
-        let box = this.box, c = this.c;
         if (!files.length) {
-            box.set_width(this.px(260));
-            box.add_child(this.symbol("image-x-generic", 56));
-            box.add_child(this.text("—", 13, this.faint));
+            this.box.add_child(this.text("🖼", 54, this.ink));
             return;
         }
-        let area = new St.DrawingArea(), shot = null, wanted = 0;
-        area.connect("repaint", () => {
-            let cr = area.get_context();
-            let [w, h] = area.get_surface_size();
-            roundedPath(cr, w, h, Math.min(w, h) * 0.08);
-            if (shot) {
-                cr.clip();
-                Gdk.cairo_set_source_pixbuf(cr, shot, (w - shot.get_width()) / 2, (h - shot.get_height()) / 2);
-                cr.paint();
-            } else {
-                cr.setSourceRGBA(...rgb(c.raised), 1);
-                cr.fill();
-            }
-            cr.$dispose();
-        });
-        box.add_child(area);
+        let back = this.back, wanted = 0;
         let load = () => {
             let path = files[at % files.length], mine = ++wanted;
             let [format, fw, fh] = GdkPixbuf.Pixbuf.get_file_info(path);
@@ -501,8 +981,8 @@ class MacMintDesklet extends Desklet.Desklet {
             let turned = turnedSideways(path), aspect = turned ? fh / fw : fw / fh;
             aspect = Math.max(0.5, Math.min(2.4, aspect));
             // much the same area for a wide picture and a tall one
-            let area_px = 320 * 220, width = this.px(Math.sqrt(area_px * aspect)), height = this.px(Math.sqrt(area_px / aspect));
-            let scale = Math.max(width / (turned ? fh : fw), height / (turned ? fw : fh));
+            let area = 340 * 240, width = Math.round(Math.sqrt(area * aspect)), height = Math.round(Math.sqrt(area / aspect));
+            let scale = Math.max(this.px(width) / (turned ? fh : fw), this.px(height) / (turned ? fw : fh));
             Gio.File.new_for_path(path).read_async(GLib.PRIORITY_DEFAULT, null, (file, result) => {
                 let stream;
                 try {
@@ -513,10 +993,9 @@ class MacMintDesklet extends Desklet.Desklet {
                 GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, Math.ceil(fw * scale), Math.ceil(fh * scale), true, null, (o, done) => {
                     try {
                         let pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(done);
-                        if (mine === wanted && box === this.box && !this.gone) {
-                            shot = pixbuf.apply_embedded_orientation() || pixbuf;
-                            area.set_size(width, height);
-                            area.queue_repaint();
+                        if (mine === wanted && back === this.back && !this.gone) {
+                            this.art = pixbuf.apply_embedded_orientation() || pixbuf;
+                            this.fit(width, height);
                         }
                     } catch (e) {
                         global.logError(e);
@@ -525,7 +1004,6 @@ class MacMintDesklet extends Desklet.Desklet {
                 });
             });
         };
-        area.set_size(this.px(320), this.px(220));
         load();
         this.every(Math.max(1, this.o.minutes || 10) * 60, () => {
             at += 1 + Math.floor(Math.random() * Math.max(1, files.length - 1));
@@ -534,11 +1012,18 @@ class MacMintDesklet extends Desklet.Desklet {
     }
 
     noteFace() {
-        let label = this.text(this.o.text || "✎", 18, this.ink);
+        let line = new St.BoxLayout({style: `padding: ${this.css(4)}px ${this.css(22)}px; spacing: ${this.css(14)}px;`});
+        line.add_child(new St.Widget({width: this.px(4), style: `background-color: ${this.c.accent}; border-radius: ${this.css(3)}px;`}));
+        let label = this.text(this.o.text || "✎", 19, this.ink);
+        label.x_align = Clutter.ActorAlign.START;
         label.clutter_text.line_wrap = true;
         label.clutter_text.ellipsize = 0;
-        this.box.set_width(this.px(280));
-        this.box.add_child(label);
+        label.width = this.px(this.w - 66);
+        line.add_child(label);
+        this.box.add_child(line);
+        // the card is as tall as the words need
+        let tall = label.clutter_text.get_preferred_height(label.width)[1] / (this.k * this.s);
+        this.fit(this.w, Math.max(96, Math.ceil(tall) + 48));
     }
 }
 

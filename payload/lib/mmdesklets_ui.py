@@ -254,13 +254,25 @@ class DeskletsPage:
         remove.set_tooltip_text("Remove from the desktop")
         remove.connect("clicked", lambda *_: (remove_desklet(ident), self.desklet_fill()))
         controls = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
-        controls.pack_start(self.desklet_choice(ident, "size", [("s", "Small"), ("m", "Medium"), ("l", "Large")],
-                                                item.get("size", "m")), False, False, 0)
         if kind != "photo":
-            controls.pack_start(self.desklet_choice(ident, "look", [("card", "Card"), ("glass", "Glass"), ("clear", "Clear")],
-                                                    item.get("look", "card")), False, False, 0)
+            look = self.desklet_choice(ident, "look", [("card", "Card"), ("glass", "Glass"), ("clear", "Clear")],
+                                       item.get("look", "card"))
+            look.connect("changed", lambda *_: GLib.idle_add(lambda: self.desklet_fill() and False))
+            controls.pack_start(look, False, False, 0)
         controls.pack_start(remove, False, False, 0)
-        rows = [self.row(title, controls)]
+
+        def slider(key, low, high, now, keep):
+            w = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, 1)
+            w.set_value(now); w.set_size_request(180, -1); w.set_value_pos(Gtk.PositionType.RIGHT)
+            w.connect("format-value", lambda sc, v: f"{int(v)} %")
+            w.connect("value-changed", lambda sc: self.desklet_set(ident, **{key: keep(int(sc.get_value()))}))
+            return w
+        scale = item.get("scale") or {"s": 0.8, "l": 1.35}.get(item.get("size"), 1)
+        rows = [self.row(title, controls),
+                self.row("Size", slider("scale", 50, 250, round(scale * 100), lambda v: v / 100),
+                         "Or drag its right or bottom edge on the desktop")]
+        if kind != "photo" and item.get("look") == "glass":
+            rows.append(self.row("Tint", slider("tint", 0, 100, item.get("tint", 14), lambda v: v), "0 % is clear glass"))
         if kind == "clock":
             rows.append(self.row("Hours", self.desklet_choice(ident, "hours", [("24", "24-hour"), ("12", "12-hour")],
                                                              item.get("hours", "24"))))

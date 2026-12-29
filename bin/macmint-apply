@@ -136,13 +136,17 @@ snap_save(){  # snap_save <name>  — everything MacMint touches, so it can be p
   dconf dump /org/x/apps/portal/ > "$d/portal.ini"
   dconf dump /org/nemo/desktop/ > "$d/nemo-desktop.ini"; dconf dump /org/gnome/desktop/wm/preferences/ > "$d/gnome-wm.ini"
   local list=()
-  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons .config/macmint/menubar.json .config/macmint/tilegap.json .config/macmint/popups.json .config/macmint/launcher.json .config/macmint/window-buttons.json .config/macmint/window-buttons.css .config/gtk-3.0/gtk.css .config/gtk-3.0/settings.ini .config/gtk-4.0/settings.ini; do [ -e "$HOME/$f" ] && list+=("$f"); done
+  for f in .config/wavedock .config/glassdeck/config.json .config/cinnamon/spices .config/macmint/config.json .config/macmint/panelbg.json .config/macmint/panel-buttons .config/macmint/menubar.json .config/macmint/tilegap.json .config/macmint/popups.json .config/macmint/launcher.json .config/macmint/window-buttons.json .config/macmint/window-buttons.css .config/macmint/desklets.json .config/macmint/edges.json .config/macmint/lockscreen.json .config/macmint/livewall.json .config/macmint/shelf.json .config/macmint/rc-extra.json .config/framedeck/dashboard.json .config/media-deck/config.json .config/autostart/macmint-shelf.desktop .config/gtk-3.0/gtk.css .config/gtk-3.0/settings.ini .config/gtk-4.0/settings.ini; do [ -e "$HOME/$f" ] && list+=("$f"); done
   tar -C "$HOME" -czf "$d/files.tar.gz" "${list[@]}" 2>/dev/null || true
   date -Is > "$d/created"
 }
 snap_restore(){
   local d="$SNAPS/$1"; [ -d "$d" ] || { echo "macmint: no snapshot '$1' (see --list)" >&2; exit 1; }
   say "returning to snapshot '$1' ($(cat "$d/created" 2>/dev/null))"
+  # "Undo" takes this restore back too (not when it is the undo itself)
+  [ "$1" = previous ] || snap_save previous
+  # programs that write their settings on the way out must be gone before the files are put back
+  local gd=""; if command -v glassdeck >/dev/null && pgrep -u "$(id -u)" -f '/usr/bin/glassdeck' >/dev/null; then gd=1; glassdeck --quit >/dev/null 2>&1 || true; fi
   command -v wavedock >/dev/null && { wavedock --quit 2>/dev/null || true; wait_dock_gone; }
   local ac="$SELF_DIR/macmint-appcss"; [ -x "$ac" ] || ac="$(command -v macmint-appcss || true)"
   [ -n "$ac" ] && "$ac" off || true   # a snapshot that had the block brings it back with its files
@@ -162,11 +166,27 @@ snap_restore(){
   PB2="$SELF_DIR/macmint-panelbg"; [ -x "$PB2" ] || PB2="$(command -v macmint-panelbg || true)"
   [ -n "$PB2" ] && "$PB2" set-json "$("$PB2" get)" >/dev/null 2>&1 || true   # rebuild the menu bar look from the restored choices
   command -v wavedock >/dev/null && { nohup wavedock >/dev/null 2>&1 & disown; }
+  [ -n "$gd" ] && { nohup glassdeck >/dev/null 2>&1 & disown; }
+  # the frame comes with the restored extensions; its colours are taken again for the restored picture
+  if command -v framedeck >/dev/null; then
+    local was; was=$(python3 -c 'import json,os
+try: c = json.load(open(os.path.expanduser("~/.config/macmint/config.json")))
+except (OSError, ValueError): c = {}
+print(c.get("mode") or "auto" if c.get("preset") == "frame" else "")' 2>/dev/null) || was=""
+    if tar -tzf "$d/files.tar.gz" 2>/dev/null | grep -qx '.config/macmint/config.json' && [ -n "$was" ]; then framedeck on --mode "$was" >/dev/null || true
+    else framedeck off || true; fi
+  fi
+  # the video wallpaper and the lock screen of the saved setup
+  local video; video=$(python3 -c 'import json,os
+try: print(json.load(open(os.path.expanduser("~/.config/macmint/livewall.json"))).get("video") or "")
+except (OSError, ValueError): pass' 2>/dev/null) || video=""
+  if tar -tzf "$d/files.tar.gz" 2>/dev/null | grep -qx '.config/macmint/livewall.json' && [ -n "$lw" ] && [ -f "$video" ]; then "$lw" --set "$video" >/dev/null 2>&1 || true; fi
+  [ -n "$ls_" ] && tar -tzf "$d/files.tar.gz" 2>/dev/null | grep -qx '.config/macmint/lockscreen.json' && { "$ls_" --apply >/dev/null 2>&1 || true; }
   say "restored. If the panel looks half-changed, press Alt+F2, type r, Enter."
 }
 if [ -n "$SNAP_SAVE" ];   then snap_save "$SNAP_SAVE"; say "saved return point '$SNAP_SAVE' (go back with: macmint-apply --revert $SNAP_SAVE)"; exit 0; fi
 if [ "$LIST" = 1 ];       then ls -1 "$SNAPS" 2>/dev/null | while read -r n; do echo "$n  $(cat "$SNAPS/$n/created" 2>/dev/null)"; done; exit 0; fi
-if [ "$REVERT" = 1 ];     then [ "$DRY" = 1 ] && { echo "[dry] would restore '$REVERT_NAME'"; exit 0; }; snap_restore "$REVERT_NAME"; command -v framedeck >/dev/null && framedeck off || true; exit 0; fi
+if [ "$REVERT" = 1 ];     then [ "$DRY" = 1 ] && { echo "[dry] would restore '$REVERT_NAME'"; exit 0; }; snap_restore "$REVERT_NAME"; exit 0; fi
 
 # ---------------------------------------------------------------- sanity
 command -v gsettings >/dev/null || { echo "macmint: gsettings missing" >&2; exit 1; }

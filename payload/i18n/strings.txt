@@ -2166,12 +2166,6 @@ Lưu thiết lập hiện tại
 保存当前方案
 현재 설정 저장
 
-A saved setup keeps your theme, fonts, menu bar, dock, wallpaper choice and every MacMint option, so you can switch back in one click.
-Thiết lập đã lưu giữ chủ đề, phông, thanh menu, dock, hình nền và mọi tùy chọn MacMint, để bạn chuyển lại chỉ với một cú bấm.
-保存した設定にはテーマ、フォント、メニューバー、Dock、壁紙、すべての MacMint オプションが含まれ、ワンクリックで戻せます。
-保存的方案包含主题、字体、菜单栏、Dock、壁纸和所有 MacMint 选项，一键即可切换回来。
-저장한 설정에는 테마, 글꼴, 메뉴 막대, Dock, 배경화면과 모든 MacMint 옵션이 담겨 한 번에 되돌릴 수 있습니다.
-
 Reset settings
 Đặt lại cài đặt
 設定のリセット
@@ -5873,3 +5867,57 @@ Không tìm thấy nơi đó.
 その場所は見つかりません。
 找不到该地点。
 해당 위치가 없습니다.
+
+Or drag its right or bottom edge on the desktop
+Hoặc kéo cạnh phải, cạnh dưới ngay trên màn hình
+デスクトップで右端か下端をドラッグしても変えられます
+也可以在桌面上拖动右边或下边
+바탕 화면에서 오른쪽이나 아래 가장자리를 끌어도 됩니다
+
+0 % is clear glass
+0 % là kính trong suốt
+0 % は透明なガラス
+0 % 为全透明玻璃
+0 %는 투명한 유리
+
+A saved setup keeps your theme, fonts, menu bar, dock, wallpaper, desklets, dashboard, touchpad and lock screen choices. Pictures and videos themselves are not copied.
+Thiết lập đã lưu giữ chủ đề, phông, thanh menu, dock, hình nền, desklet, bảng điều khiển, bàn di chuột và màn hình khoá. Ảnh và video không được sao chép.
+保存した設定にはテーマ、フォント、メニューバー、Dock、壁紙、デスクレット、ダッシュボード、タッチパッド、ロック画面の設定が含まれます。画像や動画はコピーされません。
+保存的方案包含主题、字体、菜单栏、Dock、壁纸、桌面组件、仪表盘、触摸板和锁屏设置。图片和视频本身不会复制。
+저장한 설정에는 테마, 글꼴, 메뉴 막대, Dock, 배경화면, 데스클릿, 대시보드, 터치패드, 잠금 화면 설정이 담깁니다. 사진과 동영상 파일은 복사되지 않습니다.
+
+Update
+Cập nhật
+更新
+更新
+업데이트
+
+Save the current setup under this name again
+Lưu lại thiết lập hiện tại với tên này
+現在の設定をこの名前で保存し直す
+用此名称重新保存当前设置
+현재 설정을 이 이름으로 다시 저장
+
+Frame, Light
+Khung, Sáng
+フレーム、ライト
+边框，浅色
+프레임, 라이트
+
+Frame, Dark
+Khung, Tối
+フレーム、ダーク
+边框，深色
+프레임, 다크
+
+Frame, Auto
+Khung, Tự động
+フレーム、自動
+边框，自动
+프레임, 자동
+
+Desklets: 
+Desklet: 
+デスクレット: 
+桌面组件: 
+데스클릿: 
