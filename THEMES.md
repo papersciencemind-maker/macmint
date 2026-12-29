@@ -2,11 +2,11 @@
 
 Theme (preset) là một bộ giao diện làm sẵn, chọn ở **Settings → Theme**. `Horizon` (khóa nội bộ `custom`) là cách dùng
 thông thường (thanh menu, dock, mọi cài đặt tự chỉnh). Theme đầu tiên là `Halo` (khóa nội bộ `frame`) (vỏ giao diện: dự án
-FrameDeck, đặt cạnh thư mục này).
+FrameDeck, nằm trong thư mục `framedeck/`).
 
 ## Nguyên tắc
 
-- Sáng / Tối / Tự động luôn do MacMint quyết định; theme phải chạy được cả sáng lẫn tối.
+- Sáng / Tối luôn do MacMint quyết định; theme phải chạy được cả sáng lẫn tối.
 - Theme không sửa cấu hình panel, dock hay phím tắt của người dùng theo cách không trả lại được.
   Chọn lại `Horizon` rồi Apply là mọi thứ về như cũ.
 - Cài đặt không áp dụng cho theme thì ẩn đi.

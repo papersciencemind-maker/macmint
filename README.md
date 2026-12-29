@@ -17,6 +17,36 @@ Bundles everything from your hand-made setup into one pack:
 | **GlassDeck** config | Control Center from the top-right hot corner |
 | Inter font, Papirus icons (WhiteSur optional with `--icons`) | closest free match to SF Pro / macOS icons |
 
+## Two themes
+
+**Settings → Theme** has two looks, each in light and dark. Switching between them is one click and **Apply**.
+
+**Horizon** (default): the menu bar runs across the top and the dock floats below.
+
+<p align="center"><img src="docs/images/horizon.jpg" width="720" alt="Horizon: menu bar on top, MacMint Settings open, the dock below"></p>
+
+**Halo**: one frame all round the screen, with the menu bar in it. Its colors come from the wallpaper, or are your own (**My color**). Rest the pointer on the middle of the bar and the **Dashboard** comes down.
+
+<p align="center"><img src="docs/images/halo-dashboard.jpg" width="720" alt="Halo with the Dashboard open: clock, calendar and a picture"></p>
+
+- **Dashboard**: up to six tabs, each with the cards you pick: clock, calendar, picture, music, system load, favorite apps, a note, a countdown, about you. **Settings → Dashboard** arranges them.
+- **Notifications** come out of the frame at the top right; the bell lists the ones you missed.
+- **Music bars** can dance along the edges of the desktop or in a ring.
+- It speaks the language chosen in MacMint Settings.
+
+<p align="center"><img src="docs/images/halo-media.jpg" width="720" alt="Halo in dark with the music page of the Dashboard and glass desklets"></p>
+
+## Desklets
+
+Small cards for the desktop, for both themes: clock, analog clock, calendar, weather, music, system load, a note and a photo frame. Add them in **Settings → Desktop**.
+
+<p align="center"><img src="docs/images/desklets.jpg" width="640" alt="Desklets with the glass look over a colorful wallpaper"></p>
+
+- Drag a card and it lines up with its neighbors; drag its edge to resize it.
+- Three looks: Solid, Glass and Clear. They take the corners and colors of the rest of the desktop.
+- The photo frame shows a picture, a folder, or a shared online album, changing every so often.
+- The weather comes from Open-Meteo; only the place you chose is sent.
+
 ## Video wallpaper
 
 In **Settings → Wallpaper** videos sit in the album beside pictures: click one (or choose **Mode → Video**; `macmint-livewall --set film.mp4` from a terminal) and it plays a video behind the desktop icons, without sound, over and over. It pauses while a window fills the screen or the screen is locked. The app menu's Portal style shows it moving.
@@ -137,7 +167,7 @@ sudo apt remove macmint     # then the program
 - SF Pro and Apple's icons are not redistributable, so Inter + WhiteSur are used.
 
 ## Credits and licenses
-MacMint's own scripts are original and released under the GPL-3.0 (see `LICENSE`). The pack bundles third-party work that keeps its own licenses (see the `LICENSE` files inside `payload/`): WhiteSur GTK theme, BlurCinnamon, RoundedCorners (klangman), transparent-panels (germanfr), cinnamon-maximus (fmete), maximus-buttons/title (hanspr), CBlack.
+MacMint's own code, the Halo shell (FrameDeck) included, is original and released under the GPL-3.0 (see `LICENSE`). The pack carries work of others that keeps its own licenses: the WhiteSur GTK theme, Blur Cinnamon and Rounded Corners (klangman), Transparent panels (germanfr), Cinnamon Maximus (Fatih Mete) and CBlack (cloweling); the menu bar applet follows the Maximus applets by hanspr. [NOTICE.md](NOTICE.md) lists each part and its license.
 
 ## Menus and notifications
 
@@ -147,4 +177,6 @@ Settings → Menus → *Menus and notifications*: style (Solid, Frosted, Glass, 
 
 Settings → Menu bar → Shape: **Standard** (one bar, the default) or **Islands** (three black shapes around the menu, the window title and the status icons; they stretch with their contents).
 
-**Halo theme** (`frame` in the settings file): the shell behind it (FrameDeck) is part of the package. Building needs its sources next to this project (`../../FrameDeck`, or set `FRAMEDECK=`).
+## Building
+
+`./build-deb.sh <version>` writes the package to `dist/`; everything it needs is in this repository. The Halo theme is called `frame` in the settings file and its shell lives in `framedeck/`.

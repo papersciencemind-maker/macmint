@@ -21,16 +21,7 @@ install -m755 "$HERE/bin/macmint-shelf" "$P/usr/bin/macmint-shelf"
 install -m755 "$HERE/bin/macmint-preview" "$P/usr/bin/macmint-preview"
 install -m755 "$HERE/bin/macmint-gesture" "$P/usr/bin/macmint-gesture"
 install -m755 "$HERE/bin/macmint-edges" "$P/usr/bin/macmint-edges"
-install -m755 "$HERE/bin/macmint-auto" "$P/usr/bin/macmint-auto"
 install -m755 "$HERE/bin/macmint-album" "$P/usr/bin/macmint-album"
-cat > "$P/etc/xdg/autostart/macmint-auto.desktop" <<D
-[Desktop Entry]
-Type=Application
-Name=MacMint light or dark from the wallpaper
-Exec=macmint-auto
-OnlyShowIn=X-Cinnamon;
-NoDisplay=true
-D
 # the logged-in user may read the touchpad (only the touchpad), for the edge slides
 mkdir -p "$P/usr/lib/udev/rules.d"
 echo 'ACTION!="remove", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"' > "$P/usr/lib/udev/rules.d/70-macmint-touchpad.rules"
@@ -88,9 +79,8 @@ Exec=macmint-settings
 Icon=macmint
 Categories=Settings;
 D
-# the Frame theme's shell (FrameDeck, its own project) travels inside this package
-FRAMEDECK="${FRAMEDECK:-$HERE/../../FrameDeck}"
-[ -f "$FRAMEDECK/extension/framedeck@macmint/extension.js" ] || { echo "FrameDeck not found at $FRAMEDECK (set FRAMEDECK=...)" >&2; exit 1; }
+# the Halo theme's shell, FrameDeck
+FRAMEDECK="$HERE/framedeck"
 mkdir -p "$P/usr/share/cinnamon/extensions" "$P/usr/bin"
 cp -r "$FRAMEDECK/extension/framedeck@macmint" "$P/usr/share/cinnamon/extensions/"
 install -m755 "$FRAMEDECK/bin/framedeck" "$P/usr/bin/framedeck"
@@ -117,5 +107,10 @@ for z in 16 32 48 64 128 256 512; do
   install -Dm644 "$HERE/assets/macmint-$z.png" "$P/usr/share/icons/hicolor/${z}x${z}/apps/macmint.png"
 done
 install -Dm644 "$HERE/assets/macmint.svg" "$P/usr/share/icons/hicolor/scalable/apps/macmint.svg"
+install -Dm644 "$HERE/NOTICE.md" "$P/usr/share/doc/macmint/NOTICE.md"
+cat > "$P/usr/share/doc/macmint/copyright" <<D
+MacMint is free software: GNU General Public License, version 3 (/usr/share/common-licenses/GPL-3).
+The work of others it carries, and the license of each: NOTICE.md in this folder.
+D
 fakeroot dpkg-deb --build "$P" "$HERE/dist/macmint_${VER}_all.deb" >/dev/null
 echo "built $HERE/dist/macmint_${VER}_all.deb"

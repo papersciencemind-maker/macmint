@@ -1,4 +1,4 @@
-"""Theme presets and the automatic light / dark choice (shared by MacMint Settings and macmint-auto)."""
+"""Theme presets, and whether a wallpaper is light or dark (for MacMint Settings and macmint-apply)."""
 import os, shutil, urllib.parse
 
 # id (kept for saved settings; only the title is shown), title, one line, program it needs

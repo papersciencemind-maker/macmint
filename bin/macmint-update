@@ -9,9 +9,10 @@ import json, os, re, subprocess, sys, time, urllib.request
 
 REPO = "papersciencemind-maker/macmint"
 HERE = os.path.dirname(os.path.realpath(__file__))
-for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/payload/lib"):
-    if os.path.isdir(_d):
-        sys.path.insert(0, _d); break
+for _sub in ("lib", "i18n"):
+    for _d in (os.path.join(HERE, "..", "payload", _sub), "/usr/share/macmint/payload/" + _sub):
+        if os.path.isdir(_d):
+            sys.path.insert(0, _d); break
 sys.dont_write_bytecode = True
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", HOME + "/.cache"), "macmint")
@@ -61,6 +62,18 @@ def check(force=False):
     return d
 
 
+def translator():
+    """Settings' own translations; plain English when they cannot be loaded."""
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        import i18n
+        i18n.load(i18n.current())
+        return i18n.tr
+    except Exception:
+        return lambda words: words
+
+
 def auto_on():
     try:
         return json.load(open(CFG)).get("auto_update", True)
@@ -78,8 +91,9 @@ def main():
         d = check()
         mark = os.path.join(CACHE, "notified")
         if d["available"] and (not os.path.exists(mark) or open(mark).read().strip() != d["latest"]):
-            subprocess.run(["notify-send", "-i", "macmint", "MacMint update available",
-                            f"Version {d['latest']} is out (you have {d['current']}). Open MacMint Settings → Updates."])
+            tr = translator()
+            subprocess.run(["notify-send", "-i", "macmint", tr("MacMint update available"),
+                            tr(f"MacMint {d['latest']} is out (you have {d['current']}). Open MacMint Settings → Updates.")])
             open(mark, "w").write(d["latest"])
     elif cmd == "install":
         d = check(True)

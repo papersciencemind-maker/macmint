@@ -1,0 +1,290 @@
+#!/usr/bin/python3
+"""FrameDeck: a screen frame round the panel and a drop-down dashboard for Cinnamon.
+
+  framedeck on [--mode light|dark|auto|system]    switch the shell on
+                                           (system: as the desktop's theme is; the shell
+                                            also takes this whenever that theme changes)
+  framedeck off                            switch it off (the Cinnamon panels come back)
+  framedeck palette [--mode ...]           take the colours from the wallpaper again
+  framedeck status
+  framedeck resolve                        light or dark, and the accent, for the wallpaper
+"""
+import colorsys, json, math, os, sys, urllib.parse
+
+UUID = "framedeck@macmint"
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "framedeck")
+PALETTE = os.path.join(CONF, "palette.json")
+
+
+def wallpaper():
+    from gi.repository import Gio
+    uri = ""
+    for schema in ("org.cinnamon.desktop.background", "org.gnome.desktop.background"):
+        if Gio.SettingsSchemaSource.get_default().lookup(schema, True):
+            settings = Gio.Settings.new(schema)
+            if "picture-uri-list" in settings.list_keys():      # Cinnamon 6.8 keeps it here; picture-uri is only a request
+                listed = settings.get_value("picture-uri-list").unpack()
+                uri = str(listed[0].get("picture-uri", "") or listed[0].get("uri", "")) if listed else ""
+            uri = uri or settings.get_string("picture-uri")
+            break
+    return urllib.parse.unquote(uri[7:]) if uri.startswith("file://") else uri
+
+
+def system_look():
+    """(light or dark, pure black?) as the desktop is dressed right now."""
+    from gi.repository import Gio
+    lookup = Gio.SettingsSchemaSource.get_default().lookup
+    theme = ""
+    if lookup("org.cinnamon.desktop.interface", True):
+        theme = Gio.Settings.new("org.cinnamon.desktop.interface").get_string("gtk-theme").lower()
+    if any(word in theme for word in ("dark", "black", "matte")):
+        return "dark", "black" in theme
+    if "light" not in theme and lookup("org.x.apps.portal", True):
+        if Gio.Settings.new("org.x.apps.portal").get_string("color-scheme") == "prefer-dark":
+            return "dark", False
+    return "light", False
+
+
+def macmint_auto():
+    """MacMint set to Auto? The frame then goes by the picture at once, without waiting for MacMint
+    to dress the rest of the desktop, which takes a while."""
+    try:
+        with open(os.path.join(os.path.dirname(CONF), "macmint", "config.json")) as f:
+            return json.load(f).get("mode") == "auto"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def macmint_custom():
+    """(frame colour, accent or "") when the user picked their own in MacMint, else None. While MacMint
+    Settings is open, what is picked there counts (colour-preview, its process still running)."""
+    said = None
+    try:
+        with open(os.path.join(CONF, "colour-preview")) as f:
+            said = json.load(f)
+        if not os.path.exists("/proc/%d" % said["pid"]):
+            said = None
+    except (OSError, ValueError, KeyError, TypeError):
+        said = None
+    try:
+        if said is None:
+            with open(os.path.join(os.path.dirname(CONF), "macmint", "config.json")) as f:
+                said = json.load(f)
+            if said.get("preset") != "frame":
+                return None
+        if not said.get("frame_custom"):
+            return None
+        colour, accent = said["frame_colour"], said.get("frame_accent") or ""
+        int(colour[1:7], 16)
+        return colour, accent if len(accent) == 7 else ""
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def build_custom(dots, colour, accent):
+    """The same set of colours round one the user chose: the frame is exactly that colour."""
+    rgb = tuple(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    hue, level, sat = colorsys.rgb_to_hls(*rgb)
+    light = luma(rgb) > 0.5
+    soft_sat = min(sat, 0.62)
+    steps = {"raised": (0.9, -0.05), "soft": (0.8, -0.14)} if light else {"raised": (0.8, 0.06), "soft": (0.7, 0.17)}
+    out = {name: hex_of(hue, soft_sat * k, clamp(level + d, 0, 1)) for name, (k, d) in steps.items()}
+    out["surface"] = colour.lower()
+    if accent:
+        a_hue, a_level, a_sat = colorsys.rgb_to_hls(*(int(accent[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+        out["accent"] = accent.lower()
+        a_rgb = colorsys.hls_to_rgb(a_hue, a_level, a_sat)
+        out["on_accent"] = hex_of(a_hue, 0.3, 0.10 if luma(a_rgb) > 0.55 else 0.98)
+        out["gtk_accent"] = hex_of(a_hue, a_sat, min(a_level, 0.44))
+    else:
+        a_hue, a_sat = vivid(dots) or (hue, min(soft_sat, 0.15))
+        out["accent"] = hex_of(a_hue, a_sat, 0.46 if light else 0.66)
+        out["on_accent"] = hex_of(a_hue, 0.3, 0.98 if light else 0.10)
+        out["gtk_accent"] = hex_of(a_hue, a_sat * 0.85, 0.44)
+    out["text"] = hex_of(hue, min(sat, 0.2), 0.11 if light else 0.92)
+    out["dim"] = hex_of(hue, min(sat, 0.15), 0.34 if light else 0.68)
+    out["mode"] = "light" if light else "dark"
+    return out
+
+
+def colours_now(look):
+    custom = macmint_custom()
+    dots = pixels(wallpaper())
+    if custom:
+        return build_custom(dots, *custom)
+    return build(dots, "auto" if macmint_auto() else look)
+
+
+def pixels(path):
+    """A few thousand (r, g, b) of the picture, 0..1. Empty when it cannot be read."""
+    try:
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        p = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 64, 64, False)
+    except Exception:           # no wallpaper, or a picture that cannot be read
+        return []
+    data, stride, n = p.get_pixels(), p.get_rowstride(), p.get_n_channels()
+    return [(data[y * stride + x * n] / 255, data[y * stride + x * n + 1] / 255, data[y * stride + x * n + 2] / 255)
+            for y in range(p.get_height()) for x in range(p.get_width())]
+
+
+def luma(c):
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def border_weights(n):
+    """The pixels near the picture's edge count three times: they are what the frame lies against."""
+    side = int(n ** 0.5)
+    if side * side != n or side < 8:
+        return [1.0] * n
+    edge = max(1, side // 8)
+    return [3.0 if x < edge or y < edge or x >= side - edge or y >= side - edge else 1.0
+            for y in range(side) for x in range(side)]
+
+
+def light_or_dark(dots):
+    """Is it a light picture? Its light parts against its dark ones; middling colours do not count."""
+    if not dots:
+        return "dark"
+    weights = border_weights(len(dots))
+    total = sum(weights)
+    light = sum(w for c, w in zip(dots, weights) if luma(c) > 0.55) / total
+    dark = sum(w for c, w in zip(dots, weights) if luma(c) < 0.25) / total
+    if abs(light - dark) < 0.05:
+        return "light" if sum(luma(c) * w for c, w in zip(dots, weights)) / total > 0.45 else "dark"
+    return "light" if light > dark else "dark"
+
+
+def main_colour(dots, wanted):
+    """(hue, saturation, lightness) of the commonest colour among the pixels that pass `wanted`."""
+    bins = {}
+    for c, w in zip(dots, border_weights(len(dots))):
+        if wanted(c):
+            h, s, v = colorsys.rgb_to_hsv(*c)
+            key = (int(h * 12) % 12 if s > 0.12 and v > 0.04 else -1, int(v * 6))
+            got = bins.setdefault(key, [0.0, 0.0, 0.0, 0.0])
+            for n in range(3):
+                got[n] += c[n] * w
+            got[3] += w
+    if not bins:
+        return None
+    r, g, b, w = max(bins.values(), key=lambda v: v[3])
+    h, l, s = colorsys.rgb_to_hls(r / w, g / w, b / w)
+    return h, s, l
+
+
+def vivid(dots):
+    """(hue, saturation) of the colour that stands out: strong and bright beats merely large."""
+    bins = [[0.0, 0.0, 0.0] for _ in range(36)]
+    for c in dots:
+        h, s, v = colorsys.rgb_to_hsv(*c)
+        if s > 0.35 and v > 0.35:
+            weight = s * s * v * (0.1 + luma(c) ** 2)
+            got = bins[int(h * 36) % 36]
+            x = 2 * 3.141592653589793 * h
+            got[0] += weight * math.cos(x); got[1] += weight * math.sin(x); got[2] += weight
+    score = [bins[i - 1][2] * 0.5 + bins[i][2] + bins[(i + 1) % 36][2] * 0.5 for i in range(36)]
+    best = max(range(36), key=score.__getitem__)
+    if score[best] <= len(dots) * 0.002:
+        return None
+    near = [bins[(best + d) % 36] for d in (-1, 0, 1)]
+    hue = math.atan2(sum(n[1] for n in near), sum(n[0] for n in near)) / (2 * math.pi) % 1.0
+    return hue, min(1.0, 0.55 + 4 * score[best] / max(1, len(dots)))
+
+
+def hex_of(h, s, l):
+    return "#%02x%02x%02x" % tuple(round(c * 255) for c in colorsys.hls_to_rgb(h, l, s))
+
+
+def clamp(v, low, high):
+    return max(low, min(high, v))
+
+
+STEP = 0.10
+
+
+def build(dots, mode):
+    mode = mode if mode in ("light", "dark") else light_or_dark(dots)
+    light = mode == "light"
+    # the frame: the background's own colour, a tenth of the scale lighter on a light picture (above
+    # half grey) and a tenth darker on a dark one
+    base = main_colour(dots, (lambda c: luma(c) > 0.5) if light else (lambda c: luma(c) <= 0.5))
+    if not base:        # light asked of a dark picture (or the other way): its colour, at an easy level
+        h, s, _ = main_colour(dots, lambda c: True) or (0.6, 0.1, 0)
+        base = (h, s, 0.82 if light else 0.18)
+    hue, sat, lightness = base
+    sat = clamp(sat, 0.0, 0.62)
+    if light:
+        level = clamp(lightness + STEP, 0.70, 0.96)
+        levels = {"surface": (sat, level), "raised": (sat * 0.9, level - 0.05), "soft": (sat * 0.8, level - 0.14)}
+    else:
+        level = clamp(lightness - STEP, 0.04, 0.30)
+        levels = {"surface": (sat, level), "raised": (sat * 0.8, level + 0.06), "soft": (sat * 0.7, level + 0.17)}
+    out = {name: hex_of(hue, s, l) for name, (s, l) in levels.items()}
+    # pure black only for a picture that really has a lot of it
+    if not light and dots and sum(max(c) < 0.03 for c in dots) > 0.2 * len(dots):
+        out.update(surface="#000000", raised=hex_of(hue, sat * 0.4, 0.085), soft=hex_of(hue, sat * 0.4, 0.17))
+    accent_hue, strength = vivid(dots) or (hue, min(sat, 0.15))
+    out["text"] = hex_of(hue, min(sat, 0.2), 0.11 if light else 0.92)
+    out["dim"] = hex_of(hue, min(sat, 0.15), 0.34 if light else 0.68)
+    out["accent"] = hex_of(accent_hue, strength, 0.46 if light else 0.66)
+    out["on_accent"] = hex_of(accent_hue, 0.3, 0.98 if light else 0.10)
+    out["gtk_accent"] = hex_of(accent_hue, strength * 0.85, 0.44)     # for buttons and selections with white letters
+    out["mode"] = mode
+    return out
+
+
+def load():
+    try:
+        with open(PALETTE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def palette(mode=None):
+    wanted = mode or load().get("wanted", "auto")
+    look = system_look()[0] if wanted == "system" else wanted
+    colours = colours_now(look)
+    colours["wanted"] = wanted
+    os.makedirs(CONF, exist_ok=True)
+    with open(PALETTE + ".new", "w") as f:
+        json.dump(colours, f, indent=2)
+    os.replace(PALETTE + ".new", PALETTE)
+    return colours
+
+
+def switch(on):
+    from gi.repository import Gio
+    cinnamon = Gio.Settings.new("org.cinnamon")
+    enabled = [x for x in cinnamon.get_strv("enabled-extensions") if x != UUID]
+    cinnamon.set_strv("enabled-extensions", enabled + [UUID] if on else enabled)
+    Gio.Settings.sync()
+
+
+def main(argv):
+    command = argv[0] if argv else "status"
+    mode = argv[argv.index("--mode") + 1] if "--mode" in argv[:-1] else None
+    if command in ("on", "palette"):
+        colours = palette(mode)
+        if command == "on":
+            switch(True)
+        print(colours["mode"], colours["gtk_accent"])
+    elif command == "resolve":          # what Auto makes of the wallpaper: mode and accent, nothing written
+        custom = macmint_custom()
+        colours = build_custom(pixels(wallpaper()), *custom) if custom else build(pixels(wallpaper()), "auto")
+        print(colours["mode"], colours["gtk_accent"])
+    elif command == "off":
+        switch(False)
+    elif command == "status":
+        from gi.repository import Gio
+        print("on" if UUID in Gio.Settings.new("org.cinnamon").get_strv("enabled-extensions") else "off")
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

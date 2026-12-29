@@ -86,11 +86,11 @@ for k in ("blur","rounded","transparent","dock","controlcenter","spotlight","mac
 PY
 )"; fi
 RESET_DOCK=0; RESET_GLASSDECK=0
-SNAP_SAVE=""; LIST=0; REVERT_NAME=original; WSICONS=0; REVERT=0; REFRESH=0; UNINSTALL=0; DRY=0; QUIET=0; KEEP_WALL=0
+SNAP_SAVE=""; LIST=0; REVERT_NAME=original; WSICONS=0; REVERT=0; REFRESH=0; UNINSTALL=0; DRY=0; QUIET=0
 while [ $# -gt 0 ]; do case "$1" in
   --whitesur-icons) WSICONS=1;; --light) MODE=light;; --dark) MODE=dark;; --revert) REVERT=1; case "${2:-}" in ""|-*) ;; *) REVERT_NAME="$2"; shift;; esac;;
   --snapshot) SNAP_SAVE="${2:-manual-$(date +%Y%m%d-%H%M%S)}"; [ $# -ge 2 ] && shift;; --list) LIST=1;; --mac-keys) F_mackeys=1;; --font) FONT="${2:?font}"; shift;; --icon-theme) ICON_PICK="${2:?name}"; shift;; --cursor-theme) CURSOR_PICK="${2:?name}"; shift;;
-  --keep-wallpaper) KEEP_WALL=1;; --refresh) REFRESH=1;; --uninstall) UNINSTALL=1;;
+  --refresh) REFRESH=1;; --uninstall) UNINSTALL=1;;
   --reset-dock) RESET_DOCK=1;; --reset-glassdeck) RESET_GLASSDECK=1;;
   --pure-black) F_pureblack=1;; --matte) F_pureblack=0; STYLE=matte;; --enable|--disable) V=1; [ "$1" = --disable ] && V=0; for f in ${2//,/ }; do declare "F_$f=$V"; done; shift;;
   --buttons-right) BTN_LEFT=0;; --buttons-left) BTN_LEFT=1;; --wallpaper) WALL="${2:?file}"; shift;;
@@ -99,19 +99,15 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "unknown option: $1" >&2; exit 2;; esac; shift; done
 
 say(){ [ "$QUIET" = 1 ] || echo "• $*"; }
-# the Auto watcher follows the picture on the desktop: the saved one (and its slideshow) must not replace it
-if [ "$KEEP_WALL" = 1 ]; then WALL=""; PIC_OPT=""; SLIDE_SET=0; fi
-# Auto: light or dark from the wallpaper. WANTED keeps what was asked for.
-WANTED=$MODE
+# Auto was a choice in early betas of 1.123: what it makes of the wallpaper now is kept as light or dark
 if [ "$MODE" = auto ]; then
-  AUTO="$SELF_DIR/macmint-auto"; [ -x "$AUTO" ] || AUTO=macmint-auto
-  MODE=$("$AUTO" --resolve 2>/dev/null) || MODE=dark
+  MODE=$(PYTHONPATH="$PAYLOAD/lib" python3 -B -c 'import mmtheme; print(mmtheme.mode_for(mmtheme.wallpaper()))' 2>/dev/null) || MODE=dark
   [ "$MODE" = light ] || MODE=dark
 fi
 # A preset theme brings its own shell and takes the accent colour from the wallpaper; the dock stays as chosen
 if [ "$PRESET" = frame ]; then
   if command -v framedeck >/dev/null; then
-    if [ "$DRY$REFRESH$UNINSTALL$REVERT" = 0000 ]; then A=$(framedeck palette --mode "$WANTED" 2>/dev/null | awk '{print $2}'); [[ "$A" =~ ^#[0-9a-f]{6}$ ]] && ACCENT=$A; fi
+    if [ "$DRY$REFRESH$UNINSTALL$REVERT" = 0000 ]; then A=$(framedeck palette --mode "$MODE" 2>/dev/null | awk '{print $2}'); [[ "$A" =~ ^#[0-9a-f]{6}$ ]] && ACCENT=$A; fi
   else echo "macmint: the Halo theme needs the framedeck package; keeping Horizon" >&2; PRESET=custom; fi
 fi
 
@@ -610,14 +606,10 @@ if ! command -v ulauncher >/dev/null && [ "$DRY" = 0 ]; then
   pgrep -f '[u]launcher' >/dev/null && { say "removing the leftover Ulauncher process"; pkill -f '[u]launcher' 2>/dev/null || true; }
 fi
 
-# the preset's shell, on or off; and the watcher that follows the wallpaper in Auto
+# the preset's shell, on or off
 if [ "$DRY" = 0 ] && command -v framedeck >/dev/null; then
-  if [ "$PRESET" = frame ]; then say "theme preset: Frame"; framedeck on --mode "$WANTED" >/dev/null || say "  (FrameDeck did not start)"
+  if [ "$PRESET" = frame ]; then say "theme preset: Frame"; framedeck on --mode "$MODE" >/dev/null || say "  (FrameDeck did not start)"
   elif [ "$(framedeck status 2>/dev/null)" = on ]; then say "theme preset: off"; framedeck off || true; fi
-fi
-if [ "$DRY" = 0 ] && [ "$WANTED" = auto ]; then
-  AUTO="$SELF_DIR/macmint-auto"; [ -x "$AUTO" ] || AUTO=macmint-auto
-  start_bg "$AUTO"
 fi
 
 say "all done. If the panel looks odd, press Alt+F2, type r, Enter (restarts Cinnamon)."

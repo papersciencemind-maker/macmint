@@ -1,0 +1,18 @@
+/* The Cinnamon panel as the top side of the frame: words and symbols that can be read on it, whatever
+   the panel's own style would make them (MacMint's islands style, for one, keeps them white). */
+#panel.framedeck-panel { transition-duration: 400ms; }
+
+#panel.framedeck-panel.framedeck-text.framedeck-light StLabel,
+#panel.framedeck-panel.framedeck-text.framedeck-light .applet-label,
+#panel.framedeck-panel.framedeck-text.framedeck-light .panel-button,
+#panel.framedeck-panel.framedeck-text.framedeck-light .system-status-icon,
+#panel.framedeck-panel.framedeck-text.framedeck-light StIcon { color: #1d1d1f; text-shadow: 0 1px 3px rgba(255,255,255,0.23); icon-shadow: 0 1px 3px rgba(255,255,255,0.23); }
+
+#panel.framedeck-panel.framedeck-text.framedeck-dark StLabel,
+#panel.framedeck-panel.framedeck-text.framedeck-dark .applet-label,
+#panel.framedeck-panel.framedeck-text.framedeck-dark .panel-button,
+#panel.framedeck-panel.framedeck-text.framedeck-dark .system-status-icon,
+#panel.framedeck-panel.framedeck-text.framedeck-dark StIcon { color: #f5f5f7; text-shadow: 0 1px 3px rgba(0,0,0,0.45); icon-shadow: 0 1px 3px rgba(0,0,0,0.45); }
+
+/* the theme's own heavy shadow on the applets' boxes is not wanted under the words */
+#panel.framedeck-panel .applet-box { text-shadow: none; }

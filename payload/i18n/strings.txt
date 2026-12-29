@@ -6251,3 +6251,21 @@ Close
 閉じる
 关闭
 닫기
+
+CRT monitor filter
+Bộ lọc màn hình CRT
+CRT モニターフィルター
+CRT 显示器滤镜
+CRT 모니터 필터
+
+MacMint update available
+MacMint có bản cập nhật
+MacMint のアップデートがあります
+MacMint 有可用更新
+MacMint 업데이트가 있습니다
+
+MacMint {} is out (you have {}). Open MacMint Settings → Updates.
+Đã có MacMint {0} (bạn đang dùng {1}). Mở MacMint Settings → Cập nhật.
+MacMint {0} が公開されました（現在 {1}）。MacMint Settings → アップデート を開いてください。
+MacMint {0} 已发布（当前为 {1}）。请打开 MacMint Settings → 更新。
+MacMint {0}이(가) 나왔습니다(현재 {1}). MacMint Settings → 업데이트를 여세요.

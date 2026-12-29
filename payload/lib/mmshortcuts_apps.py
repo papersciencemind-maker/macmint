@@ -19,6 +19,7 @@ ACTIONS = [
     ("GlassDeck", "Red–Green (deuteranomaly) filter", "glassdeck --filter deutan", "Color filter that helps with red–green color blindness (deuteranomaly).", "Bộ lọc màu hỗ trợ mù màu đỏ–lục (deuteranomaly)."),
     ("GlassDeck", "Red–Green (protanomaly) filter", "glassdeck --filter protan", "Color filter that helps with red–green color blindness (protanomaly).", "Bộ lọc màu hỗ trợ mù màu đỏ–lục (protanomaly)."),
     ("GlassDeck", "Blue–Yellow (tritanomaly) filter", "glassdeck --filter tritan", "Color filter that helps with blue–yellow color blindness.", "Bộ lọc màu hỗ trợ mù màu xanh dương–vàng."),
+    ("GlassDeck", "CRT monitor filter", "glassdeck --filter crt", "Scan lines and glow of an old monitor, for retro games. Press again to turn it off. GlassDeck keeps the kind you picked last.", "Vạch quét và quầng sáng của màn hình đời cũ, hợp với game retro. Bấm lần nữa để tắt. GlassDeck nhớ kiểu bạn chọn gần nhất."),
     ("GlassDeck", "Night Light", "glassdeck --do night", "Warms the screen colors for the evening. Press again to turn it off.", "Làm màu màn hình ấm hơn vào buổi tối. Bấm lần nữa để tắt."),
     ("GlassDeck", "Dark Mode", "glassdeck --do dark", "Switches the desktop between light and dark.", "Chuyển desktop giữa chế độ sáng và tối."),
     ("GlassDeck", "Screenshot with editor", "glassdeck --snip", "Drag an area, draw on it, then copy, save or pin it on the screen.", "Kéo chọn một vùng, vẽ lên đó, rồi sao chép, lưu hoặc ghim lên màn hình."),

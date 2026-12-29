@@ -1,0 +1,7 @@
+{
+    "uuid": "framedeck@macmint",
+    "name": "FrameDeck",
+    "description": "A frame around the screen with the panel as its top side, and a drop-down dashboard, coloured from the wallpaper.",
+    "version": "0.16.0",
+    "cinnamon-version": ["6.4", "6.6", "6.8"]
+}

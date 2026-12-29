@@ -1900,6 +1900,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
     BAR_PLACES = [("bottom", "Bottom"), ("top", "Top"), ("left", "Left"), ("right", "Right"), ("circle", "Ring")]
 
+    @staticmethod
+    def tab_name(name):
+        """The tabs that came with it are shown translated, as on the Dashboard; a name the user typed stays."""
+        return i18n.tr(name) if i18n and name in ("Dashboard", "Media", "Performance", "Apps") else name
+
     def board_path(self):
         return os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "dashboard.json")
 
@@ -2076,7 +2081,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         tabs = Gtk.Box(); tabs.get_style_context().add_class("linked")
         marks = []
         for i, one in enumerate(pages):
-            word = Gtk.Label(); word.set_markup(GLib.markup_escape_text(one["name"])); marks.append(word)    # as typed: never translated
+            word = Gtk.Label(); word.set_markup(GLib.markup_escape_text(self.tab_name(one["name"]))); marks.append(word)
             b = Gtk.ToggleButton(active=i == p); b.add(word)
             b.connect("clicked", lambda _b, i=i: self.board_show(i))
             tabs.pack_start(b, False, False, 0)
@@ -2092,7 +2097,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         strip = Gtk.Box(spacing=8); strip.get_style_context().add_class("mm-row")
         for i, card in enumerate(page["cards"]):
             strip.pack_start(self.board_tile(card["type"], names[card["type"]], i, p), True, True, 0)
-        name = Gtk.Entry(text=page["name"], max_length=24, width_chars=18)
+        name = Gtk.Entry(text=self.tab_name(page["name"]), max_length=24, width_chars=18)
 
         def named(e):
             marks[p].set_markup(GLib.markup_escape_text(e.get_text() or "Tab"))
