@@ -6269,3 +6269,21 @@ MacMint {} is out (you have {}). Open MacMint Settings → Updates.
 MacMint {0} が公開されました（現在 {1}）。MacMint Settings → アップデート を開いてください。
 MacMint {0} 已发布（当前为 {1}）。请打开 MacMint Settings → 更新。
 MacMint {0}이(가) 나왔습니다(현재 {1}). MacMint Settings → 업데이트를 여세요.
+
+Pictures when choosing files
+Ảnh thu nhỏ khi chọn tệp
+ファイル選択で画像を表示
+选择文件时显示图片
+파일 선택 시 그림 표시
+
+Chrome and others that ask the desktop for a file show a grid of pictures, not a list
+Chrome và các ứng dụng dùng hộp chọn tệp của hệ thống sẽ hiện lưới ảnh thay vì danh sách
+Chrome など、ファイル選択をデスクトップに任せるアプリで、一覧の代わりに画像のグリッドを表示します
+Chrome 等使用桌面文件选择器的应用会显示图片网格，而不是列表
+Chrome 등 데스크톱의 파일 선택 창을 쓰는 앱에서 목록 대신 그림 격자를 보여 줍니다
+
+For uploads and Open
+Khi tải lên và mở tệp
+アップロードと「開く」用
+用于上传和打开
+업로드와 열기용

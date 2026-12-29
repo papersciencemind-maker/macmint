@@ -156,6 +156,8 @@ snap_restore(){
   [ -n "$lw" ] && "$lw" --off || true   # a video wallpaper stops; the snapshot's own picture comes with its settings
   local ls_="$SELF_DIR/macmint-lockscreen"; [ -x "$ls_" ] || ls_="$(command -v macmint-lockscreen || true)"
   [ -n "$ls_" ] && "$ls_" --off || true   # the lock screen as Mint has it
+  local fc="$SELF_DIR/macmint-filechooser"; [ -x "$fc" ] || fc="$(command -v macmint-filechooser || true)"
+  [ "$1" != original ] || [ -z "$fc" ] || "$fc" off || true   # programs ask the system's own file chooser again
   local gone
   python3 "$SNAP" unload "$d"
   gone=$(python3 "$SNAP" files "$d")

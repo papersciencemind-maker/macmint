@@ -22,6 +22,19 @@ install -m755 "$HERE/bin/macmint-preview" "$P/usr/bin/macmint-preview"
 install -m755 "$HERE/bin/macmint-gesture" "$P/usr/bin/macmint-gesture"
 install -m755 "$HERE/bin/macmint-edges" "$P/usr/bin/macmint-edges"
 install -m755 "$HERE/bin/macmint-album" "$P/usr/bin/macmint-album"
+# the file chooser with pictures: there for the desktop to use, once it is switched on in Settings
+install -m755 "$HERE/bin/macmint-filechooser" "$P/usr/bin/macmint-filechooser"
+mkdir -p "$P/usr/share/xdg-desktop-portal/portals" "$P/usr/share/dbus-1/services"
+cat > "$P/usr/share/xdg-desktop-portal/portals/macmint.portal" <<D
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.macmint
+Interfaces=org.freedesktop.impl.portal.FileChooser;
+D
+cat > "$P/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.macmint.service" <<D
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.macmint
+Exec=/usr/bin/macmint-filechooser --service
+D
 # the logged-in user may read the touchpad (only the touchpad), for the edge slides
 mkdir -p "$P/usr/lib/udev/rules.d"
 echo 'ACTION!="remove", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"' > "$P/usr/lib/udev/rules.d/70-macmint-touchpad.rules"
@@ -93,7 +106,7 @@ Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, dconf-cli, cinna
 Conflicts: framedeck
 Replaces: framedeck
 Provides: framedeck
-Recommends: pulseaudio-utils, wget, mpv, fonts-inter, papirus-icon-theme, python3-pil, libnotify-bin, policykit-1, poppler-utils, unrar, p7zip-full, gir1.2-gtksource-4, gstreamer1.0-gtk3, gstreamer1.0-plugins-good, gstreamer1.0-libav, gir1.2-gstreamer-1.0, ffmpeg, x11-xserver-utils
+Recommends: gir1.2-gtk-4.0, gir1.2-gnomedesktop-3.0, pulseaudio-utils, wget, mpv, fonts-inter, papirus-icon-theme, python3-pil, libnotify-bin, policykit-1, poppler-utils, unrar, p7zip-full, gir1.2-gtksource-4, gstreamer1.0-gtk3, gstreamer1.0-plugins-good, gstreamer1.0-libav, gir1.2-gstreamer-1.0, ffmpeg, x11-xserver-utils
 Suggests: wavedock, glassdeck, glimmer
 Section: x11
 Priority: optional

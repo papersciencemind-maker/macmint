@@ -3554,6 +3554,32 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         return self.app_line("Peeky", "In Nemo, select a file or folder and press Space to see what is inside",
                              badge("system-search-symbolic", 1), sw, "Space in Nemo")[0]
 
+    # ---- the file chooser with pictures: macmint-filechooser keeps the choice, in the desktop portal's settings
+    FILECHOOSER = os.path.join(HERE, "macmint-filechooser")
+    PORTALS = os.path.join(os.path.dirname(os.path.dirname(CFG)), "xdg-desktop-portal", "x-cinnamon-portals.conf")
+
+    def filechooser_on(self):
+        try:
+            with open(self.PORTALS, encoding="utf-8") as f:
+                return "macmint-filechooser" in f.read()
+        except OSError:
+            return False
+
+    def filechooser_switch(self, sw):
+        if sw.get_active() == self.filechooser_on():
+            return
+        subprocess.run([self.FILECHOOSER, "on" if sw.get_active() else "off"], capture_output=True)
+        if sw.get_active() != self.filechooser_on():       # refused: the user has a file of their own there
+            sw.set_active(self.filechooser_on())
+
+    def filechooser_row(self):
+        gi_has = lambda name, version: version in gi.Repository.get_default().enumerate_versions(name)
+        ready = gi_has("Gtk", "4.0") and gi_has("GnomeDesktop", "3.0")
+        sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.filechooser_on(), sensitive=ready)
+        sw.connect("notify::active", lambda w, _p: self.filechooser_switch(w))
+        return self.app_line("Pictures when choosing files", "Chrome and others that ask the desktop for a file show a grid of pictures, not a list",
+                             badge("view-grid-symbolic", 3), sw, "For uploads and Open")[0]
+
     def shelf_row(self):
         d = self.shelf_load()
         sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.shelf_on())
@@ -4407,7 +4433,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 ("syspulse", "utilities-system-monitor-symbolic", 1, self.sp_sw, "Ctrl+Shift+Esc opens it", "Open", ["syspulse"])):
             lines[app], get = self.app_line(about[app][1], about[app][2], app_badge(app, glyph, color), sw, means, app, button, action)
             self.app_rows[app] = (Gtk.Label(), get)
-        rows += [lines["media-deck"], lines["lumi"], self.shelf_row(), self.quicklook_row(), lines["syspulse"]]
+        rows += [lines["media-deck"], lines["lumi"], self.shelf_row(), self.quicklook_row(), self.filechooser_row(), lines["syspulse"]]
         self.card(box, rows)
         allb = Gtk.Button(label="Install everything that is missing", halign=Gtk.Align.START); allb.get_style_context().add_class("mm-soft")
         allb.connect("clicked", lambda *_: self.app_action("*"))

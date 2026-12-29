@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+"""macmint-filechooser - choose files by their pictures.
+
+  macmint-filechooser on|off|status     use it for programs that ask the desktop for a file, or go back to the system's
+  macmint-filechooser --service         answer those programs (started by D-Bus, ends by itself)
+  macmint-filechooser --thumbnails DIR  make the missing thumbnails of a folder; prints "PATH<tab>THUMBNAIL"
+
+Programs such as Chrome do not draw a file chooser of their own; they ask the desktop's portal, and that asks a backend.
+This is one, for files only. The chooser itself is GTK 4's, which can lay files out as pictures, but shows only
+thumbnails that exist already: the missing ones are made here while the folder is open.
+"""
+import gettext, os, re, subprocess, sys
+
+CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+CHOICE = os.path.join(CONFIG, "xdg-desktop-portal", "x-cinnamon-portals.conf")
+SYSTEM = "/usr/share/xdg-desktop-portal/x-cinnamon-portals.conf"
+KEY, MARK = "org.freedesktop.impl.portal.FileChooser", "# written by MacMint: macmint-filechooser off takes it away"
+NAME, PATH = "org.freedesktop.impl.portal.desktop.macmint", "/org/freedesktop/portal/desktop"
+LOOK = "org.gtk.gtk4.Settings.FileChooser"
+MOST, IDLE = 600, 60            # thumbnails made per visit to a folder; seconds without a question before the service ends
+
+
+# ---------------------------------------------------------------- on and off
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def works():
+    """Whether what it needs is there."""
+    try:
+        import gi
+        gi.require_version("Gtk", "4.0")
+        gi.require_version("GnomeDesktop", "3.0")
+        return True
+    except (ImportError, ValueError):
+        return False
+
+
+def looks():
+    from gi.repository import Gio
+    source = Gio.SettingsSchemaSource.get_default()
+    return Gio.Settings.new(LOOK) if source and source.lookup(LOOK, True) else None
+
+
+def switch(on):
+    mine = MARK in read(CHOICE)
+    if on:
+        if not works():
+            sys.exit("macmint-filechooser: needs gir1.2-gtk-4.0 and gir1.2-gnomedesktop-3.0")
+        if os.path.exists(CHOICE) and not mine:
+            sys.exit(f"macmint-filechooser: {CHOICE} is your own, left as it is")
+        # this file replaces the system's as a whole, so the rest of that one is repeated
+        rest = read(SYSTEM) or "[preferred]\ndefault=xapp;gtk;\n"
+        rest = re.sub(rf"(?m)^{re.escape(KEY)}\s*=.*\n?", "", rest).replace("[preferred]", f"[preferred]\n{KEY}=macmint;gtk;", 1)
+        os.makedirs(os.path.dirname(CHOICE), exist_ok=True)
+        with open(CHOICE, "w", encoding="utf-8") as f:
+            f.write(MARK + "\n" + rest)
+    elif mine:
+        os.remove(CHOICE)
+    look = looks()
+    if look:
+        if on and look.get_user_value("view-type") is None:
+            look.set_string("view-type", "grid")
+        elif not on:
+            look.reset("view-type")
+        from gi.repository import Gio
+        Gio.Settings.sync()
+    if on != mine:              # the portal reads its choice of backends once, when it starts
+        subprocess.run(["systemctl", "--user", "try-restart", "xdg-desktop-portal.service"], capture_output=True)
+
+
+# ---------------------------------------------------------------- thumbnails
+def thumbnails(folder):
+    import gi
+    gi.require_version("GnomeDesktop", "3.0")
+    from gi.repository import GLib, Gio, GnomeDesktop
+    os.nice(10)
+    factory = GnomeDesktop.DesktopThumbnailFactory.new(GnomeDesktop.DesktopThumbnailSize.LARGE)
+    made = 0
+    for entry in sorted(os.scandir(folder), key=lambda e: e.name.lower()):
+        try:
+            if entry.name.startswith(".") or not entry.is_file():
+                continue
+            when, uri = int(entry.stat().st_mtime), Gio.File.new_for_path(entry.path).get_uri()
+            kind = Gio.content_type_guess(entry.name, None)[0]
+            if factory.lookup(uri, when) or not factory.can_thumbnail(uri, kind, when):
+                continue
+            try:
+                picture = factory.generate_thumbnail(uri, kind, None)
+            except GLib.Error:
+                picture = None
+            if not picture:
+                factory.create_failed_thumbnail(uri, when, None)
+                continue
+            factory.save_thumbnail(picture, uri, when, None)
+            sys.stdout.buffer.write(os.fsencode(entry.path + "\t" + factory.lookup(uri, when) + "\n"))
+            sys.stdout.buffer.flush()
+        except (OSError, GLib.Error, TypeError):
+            continue
+        made += 1
+        if made >= MOST:
+            break
+
+
+# ---------------------------------------------------------------- the service
+INTERFACE = """<node>
+<interface name="org.freedesktop.impl.portal.FileChooser">
+  <method name="OpenFile">
+    <arg type="o" name="handle" direction="in"/><arg type="s" name="app_id" direction="in"/>
+    <arg type="s" name="parent_window" direction="in"/><arg type="s" name="title" direction="in"/>
+    <arg type="a{sv}" name="options" direction="in"/><arg type="u" name="response" direction="out"/>
+    <arg type="a{sv}" name="results" direction="out"/>
+  </method>
+  <method name="SaveFile">
+    <arg type="o" name="handle" direction="in"/><arg type="s" name="app_id" direction="in"/>
+    <arg type="s" name="parent_window" direction="in"/><arg type="s" name="title" direction="in"/>
+    <arg type="a{sv}" name="options" direction="in"/><arg type="u" name="response" direction="out"/>
+    <arg type="a{sv}" name="results" direction="out"/>
+  </method>
+  <method name="SaveFiles">
+    <arg type="o" name="handle" direction="in"/><arg type="s" name="app_id" direction="in"/>
+    <arg type="s" name="parent_window" direction="in"/><arg type="s" name="title" direction="in"/>
+    <arg type="a{sv}" name="options" direction="in"/><arg type="u" name="response" direction="out"/>
+    <arg type="a{sv}" name="results" direction="out"/>
+  </method>
+</interface>
+<interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface>
+</node>"""
+CHOSEN, CANCELLED, FAILED = 0, 1, 2
+# the chosen picture keeps its own colors: a tint round it, not a block of the accent color
+LOOKS = """
+gridview.view > child { border-radius: 10px; margin: 2px; }
+gridview.view > child:selected { background-color: alpha(@theme_selected_bg_color, 0.22); color: @theme_fg_color; }
+gridview.view > child:selected label { color: @theme_fg_color; }
+"""
+
+
+def text(path):
+    return bytes(path).rstrip(b"\0").decode("utf-8", "surrogateescape")
+
+
+def service():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    gi.require_version("GdkX11", "4.0")
+    import warnings
+    warnings.simplefilter("ignore", DeprecationWarning)     # Gtk.FileDialog would come back to this very service
+    from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
+    # recently used files are noted with a name and a command; without the command, the list crashes whoever reads it
+    GLib.set_prgname("macmint-filechooser")
+    GLib.set_application_name("MacMint")
+    if not Gtk.init_check():
+        sys.exit("macmint-filechooser: no display")
+    look = Gtk.CssProvider()
+    look.load_from_data(LOOKS, -1)
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), look, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+    loop, open_now = GLib.MainLoop(), set()
+    resting = [0]
+    word = lambda s: gettext.dgettext("gtk40", s)
+
+    def rest():
+        if resting[0]:
+            GLib.source_remove(resting[0])
+        resting[0] = 0 if open_now else GLib.timeout_add_seconds(IDLE, loop.quit)
+
+    def belong(dialog, parent):
+        """The window of the program that asks, another program's, so by its number."""
+        surface = dialog.get_surface()
+        if not parent.startswith("x11:") or not isinstance(surface, GdkX11.X11Surface):
+            return
+        import ctypes
+        try:
+            x = ctypes.CDLL("libX11.so.6")
+            x.XOpenDisplay.restype = ctypes.c_void_p
+            screen = ctypes.c_void_p(x.XOpenDisplay(None))
+            if screen:
+                x.XSetTransientForHint(screen, ctypes.c_ulong(surface.get_xid()), ctypes.c_ulong(int(parent[4:], 16)))
+                x.XCloseDisplay(screen)
+        except (OSError, ValueError):
+            pass
+
+    class Question:
+        def __init__(self, bus, call, method, handle, parent, title, options):
+            self.bus, self.call, self.method, self.options = bus, call, method, options
+            self.maker = self.folder = None
+            self.places = set()
+            self.many = method == "SaveFiles"
+            folders = self.many or bool(options.get("directory"))
+            action = Gtk.FileChooserAction.SELECT_FOLDER if folders else \
+                Gtk.FileChooserAction.SAVE if method == "SaveFile" else Gtk.FileChooserAction.OPEN
+            self.dialog = d = Gtk.FileChooserDialog(title=title, action=action, modal=bool(options.get("modal", True)))
+            d.add_button(word("_Cancel"), Gtk.ResponseType.CANCEL)
+            yes = options.get("accept_label") or word("_Save" if method == "SaveFile" else "_Select" if folders else "_Open")
+            d.add_button(yes, Gtk.ResponseType.ACCEPT).add_css_class("suggested-action")
+            d.set_default_response(Gtk.ResponseType.ACCEPT)
+            d.set_select_multiple(bool(options.get("multiple")) and method == "OpenFile")
+            self.filters = []
+            for given in options.get("filters") or []:
+                self.add_filter(given)
+            now = options.get("current_filter")
+            if now:
+                if now not in [g for g, _ in self.filters]:
+                    self.add_filter(now)
+                d.set_filter(next(f for g, f in self.filters if g == now))
+            self.choices = []
+            for key, label, ways, chosen in options.get("choices") or []:
+                d.add_choice(key, label, [w for w, _ in ways] or None, [n for _, n in ways] or None)
+                if chosen or not ways:
+                    d.set_choice(key, chosen or "false")
+                self.choices.append(key)
+            self.start_at(d)
+            self.object = bus.register_object(handle, INFO.lookup_interface("org.freedesktop.impl.portal.Request"),
+                                              self.on_close, None, None)
+            d.connect("response", self.on_response)
+            d.realize()
+            belong(d, parent)
+            d.present()
+            d.set_default_size(960, 640)        # after that: the chooser has just put in a size of its own
+            self.watcher = GLib.timeout_add(250, self.look)
+
+        def start_at(self, d):
+            folder, this = self.options.get("current_folder"), self.options.get("current_file")
+            try:
+                if this and os.path.exists(text(this)):
+                    d.set_file(Gio.File.new_for_path(text(this)))
+                    return
+                if folder and os.path.isdir(text(folder)):
+                    d.set_current_folder(Gio.File.new_for_path(text(folder)))
+            except GLib.Error:
+                pass
+            if self.method == "SaveFile":
+                d.set_current_name(self.options.get("current_name") or (os.path.basename(text(this)) if this else ""))
+
+        def add_filter(self, given):
+            name, rules = given
+            f = Gtk.FileFilter()
+            f.set_name(name)
+            for kind, rule in rules:
+                if kind == 1:
+                    f.add_mime_type(rule)
+                elif re.fullmatch(r"\*\.[^*?\[\]]+", rule):
+                    f.add_suffix(rule[2:])          # .JPG as well as .jpg
+                else:
+                    f.add_pattern(rule)
+            self.dialog.add_filter(f)
+            self.filters.append((given, f))
+
+        # ---- pictures
+        def look(self):
+            self.draw_pictures(self.dialog)
+            where = self.dialog.get_current_folder()
+            path = where.get_path() if where else None
+            if path != self.folder:
+                self.folder = path
+                self.stop()
+                if path and "/gvfs/" not in path and os.path.isdir(path):     # not over the network, nor from a phone
+                    self.maker = subprocess.Popen([sys.executable, os.path.realpath(__file__), "--thumbnails", path],
+                                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+                    self.rest = b""
+                    self.reading = GLib.io_add_watch(self.maker.stdout.fileno(), GLib.PRIORITY_DEFAULT_IDLE,
+                                                     GLib.IOCondition.IN | GLib.IOCondition.HUP, self.on_made, self.maker)
+            return True
+
+        def draw_pictures(self, widget):
+            """GTK 4.22 makes an empty picture of a thumbnail on its way to its place; there it is read again."""
+            if type(widget).__name__ == "GtkFileThumbnail":
+                image = widget.get_first_child()
+                if isinstance(image, Gtk.Image) and image not in self.places:
+                    self.places.add(image)
+                    image.connect("notify::gicon", self.as_picture)
+                    self.as_picture(image)
+                return
+            child = widget.get_first_child()
+            while child:
+                self.draw_pictures(child)
+                child = child.get_next_sibling()
+
+        def as_picture(self, image, *_):
+            icon = image.get_gicon() if image.get_storage_type() == Gtk.ImageType.GICON else None
+            place = image.get_parent()
+            info = place.get_property("file-info") if place else None
+            path = info.get_attribute_byte_string("thumbnail::path") if info and isinstance(icon, Gdk.Texture) else None
+            if not path:
+                return
+            try:
+                image.set_from_paintable(Gdk.Texture.new_from_filename(path))
+            except GLib.Error:
+                pass
+
+        def stop(self):
+            if self.maker:
+                GLib.source_remove(self.reading)
+                self.maker.terminate()
+                self.maker.wait()
+                self.maker.stdout.close()
+            self.maker = None
+
+        def on_made(self, _fd, _why, maker):
+            data = os.read(maker.stdout.fileno(), 65536)
+            if not data:
+                self.reading = 0
+                maker.wait()
+                maker.stdout.close()
+                self.maker = None
+                return False
+            *lines, self.rest = (self.rest + data).split(b"\n")        # what it has printed so far, whole lines only
+            for line in lines:
+                path, _, picture = os.fsdecode(line).partition("\t")
+                self.show_picture(path, picture)
+            return True
+
+        def show_picture(self, path, picture):
+            view = self.find(self.dialog, lambda w: isinstance(w, (Gtk.GridView, Gtk.ColumnView)) and w.get_mapped())
+            model = view.get_model() if view else None
+            for i in range(model.get_n_items() if model else 0):
+                info = model.get_item(i)
+                file = info.get_attribute_object("standard::file") if isinstance(info, Gio.FileInfo) else None
+                if file and file.get_path() == path:
+                    info.set_attribute_byte_string("thumbnail::path", picture)
+                    # the place where it is on show, if it is; elsewhere the picture is taken from `info` once it gets there
+                    spot = self.find(view, lambda w: type(w).__name__ == "GtkFileThumbnail" and w.get_property("file-info") == info)
+                    if spot:
+                        spot.set_property("file-info", None)
+                        spot.set_property("file-info", info)
+                    return
+
+        def find(self, widget, wanted):
+            if wanted(widget):
+                return widget
+            child = widget.get_first_child()
+            while child:
+                found = self.find(child, wanted)
+                if found:
+                    return found
+                child = child.get_next_sibling()
+            return None
+
+        # ---- the answer
+        def on_close(self, _bus, _who, _path, _interface, _method, _args, call):
+            call.return_value(None)
+            self.answer(FAILED, {})
+
+        def on_response(self, _dialog, response):
+            files = list(self.dialog.get_files()) if response == Gtk.ResponseType.ACCEPT else []
+            if not files:
+                self.answer(CANCELLED, {})
+                return
+            uris = [f.get_uri() for f in files]
+            if self.many:
+                uris, taken = [], set()
+                for name in self.options.get("files") or []:
+                    stem, end = os.path.splitext(os.path.basename(text(name)))
+                    n, new = 1, stem + end
+                    while new in taken or files[0].get_child(new).query_exists(None):
+                        n, new = n + 1, f"{stem} ({n}){end}"
+                    taken.add(new)
+                    uris.append(files[0].get_child(new).get_uri())
+            results = {"uris": GLib.Variant("as", uris),
+                       "choices": GLib.Variant("a(ss)", [(k, self.dialog.get_choice(k) or "") for k in self.choices])}
+            if self.method == "OpenFile":
+                results["writable"] = GLib.Variant("b", True)
+            used = next((g for g, f in self.filters if f == self.dialog.get_filter()), None)
+            if used:
+                results["current_filter"] = GLib.Variant("(sa(us))", used)
+            self.answer(CHOSEN, results)
+
+        def answer(self, response, results):
+            if self not in open_now:
+                return
+            open_now.discard(self)
+            GLib.source_remove(self.watcher)
+            self.stop()
+            self.bus.unregister_object(self.object)
+            self.call.return_value(GLib.Variant("(ua{sv})", (response, results)))
+            self.dialog.destroy()
+            rest()
+
+    def on_call(bus, _who, _path, _interface, method, args, call):
+        handle, _app, parent, title, options = args.unpack()
+        try:
+            open_now.add(Question(bus, call, method, handle, parent, title, options))
+        except Exception as e:
+            print("macmint-filechooser:", e, file=sys.stderr)
+            call.return_value(GLib.Variant("(ua{sv})", (FAILED, {})))
+        rest()
+
+    INFO = Gio.DBusNodeInfo.new_for_xml(INTERFACE)
+    Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.NONE,
+                     lambda bus, _n: bus.register_object(PATH, INFO.lookup_interface(KEY), on_call, None, None),
+                     None, lambda *_: loop.quit())
+    rest()
+    loop.run()
+
+
+def main(a):
+    if a in (["on"], ["off"]):
+        switch(a == ["on"])
+    elif a == ["status"]:
+        print("on" if MARK in read(CHOICE) else "off" if works() else "missing")
+    elif a == ["--service"]:
+        service()
+    elif len(a) == 2 and a[0] == "--thumbnails":
+        thumbnails(a[1])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
