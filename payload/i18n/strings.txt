@@ -6125,3 +6125,27 @@ Lưu lại giao diện hiện tại vào tên này
 現在のルックをこの名前で保存し直す
 以此名称重新保存当前外观
 현재 스타일을 이 이름으로 다시 저장
+
+Keep the bars on battery
+Vẫn chạy sóng nhạc khi dùng pin
+バッテリー使用時も表示
+使用电池时保留音乐条
+배터리 사용 시에도 막대 유지
+
+Off: they rest when the computer is unplugged, to save power
+Tắt: sóng nhạc nghỉ khi rút sạc để tiết kiệm pin
+オフ: 電源を抜くと省電力のため停止します
+关闭时：拔掉电源后暂停以省电
+끄면 전원을 뽑았을 때 절전을 위해 쉽니다
+
+Tallest a picture page opens
+Chiều cao tối đa của trang ảnh
+写真ページの最大の高さ
+图片页面的最大高度
+사진 페이지의 최대 높이
+
+Fetching… 
+Đang tải… 
+取得中… 
+正在获取… 
+가져오는 중… 

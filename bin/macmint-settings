@@ -1834,6 +1834,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 "visualizer_width": saved.get("visualizer_width") or 6,
                 "visualizer_height": saved.get("visualizer_height") or 90,
                 "visualizer_size": saved.get("visualizer_size") or 320,
+                "visualizer_on_battery": saved.get("visualizer_on_battery") is True,
+                "photo_height": saved.get("photo_height") or 0,
                 "visualizer_color": saved.get("visualizer_color") if re.fullmatch("#[0-9a-fA-F]{6}", str(saved.get("visualizer_color"))) else ""}
 
     def board_write(self, **change):
@@ -1897,8 +1899,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             b.connect("toggled", lambda w: w.get_active() and painted())
         colour = Gtk.Box(spacing=8); colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
         fold, self._fold = getattr(self, "_fold", False), False
+        unplugged = Gtk.Switch(active=now["visualizer_on_battery"], valign=Gtk.Align.CENTER)
+        unplugged.connect("notify::active", lambda w, _p: self.board_write(visualizer_on_battery=w.get_active()))
         self.card(holder, [self.row("Tabs and cards", edit, "Name your own tabs and put on them what you like: pictures, calendar, music, notes"),
                            self.row("Music bars on the desktop", self.board_switch, "Under your windows · they move with what the speakers play"),
+                           self.row("Keep the bars on battery", unplugged, "Off: they rest when the computer is unplugged, to save power"),
                            self.row("Where", places, "One or more: the edges of the screen, or a ring in the middle"),
                            self.row("Ends of the bars", shapes),
                            self.row("Colour of the bars", colour),
@@ -1949,6 +1954,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         for child in holder.get_children():
             holder.remove(child); child.destroy()
         pages, names = self.board_read()["pages"], dict(self.BOARD_CARDS)
+        tall = Gtk.Box(spacing=12)
+        words = Gtk.Label(label="Tallest a picture page opens", xalign=0)
+        high = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 92, 1)
+        high.set_value(self.board_read()["photo_height"] or 65); high.set_value_pos(Gtk.PositionType.RIGHT)
+        high.connect("format-value", lambda _s, v: "%d%%" % v)
+        high.connect("value-changed", lambda s: self.board_write(photo_height=int(s.get_value())))
+        tall.pack_start(words, False, False, 0); tall.pack_start(high, True, True, 0)
+        holder.pack_start(tall, False, False, 0)
 
         def swap(items, i, j):
             items[i], items[j] = items[j], items[i]
@@ -5021,13 +5034,22 @@ if __name__ == "__main__":
     if "--guide" in sys.argv:    # the quick guide to every shortcut (no Settings window)
         sys.exit(mmshortcuts_ui.run_guide())
     # Only one Settings window at a time: a second launch just brings the open one to the front.
+    wanted = "dashboard" if "--dashboard" in sys.argv else "desklets" if "--desklets" in sys.argv else ""
     app = Gtk.Application(application_id=os.environ.get("MACMINT_SETTINGS_ID", "io.github.macmint.Settings"))
+    # what a second launch asks for is done by the window already open
+    opened = []
+    action = Gio.SimpleAction.new("open", GLib.VariantType.new("s"))
+    action.connect("activate", lambda _a, value: opened and opened[0](value.get_string()))
+    app.add_action(action)
     try:
         app.register(None)
     except GLib.Error:
         pass   # no session bus: carry on without the one-window rule
     if app.get_is_remote():
         app.activate()
+        if wanted:
+            app.activate_action("open", GLib.Variant("s", wanted))
+        app.get_dbus_connection().flush_sync(None)
         sys.exit(0)
     w = Win()
     def bring_here(*_):
@@ -5036,10 +5058,14 @@ if __name__ == "__main__":
     app.connect("activate", bring_here)
     app.hold()
     mmxlets.refresh("macmint-keys@macmint")
-    if "--dashboard" in sys.argv:      # FrameDeck's own button: the tabs and cards at once
-        GLib.idle_add(lambda: w.board_open() and False)
-    if "--desklets" in sys.argv:       # a desklet's own menu
-        w.side.select_row(next(r for r in w.side.get_children() if r.key == "desklets"))
+    def show(what):
+        if what == "desklets":
+            w.side.select_row(next(r for r in w.side.get_children() if r.key == "desklets"))
+        elif what == "dashboard":      # FrameDeck's own button: the tabs and cards at once
+            w.board_open()
+            w.board_window.present_with_time(Gtk.get_current_event_time())
+    opened.append(show)
+    GLib.idle_add(lambda: show(wanted) and False)
     if "--page" in sys.argv:
         w.side.select_row(w.side.get_row_at_index(int(sys.argv[sys.argv.index("--page") + 1])))
     w.connect("destroy", Gtk.main_quit)

@@ -49,11 +49,23 @@ def entry(link, keep):
         button.set_sensitive(False)
         said.set_text("Fetching…")
 
+        busy = [True]
+
         def work():
             program = shutil.which("macmint-album") or tool().__file__
             subprocess.run([program, wanted, "--now"], capture_output=True)
+            busy[0] = False
             GLib.idle_add(lambda: (button.set_sensitive(True), tell()) and False)
+
+        def progress():
+            if not busy[0]:
+                return False
+            found = tool().status(wanted)
+            if found.get("busy") and found.get("holding"):
+                said.set_text("Fetching… %d / %d" % (found.get("count", 0), found["holding"]))
+            return True
         threading.Thread(target=work, daemon=True).start()
+        GLib.timeout_add(400, progress)
     button.connect("clicked", fetch)
     field.connect("activate", fetch)
     tell()

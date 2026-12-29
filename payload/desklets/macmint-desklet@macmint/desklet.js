@@ -24,15 +24,15 @@ const MARGIN = 26;                  // room round a card for its shadow: the sam
 const GAP = 16, NEAR = 22;          // between cards set side by side; how close counts as meant
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]];     // Media Deck's glass edge
 const WORDS = {
-    en: {choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
+    en: {folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
          sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
-    vi: {choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", fetching: "Đang tải album…",
+    vi: {folder: "Mở thư mục chứa ảnh", wallpaper: "Đặt làm hình nền", choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", fetching: "Đang tải album…",
          sky: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"]},
-    ja: {choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", fetching: "アルバムを取得中…",
+    ja: {folder: "フォルダーで表示", wallpaper: "壁紙に設定", choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", fetching: "アルバムを取得中…",
          sky: ["快晴", "晴れ時々曇り", "曇り", "霧", "霧雨", "雨", "雪", "雷雨"]},
-    zh: {choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", fetching: "正在获取相册…",
+    zh: {folder: "在文件夹中显示", wallpaper: "设为壁纸", choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", fetching: "正在获取相册…",
          sky: ["晴", "多云", "阴", "雾", "毛毛雨", "雨", "雪", "雷雨"]},
-    ko: {choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", fetching: "앨범 가져오는 중…",
+    ko: {folder: "폴더에서 보기", wallpaper: "배경화면으로 설정", choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", fetching: "앨범 가져오는 중…",
          sky: ["맑음", "구름 조금", "흐림", "안개", "이슬비", "비", "눈", "뇌우"]},
 };
 
@@ -174,6 +174,27 @@ function turnedSideways(path) {
 
 // an online album: macmint-album keeps its pictures in a folder, named after the link
 const asked = new Map();
+// an album's folder changes by itself, so its picture is copied first; a video wallpaper is stopped first
+function asWallpaper(path) {
+    if (/\/macmint\/albums\//.test(path)) {
+        let kept = GLib.get_user_data_dir() + "/macmint/wallpapers";
+        GLib.mkdir_with_parents(kept, 0o700);
+        let copy = kept + "/" + GLib.path_get_basename(path);
+        Gio.File.new_for_path(path).copy(Gio.File.new_for_path(copy), Gio.FileCopyFlags.OVERWRITE, null, null);
+        path = copy;
+    }
+    let video = false;
+    try {
+        let [, data] = GLib.file_get_contents(GLib.get_user_config_dir() + "/macmint/livewall.json");
+        video = !!JSON.parse(imports.byteArray.toString(data)).video;
+    } catch (e) {
+    }
+    Gio.Subprocess.new(["sh", "-c", (video ? "macmint-livewall --off >/dev/null 2>&1; " : "") +
+        "gsettings set org.cinnamon.desktop.background.slideshow slideshow-enabled false; " +
+        'gsettings set org.cinnamon.desktop.background picture-uri "$1"', "sh", Gio.File.new_for_path(path).get_uri()],
+        Gio.SubprocessFlags.NONE);
+}
+
 function albumFolder(link) {
     if (GLib.get_monotonic_time() - (asked.get(link) || -1e12) > 600e6) {
         asked.set(link, GLib.get_monotonic_time());
@@ -344,7 +365,22 @@ class MacMintDesklet extends Desklet.Desklet {
                 Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(this.files[this.at]).get_uri(), null);
         });
         this._menu.addMenuItem(open);
-        this.watch(this._menu, "open-state-changed", () => open.actor.visible = this.type === "photo");
+        let folder = new PopupMenu.PopupMenuItem(words().folder);
+        folder.connect("activate", () => {
+            if (this.files && this.files.length)
+                Gio.DBus.session.call("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+                    "org.freedesktop.FileManager1", "ShowItems",
+                    new GLib.Variant("(ass)", [[Gio.File.new_for_path(this.files[this.at]).get_uri()], ""]), null,
+                    Gio.DBusCallFlags.NONE, -1, null, null);
+        });
+        this._menu.addMenuItem(folder);
+        let wall = new PopupMenu.PopupMenuItem(words().wallpaper);
+        wall.connect("activate", () => {
+            if (this.files && this.files.length)
+                asWallpaper(this.files[this.at]);
+        });
+        this._menu.addMenuItem(wall);
+        this.watch(this._menu, "open-state-changed", () => open.actor.visible = folder.actor.visible = wall.actor.visible = this.type === "photo");
         ALL.add(this);
         this.build();
         if (this._draggable)

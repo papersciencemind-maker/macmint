@@ -11,7 +11,8 @@ LINK is the share link of a Google Photos album (https://photos.app.goo.gl/… o
 Only that page and its pictures are asked for, without signing in. Google offers no interface for shared
 albums, so the pictures are read off the page itself: should Google change the page, this stops finding them.
 """
-import fcntl, hashlib, json, os, random, re, sys, time, urllib.parse, urllib.request
+import fcntl, hashlib, json, os, random, re, socket, sys, time, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 LINK = re.compile(r"https://(photos\.app\.goo\.gl/[A-Za-z0-9_-]+|photos\.google\.com/share/[A-Za-z0-9_\-/]+(\?[A-Za-z0-9_=&%-]*)?)")
 PHOTO = re.compile(r'\["(https://lh3\.googleusercontent\.com/(?:pw/)?[A-Za-z0-9_-]{40,})",(\d+),(\d+)')
@@ -22,6 +23,14 @@ CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.
 def folder(link):
     """Where an album's pictures are kept (the desklet and FrameDeck work out the same name)."""
     return os.path.join(CACHE, hashlib.md5(link.encode()).hexdigest())
+
+
+_addresses = socket.getaddrinfo
+
+
+def ipv4_first(*args, **kwargs):
+    """Where IPv6 is announced but leads nowhere, each of its addresses waits out the whole time limit first."""
+    return sorted(_addresses(*args, **kwargs), key=lambda a: a[0] != socket.AF_INET)
 
 
 def fetch(url, most):
@@ -78,21 +87,29 @@ def sync(link, now=False):
             print(trouble, file=sys.stderr)
             return 1
         kept, total = set(), len(found)
-        for url in random.sample(found, min(HELD, total)):
+        picked = random.sample(found, min(HELD, total))
+
+        def take(url):
             name = hashlib.md5(url.encode()).hexdigest() + ".jpg"
             path = os.path.join(where, name)
             if not os.path.exists(path):
                 try:
-                    data = fetch(url + "=w2560-h2560", PICTURE_BYTES)
+                    data = fetch(url + "=w2048-h2048", PICTURE_BYTES)
                 except (OSError, ValueError):
-                    continue
+                    return None
                 if not data.startswith((b"\xff\xd8", b"\x89PNG", b"RIFF")):
-                    continue
+                    return None
                 with open(path + ".part", "wb") as f:
                     f.write(data)
                 os.replace(path + ".part", path)
-            kept.add(name)
-            note(where, count=len(kept), of=total, busy=True)
+            return name
+
+        note(where, count=0, of=total, holding=len(picked), busy=True)
+        with ThreadPoolExecutor(6) as several:
+            for done in as_completed([several.submit(take, url) for url in picked]):
+                if done.result():
+                    kept.add(done.result())
+                    note(where, count=len(kept), of=total, holding=len(picked), busy=True)
         if kept:                # pictures taken out of the album go from here too
             for name in os.listdir(where):
                 if name.endswith((".jpg", ".part")) and name not in kept:
@@ -103,6 +120,7 @@ def sync(link, now=False):
 
 
 def main(args):
+    socket.getaddrinfo = ipv4_first
     if len(args) == 1 or (len(args) == 2 and args[1] == "--now"):
         return sync(args[0], len(args) == 2)
     print(__doc__)
