@@ -184,10 +184,10 @@ window.mm-win .mm-sidebar { background: #e3e3e6; }
     return f"""
 .mm-sidebar {{ background: alpha(@theme_fg_color, 0.045); border-right: 1px solid alpha(@theme_fg_color, 0.10); }}
 .mm-sidebar list, .mm-sidebar row {{ background: transparent; }}
-.mm-side-row {{ padding: 6px 8px; margin: 1px 10px; border-radius: 9px; }}
+.mm-side-row {{ padding: 2px 8px; margin: 1px 10px; border-radius: 9px; }}
 .mm-side-row:selected {{ background: transparent; }}
 .mm-side-row:selected label {{ color: #ffffff; }}
-.mm-side-title {{ font-weight: 600; opacity: .55; font-size: 11px; margin: 14px 20px 4px 20px; }}
+.mm-side-title {{ font-weight: 600; opacity: .55; font-size: 11px; margin: 12px 20px 3px 20px; }}
 .mm-title {{ font-size: 26px; font-weight: 700; }}
 .mm-section {{ font-size: 12px; font-weight: 600; opacity: .55; margin: 6px 6px 0 6px; }}
 .mm-card {{ background: transparent; }}
@@ -527,7 +527,7 @@ FEATURES = [
      lambda: running("wavedock.py"), "wavedock", "view-app-grid-symbolic", 3),
     ("controlcenter", "GlassDeck", "Control Center — move the pointer to the top-right corner.",
      lambda: running("/usr/bin/glassdeck"), "glassdeck", "preferences-system-symbolic", 4),
-    ("spotlight", "Glimmer", "Spotlight-style search: apps, windows, files, maths and web. Its key is under Shortcut below.",
+    ("spotlight", "Glimmer", "Spotlight-style search: apps, windows, files, maths and web. Its key is under Settings.",
      lambda: running("bin/glimmer"), "glimmer", "system-search-symbolic", 5),
     ("mackeys", "Mac-style shortcuts", "Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots. Takes effect when you press Apply.",
      lambda: "<Super>q" in gget("org.cinnamon.desktop.keybindings.wm", "close"), None, "input-keyboard-symbolic", 6),
@@ -623,55 +623,74 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
         # ---- pages
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
-        pages = [("appearance", "Appearance", "applications-graphics-symbolic", 0, self.page_appearance),
-                 ("login", "Lock screen", "system-lock-screen-symbolic", 4, self.page_login),
-                 ("menubar", "Menu bar", "view-list-symbolic", 1, self.page_menubar),
-                 ("fonts", "Fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts),
-                 ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
-                 ("desklets", "Desklets", "view-grid-symbolic", 5, self.page_desklets),
-                 ("features", "Features", "preferences-other-symbolic", 3, self.page_features),
-                 ("shortcuts", "Shortcuts", "input-keyboard-symbolic", 2, self.page_shortcuts),
-                 ("touchpad", "Touchpad", "input-touchpad-symbolic", 5, self.page_touchpad),
-                 ("restore", "My Looks", "user-bookmarks-symbolic", 4, self.page_restore),
-                 ("updates", "Updates", "software-update-available-symbolic", 1, self.page_updates)]
+        self.status = Gtk.Label(xalign=0, wrap=True, margin_start=28, margin_end=28, margin_top=4)
+        self.status.get_style_context().add_class("mm-status")
+        self.apps_status = self.status              # what installing says is read on any page
+        self.baseline = None
+        self.switches, self.app_rows, self.feat_rows, self.app_open = {}, {}, {}, {}
+        self.upd_rows, self.upd_badges, self.latest, self.apps_busy = {}, {}, {}, False
+        # built in this order: the first page makes the controls that Windows, Icons and fonts and Menu bar show
+        pages = [("theme", "Theme", "applications-graphics-symbolic", 0, self.page_appearance, "Appearance"),
+                 ("windows", "Windows", "focus-windows-symbolic", 4, lambda: self.box_windows, "Appearance"),
+                 ("icons", "Icons and fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts, "Appearance"),
+                 ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper, "Appearance"),
+                 ("login", "Lock screen", "system-lock-screen-symbolic", 4, self.page_login, "Appearance"),
+                 ("menubar", "Menu bar", "view-list-symbolic", 1, self.page_menubar, "Bars and menus"),
+                 ("menus", "Menus", "open-menu-symbolic", 5, self.page_menus, "Bars and menus"),
+                 ("dashboard", "Dashboard", "view-app-grid-symbolic", 0, self.page_dashboard, "Bars and menus"),
+                 ("desktop", "Desktop", "user-desktop-symbolic", 2, self.page_desklets, "Bars and menus"),
+                 ("shortcuts", "Shortcuts", "input-keyboard-symbolic", 3, self.page_shortcuts, "Controls"),
+                 ("touchpad", "Touchpad", "input-touchpad-symbolic", 5, self.page_touchpad, "Controls"),
+                 ("apps", "Apps", "view-grid-symbolic", 0, self.page_apps, "System"),
+                 ("restore", "My Looks", "user-bookmarks-symbolic", 4, self.page_restore, "System"),
+                 ("updates", "Updates", "software-update-available-symbolic", 1, self.page_updates, "System")]
         self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        for key, title, ic, color, builder in pages:
+        for key, title, ic, color, builder, group in pages:
             sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-            self._fold = key in ("appearance", "menubar")   # long cards there show their first rows only
-            page = builder()
-            sc.add(page); self.stack.add_named(sc, key)
-            row = Gtk.ListBoxRow(); row.get_style_context().add_class("mm-side-row"); row.key = key
+            sc.add(builder()); self.stack.add_named(sc, key)
+            row = Gtk.ListBoxRow(); row.get_style_context().add_class("mm-side-row"); row.key, row.group = key, group
             row.connect("draw", self.paint_side)
-            if not getattr(self, "_side_hooked", False):   # repaint every row when the selection moves
-                self._side_hooked = True; self.side.connect("row-selected", lambda lb, *_: lb.queue_draw())
             h = Gtk.Box(spacing=10); h.pack_start(badge(ic, color), False, False, 0)
             h.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
             row.add(h); self.side.add(row)
+
+        def heading(row, before):
+            """The name of a group over its first page."""
+            if before is not None and before.group == row.group:
+                row.set_header(None)
+            elif row.get_header() is None:
+                t = Gtk.Label(label=row.group.upper(), xalign=0); t.get_style_context().add_class("mm-side-title"); t.show()
+                row.set_header(t)
+        self.side.set_header_func(heading)
+        self.side.connect("row-selected", lambda lb, *_: lb.queue_draw())     # repaint every row when the selection moves
         self.side.connect("row-selected", lambda lb, r: r and self.stack.set_visible_child_name(r.key))
         self.stack.connect("notify::visible-child-name", lambda st, _p: st.get_visible_child_name() == "wallpaper"
                            and getattr(self, "album_pending", None) and self.load_album(self.album_pending))
+        self.stack.connect("notify::visible-child-name", self.foot_sync)
 
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         sidebar.get_style_context().add_class("mm-sidebar"); sidebar.set_size_request(210, -1)
-        t = Gtk.Label(label="MACMINT", xalign=0); t.get_style_context().add_class("mm-side-title")
-        sidebar.pack_start(t, False, False, 0); sidebar.pack_start(self.side, False, False, 0)
+        roll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, margin_bottom=8); roll.add(self.side)
+        self.side.set_adjustment(roll.get_vadjustment())
+        sidebar.pack_start(roll, True, True, 0)         # a low window scrolls the list
         self.relaunch = False
         if i18n:
             sidebar.pack_end(self.language_button(), False, False, 0)
 
-        self.status = Gtk.Label(xalign=0, wrap=True, margin_start=28, margin_end=28, margin_bottom=10, margin_top=4)
-        self.status.get_style_context().add_class("mm-status")
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         foot = Gtk.Box(spacing=10, margin_end=28, margin_bottom=10, margin_top=6)
         foot.pack_start(self.status, True, True, 0)
-        foot.pack_end(self.apply_btn, False, False, 0); foot.pack_end(self.spinner, False, False, 0)
-        self.status.set_margin_bottom(0)
+        foot.pack_end(self.apply_btn, False, False, 0)
+        self.at_once = Gtk.Label(label="Changes here take effect at once", xalign=1, no_show_all=True)
+        self.at_once.get_style_context().add_class("mm-sub"); foot.pack_end(self.at_once, False, False, 0)
+        foot.pack_end(self.spinner, False, False, 0)
+        self.apply_btn.show_all(); self.apply_btn.set_no_show_all(True)
+        foot.set_size_request(-1, 34)               # as tall with the button as without
         self.banner = Gtk.Box(spacing=10, margin_start=20, margin_end=20, margin_top=12, no_show_all=True)
         self.banner.get_style_context().add_class("mm-banner")
         self.banner_lbl = Gtk.Label(xalign=0); self.banner.pack_start(self.banner_lbl, True, True, 0)
         bb = Gtk.Button(label="View"); bb.get_style_context().add_class("mm-soft")
-        updates = next(r for r in self.side.get_children() if r.key == "updates")
-        bb.connect("clicked", lambda *_: self.side.select_row(updates))
+        bb.connect("clicked", lambda *_: self.go("updates"))
         self.banner.pack_end(bb, False, False, 0)
         right.pack_start(self.banner, False, False, 0)
         right.pack_start(self.stack, True, True, 0); right.pack_start(foot, False, False, 0)
@@ -691,11 +710,26 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         subprocess.run([APPCSS, "refresh"], capture_output=True)
         self.sync_out()
         # what was here when the window opened, to say on closing what has been changed
-        self.baseline = self.video_open = None
+        self.video_open = None
         self.video_touched = set()                  # which parts of the video wallpaper were changed here
         self.close_after = False
         GLib.timeout_add(1500, self.remember)       # some lists fill themselves a moment after opening
         self.connect("delete-event", self.on_close)
+
+    def go(self, key):
+        """Open a page; one that the theme in use does not have leads to the first."""
+        row = next((r for r in self.side.get_children() if r.key == key and r.get_visible()), None)
+        self.side.select_row(row or self.side.get_row_at_index(0))
+
+    INSTANT = ("login", "dashboard", "desktop", "shortcuts", "touchpad")      # nothing there waits for Apply
+    NO_APPLY = INSTANT + ("restore", "updates")
+
+    def foot_sync(self, *_):
+        """Apply is there where it does something: also on the other pages while a change waits for it."""
+        key = self.stack.get_visible_child_name()
+        waits = key not in self.NO_APPLY or bool(self.unsaved())
+        self.apply_btn.set_visible(waits)
+        self.at_once.set_visible(not waits and key in self.INSTANT)
 
     # ---- closing with changes that are not saved: ask, and list them -------------------------------------
     NAMES = {"mode": "Light or dark", "frame_shadow": "Frame shadow", "frame_shadow_size": "Frame shadow", "frame_shadow_soft": "Frame shadow", "frame_shadow_over": "Frame shadow", "frame_colour": "Frame color", "frame_custom": "Frame color", "frame_accent": "Accent color", "dark_style": "Dark style", "accent": "Accent color", "accent_border": "Accent border",
@@ -887,7 +921,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         """Save the choice and open the window again in it. Closing undoes previews that were not applied."""
         i18n.save(code)
         self.relaunch = True
-        row = self.side.get_selected_row(); self.side_page = row.get_index() if row else 0
+        row = self.side.get_selected_row(); self.side_page = row.key if row else "theme"
         GLib.idle_add(self.destroy)   # not from inside the list's own signal: that crashes GTK
 
     def page(self, title):
@@ -952,11 +986,26 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             cr.set_source_rgb(*self._accent_rgb()); cr.set_line_width(2); cr.stroke()
         return False
 
-    def card(self, box, rows):
+    def tabs(self, box, options):
+        """Parts of a page shown one at a time -> ({key: box}, {key: button}, the row of buttons)."""
+        bar, _which, buttons = self.segmented(options, options[0][0])
+        bar.set_halign(Gtk.Align.CENTER); box.pack_start(bar, False, False, 0)
+        stack = Gtk.Stack(vhomogeneous=False, interpolate_size=False); parts = {}
+        for name, _label in options:
+            parts[name] = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
+            stack.add_named(parts[name], name)
+        for name, button in buttons.items():
+            button.connect("toggled", lambda b, n=name: b.get_active() and stack.set_visible_child_name(n))
+        box.pack_start(stack, False, False, 0)
+        return parts, buttons, bar
+
+    def card(self, box, rows, advanced=()):
+        """advanced: rows for the few who want them, under a button at the end."""
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); c.get_style_context().add_class("mm-card")
         c._items = []
         c.connect("draw", paint_card)
-        keep = 3 if getattr(self, "_fold", False) and len(rows) > 4 else len(rows)
+        c._more = ()
+        keep = len(rows); rows = list(rows) + list(advanced)
         more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         for i, r in enumerate(rows):
             into = c if i < keep else more
@@ -970,12 +1019,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         if keep < len(rows):
             rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=200)
             rev.add(more); c.pack_start(rev, False, False, 0)
-            btn = Gtk.Button(label=f"Show {len(rows) - keep} more"); btn.get_style_context().add_class("mm-more")
+            btn = Gtk.Button(label="Advanced"); btn.get_style_context().add_class("mm-more")
             def toggle(*_):
                 on = not rev.get_reveal_child(); reveal(rev, on)
-                btn.set_label("Show less" if on else f"Show {len(rows) - keep} more")
+                btn.set_label("Show less" if on else "Advanced")
             btn.connect("clicked", toggle)
-            c.pack_start(Gtk.Separator(), False, False, 0); c.pack_start(btn, False, False, 0)
+            line = Gtk.Separator(); c._more = (line, btn, rows[keep:])
+            for w in (line, btn):
+                w.show_all(); w.set_no_show_all(True); c.pack_start(w, False, False, 0)
         self.refresh_card(c)
         box.pack_start(c, False, False, 0)
         return c
@@ -988,6 +1039,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             if sep is not None:
                 sep.set_visible(seen and r._shown)
             seen = seen or r._shown
+        if c._more:                      # no button where there is nothing behind it
+            line, btn, rows = c._more
+            for w in (line, btn):
+                w.set_visible(any(r._shown for r in rows))
 
     def vis(self, row, cond):
         """Show or hide a whole row (it takes its separator with it)."""
@@ -1147,8 +1202,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         greeter.connect("clicked", lambda *_: subprocess.Popen(["lightdm-settings"]))
         self.section(box, "At start-up")
         put([self.row("The screen you log in on", greeter, "A different screen from the lock screen · Mint's own Login Window settings, asks for your password")
-             if shutil.which("lightdm-settings") else None,
-             self.row("Changes here take effect at once", None, "The next time the screen locks")])
+             if shutil.which("lightdm-settings") else None])
         return box
 
     def sync_lock_video(self):
@@ -1156,8 +1210,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         if hasattr(self, "lock_video"):
             self.lock_video.set_sensitive(bool(d["video"]))
             self.lock_video.set_active(bool(d["lock"]))
-        if getattr(self, "lock_switch", None) is not None and self.lock_switch.get_active() != bool(d["lock"]):
-            self.lock_switch.set_active(bool(d["lock"]))
 
     def set_lock_video(self, on):
         if bool(livewall_kit().get()["lock"]) != on:
@@ -1169,7 +1221,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     # ------------------------------------------------------------------ Appearance
     def page_appearance(self):
         s = self.saved
-        box = self.page("Appearance")
+        box = self.page("Theme")
 
         # Theme: your own setup, or a ready-made one
         self.section(box, "Theme")
@@ -1219,7 +1271,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         box.pack_start(self.frame_note, False, False, 0)
 
         # the Frame theme's own settings, where they are seen at once
-        self.section(box, "Frame")
+        self.section(box, "My color")
         title = box.get_children()[-1]
         had = self.palette_now()
         self.frame_colour = self.colour_button(s.get("frame_colour") or had.get("surface") or "#2b2f36")
@@ -1227,7 +1279,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.r_frame_colour = self.row("Frame color", self.frame_colour, "Any color you like · the text turns light or dark with it")
         self.r_frame_accent = self.row("Accent color", self.frame_accent, "Buttons, selections and sliders")
         colours = self.card(box, [self.r_frame_colour, self.r_frame_accent])
-        self.section(box, "Frame shadow")
+        self.section(box, "Frame")
         shadow_title = box.get_children()[-1]
         rows = []
         for name, label, low, high, unset, unit, hint in (
@@ -1245,8 +1297,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.frame_shadow_over.connect("notify::active", lambda *_: self.frame_shadow_preview())
         rows.append(self.row("Shadow over windows", self.frame_shadow_over, "Also on maximised windows, the same all the way round"))
         self.r_frame_shadow = rows[0]
+        every = Gtk.Switch(active=self.screens_get().get("frame_all") is not False, valign=Gtk.Align.CENTER)
+        every.connect("notify::active", lambda *_: self.screens_put(frame_all=every.get_active()))
+        rows.append(self.row("Screen frame on every screen", every, "Off: only the main screen has it"))
         shadow_card = self.card(box, rows)
-        self.frame_part = (title, colours, shadow_title, shadow_card, self.board_section(box))
+        self.frame_part = (title, colours, shadow_title, shadow_card)
 
         cur_theme = gget("org.cinnamon.desktop.interface", "gtk-theme")
         feats = s.get("features", {})
@@ -1275,7 +1330,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                                 left=badge("weather-clear-night-symbolic", 4))
         self.r_accent = self.row("Accent color", dbox, "Experimental · buttons, selections and switches. Shown right away; Apply keeps it",
                                  left=badge("applications-graphics-symbolic", 0))
-        self.accent_card = self.card(box, [self.r_style, self.r_accent, self.r_accb])
+        self.r_qt = self.feature_row("qtblack")
+        self.accent_card = self.card(box, [self.r_style, self.r_qt, self.r_accent, self.r_accb])
         self.accent_card.show_all(); self.accent_card.set_no_show_all(True)
         box.reorder_child(self.accent_card, box.get_children().index(self.frame_note) + 1)     # beside Light or dark
 
@@ -1288,6 +1344,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         for b in self.style_btns.values():
             b.connect("toggled", lambda *_: self.preview_theme())
 
+        page, box = box, self.page("Icons and fonts")
+        self.box_icons = box
         self.section(box, "Icons and cursor")
         self.icons = ThemePicker()
         self.icons.set_items(theme_dirs("icons"), s.get("icon_theme") or gget(IFACE, "icon-theme"))
@@ -1326,24 +1384,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                         self.row("Cursor size", self.cursor_size, "In pixels (24 is the usual size, 32 to 48 is easier to see on a high-resolution screen). Shown right away."),
                         self.row("Install a pack", ib, "Icon or cursor theme from a .tar.gz, .tar.xz or .zip")])
 
-        self.section(box, "Tiling")
-        try:
-            tg = json.load(open(TILEGAP_FILE))
-        except (OSError, ValueError):
-            tg = {}
-        tg = {**{"enabled": False, "gap": 12, "edges": True}, **(self.saved.get("tilegap") or tg)}
-        self.tg_orig = None
-        self.tg_on = Gtk.Switch(active=bool(tg["enabled"]))
-        self.tg_gap = Gtk.SpinButton.new_with_range(0, 60, 2); self.tg_gap.set_value(int(tg["gap"])); self.tg_gap.set_width_chars(3)
-        self.tg_edges = Gtk.Switch(active=bool(tg["edges"]))
-        for w_, sig in ((self.tg_on, "notify::active"), (self.tg_gap, "value-changed"), (self.tg_edges, "notify::active")):
-            w_.connect(sig, lambda *_: self.preview_tilegap())
-        self.tg_rows = [self.row("Gap between tiled windows", self.tg_gap, "In pixels. Applies the next time you tile a window (drag it to a screen edge or press Super + arrow)."),
-                        self.row("Gap at the screen edges", self.tg_edges, "Also leave the same gap around the screen and under the menu bar.")]
-        self.card(box, [self.row("Gaps when tiling", self.tg_on, "Leave space around tiled windows instead of placing them flush."), *self.tg_rows])
-        self.tg_sync()
-
-        self.section(box, "Windows")
+        box = self.box_windows = self.page("Windows")
+        self.section(box, "Buttons")
         layout = gget("org.cinnamon.desktop.wm.preferences", "button-layout", "close,minimize,maximize:")
         cur = s.get("buttons") or ("left" if layout.split(":")[0] else "right")
         seg, self.get_buttons, self.layout_btns = self.segmented([("left", "Left (macOS)"), ("right", "Right (Windows)")], cur)
@@ -1444,8 +1486,19 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.pb_bw = Gtk.SpinButton.new_with_range(1, 4, 1); self.pb_bw.set_value(pb.get("island_border_width", 2))
         for w_ in (self.pb_bop, self.pb_bw):
             w_.connect("value-changed", lambda *_: self.preview_panelbg())
-        pseg, self.get_panelbg, self.panelbg_btns = self.segmented(
-            [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted"), ("color", "Color")], pb["style"])
+        self.bar_sw = self.feature_switch("transparent")[0]      # not shown: Solid below is this one off
+        pseg, self.get_barbg, self.panelbg_btns = self.segmented(
+            [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted"), ("color", "Color"), ("solid", "Solid")],
+            pb["style"] if self.bar_sw.get_active() else "solid")
+        self.bar_style = pb["style"]                             # kept for when Solid is left again
+
+        def bar_picked(b):
+            if b.get_active():
+                if self.get_barbg() != "solid":
+                    self.bar_style = self.get_barbg()
+                self.bar_sw.set_active(self.get_pbshape() == "islands" or self.get_barbg() != "solid")
+        for bt in [*self.panelbg_btns.values(), *self.pbshape_btns.values()]:
+            bt.connect("toggled", bar_picked)
         self.pb_strength = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
         self.pb_strength.set_value(pb["strength"]); self.pb_strength.set_size_request(180, -1); self.pb_strength.set_value_pos(Gtk.PositionType.RIGHT); self.pb_strength.connect("format-value", lambda _s, v: f"{int(v)}%")
         self.pb_tshadow = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
@@ -1479,14 +1532,33 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
         self.pb_strength.connect("value-changed", lambda *_: self.preview_panelbg())
         self.pb_tshadow.connect("value-changed", lambda *_: self.preview_panelbg())
-        fold, self._fold = getattr(self, "_fold", False), False      # the sample must be in sight with its controls
         self.card(box, [self.row("Side of the window buttons", seg, "Close · minimize · maximize"),
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
                         self.row("Button size", self.btn_size), self.row("Button spacing", self.btn_gap, "The first button stays where it is"),
                         self.row("Preview", self.btn_show, "Open windows change at once. Apps that draw their own title bar change the next time they start")])
-        self._fold = fold
-        self.card(box, [self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_sq, r_outw, r_out,
-                        r_sh, r_shsize, r_shoff, r_shop, r_shcol])
+        self.section(box, "Corners and shadow")
+        self.card(box, [self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_out,
+                        r_sh, r_shsize, r_shop], advanced=[r_sq, r_outw, r_shoff, r_shcol])
+        self.section(box, "Tiling")
+        try:
+            tg = json.load(open(TILEGAP_FILE))
+        except (OSError, ValueError):
+            tg = {}
+        tg = {**{"enabled": False, "gap": 12, "edges": True}, **(self.saved.get("tilegap") or tg)}
+        self.tg_orig = None
+        self.tg_on = Gtk.Switch(active=bool(tg["enabled"]))
+        self.tg_gap = Gtk.SpinButton.new_with_range(0, 60, 2); self.tg_gap.set_value(int(tg["gap"])); self.tg_gap.set_width_chars(3)
+        self.tg_edges = Gtk.Switch(active=bool(tg["edges"]))
+        for w_, sig in ((self.tg_on, "notify::active"), (self.tg_gap, "value-changed"), (self.tg_edges, "notify::active")):
+            w_.connect(sig, lambda *_: self.preview_tilegap())
+        self.tg_rows = [self.row("Gap between tiled windows", self.tg_gap, "In pixels. Applies the next time you tile a window (drag it to a screen edge or press Super + arrow)."),
+                        self.row("Gap at the screen edges", self.tg_edges, "Also leave the same gap around the screen and under the menu bar.")]
+        self.card(box, [self.row("Gaps when tiling", self.tg_on, "Leave space around tiled windows instead of placing them flush."), *self.tg_rows])
+        self.tg_sync()
+
+        advanced = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
+        self.collapsible(box, "Advanced", advanced)
+        box = advanced
         # apps that draw their own frame must not get a second one from the Rounded Corners extension
         self.rc_extra = list(s["rc_exclude"]) if isinstance(s.get("rc_exclude"), list) else ["ugeeTablet"]
         self.section(box, "Apps that draw their own frame")
@@ -1503,15 +1575,18 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.rcx_card = [info, self.rcx_list, addrow]
         self.card(box, self.rcx_card)
         self.rcx_refresh()
-        self.menubar_rows = [self.row("Menu bar height", hbox), self.row("Menu bar background", pseg, "Auto: bright wallpaper gets dark text and no bar, otherwise white text · Color paints the bar with a color of your choice")]
+        self.section(box, "Second screen"); self.card(box, self.corner_rows())
+        advanced.show_all()
+        self.menubar_rows = [self.row("Menu bar height", hbox), self.row("Menu bar background", pseg, "Auto: bright wallpaper gets dark text and no bar, otherwise white text · Color paints the bar with a color of your choice · Solid is the plain bar of the theme")]
 
         def sync_vis(*_):
             dark = self.is_dark()
             rounded = self.round_sw.get_active()
             self.vis(self.r_style, dark)                                   # Dark style only exists in Dark mode
+            self.vis(self.r_qt, dark and self.get_style() != "standard")   # it follows the two blacker styles
             self.vis(self.r_accent, not self.framed())                     # Halo has its own accent
             self.vis(self.r_accb, bool(self.accent or self.framed()) and rounded)
-            self.accent_card.set_visible(any(r._shown for r in (self.r_style, self.r_accent, self.r_accb)))
+            self.accent_card.set_visible(any(r._shown for r in (self.r_style, self.r_qt, self.r_accent, self.r_accb)))
             self.vis(r_rad, rounded)
             self.vis(r_sq, rounded)
             self.vis(r_out, rounded)
@@ -1538,7 +1613,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             bt.connect("toggled", lambda *_: self.rc_schedule())
         for b in (self.dark, self.light, self.own_mode):
             b.connect("toggled", lambda w: w.get_active() and self.rc_schedule())
-        return box
+        return page
 
     SAMPLES = ["folder", "user-home", "text-x-generic", "image-x-generic", "utilities-terminal",
                "system-file-manager", "web-browser", "preferences-system", "user-trash", "audio-x-generic"]
@@ -1731,7 +1806,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
     def set_accent(self, hexs):
         self.accent = hexs; self.mark_dots(); self.restyle(); self.preview_theme()
-        if hasattr(self, "pb_opacity") and self.get_panelbg() == "color" and self.get_pbsrc() == "accent":
+        if hasattr(self, "pb_opacity") and self.get_barbg() == "color" and self.get_pbsrc() == "accent":
             self.preview_panelbg()
         if hasattr(self, "sync_out"):
             self.sync_out()
@@ -1863,15 +1938,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         except OSError:
             pass
 
-    def board_section(self, box):
-        holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
-        box.pack_start(holder, False, False, 0)
-        self.board_holder = holder
-        self.board_window = None
+    def bars_section(self, box):
+        """The music bars on the desktop: FrameDeck draws them, so they belong to Halo."""
         now = self.board_read()
-        self.section(holder, "Dashboard")
-        edit = Gtk.Button(label="Customise…")
-        edit.connect("clicked", lambda *_: self.board_open())
         self.board_switch = Gtk.Switch(active=now["visualizer"])
         self.board_switch.connect("notify::active", lambda sw, _p: sw.get_active() != self.board_read()["visualizer"]
                                   and self.board_write(visualizer=sw.get_active()))
@@ -1914,7 +1983,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         for b in inked.values():
             b.connect("toggled", lambda w: w.get_active() and painted())
         colour = Gtk.Box(spacing=8); colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
-        fold, self._fold = getattr(self, "_fold", False), False
         unplugged = Gtk.Switch(active=now["visualizer_on_battery"], valign=Gtk.Align.CENTER)
         unplugged.connect("notify::active", lambda w, _p: self.board_write(visualizer_on_battery=w.get_active()))
         r_size = self.row("Size of the ring", slider("visualizer_size", 120, 700, 10))
@@ -1926,8 +1994,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.row("Bar ends", shapes),
                 r_size,
                 self.row("Keep the bars on battery", unplugged, "Off: they rest when the computer is unplugged, to save power")]
-        self.card(holder, [self.row("Tabs and cards", edit, "Name your own tabs and put on them what you like: pictures, calendar, music, notes"),
-                           self.row("Music bars on the desktop", self.board_switch, "Under your windows · they move with what the speakers play")] + bars)
+        self.card(box, [self.row("Music bars on the desktop", self.board_switch, "Under your windows · they move with what the speakers play")] + bars)
 
         def bars_sync(*_):
             on = self.board_switch.get_active()
@@ -1935,29 +2002,20 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.vis(r, on and (r is not r_size or chosen["circle"].get_active()))
         self.board_switch.connect("notify::active", bars_sync)
         chosen["circle"].connect("toggled", bars_sync)
-        self.resyncs.append(bars_sync)              # preset_sync shows the whole card again
         bars_sync()
-        self._fold = fold
         # the dashboard's own button writes the file too
         self.board_monitor = Gio.File.new_for_path(self.board_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.board_monitor.connect("changed", lambda *_: self.board_switch.set_active(self.board_read()["visualizer"]))
-        return holder
 
-    # ---- the window where the tabs are made
-    def board_open(self):
-        if self.board_window:
-            self.board_window.present()
-            return
-        win = Gtk.Window(title="Dashboard tabs and cards", transient_for=self)
-        win.get_style_context().add_class("mm-win")
-        win.set_default_size(660, 640)
-        scroll = Gtk.ScrolledWindow(); scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.board_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=18)
-        scroll.add(self.board_list); win.add(scroll)
-        win.connect("destroy", lambda *_: setattr(self, "board_window", None))
-        self.board_window = win
+    # ------------------------------------------------------------------ Dashboard (Halo only)
+    def page_dashboard(self):
+        box = self.page("Dashboard")
+        what = Gtk.Label(label="Name your own tabs and put on them what you like: pictures, calendar, music, notes", xalign=0, wrap=True)
+        what.get_style_context().add_class("mm-sub"); box.pack_start(what, False, False, 0)
+        self.board_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.pack_start(self.board_list, False, False, 0)
         self.board_fill()
-        win.show_all()
+        return box
 
     def board_change(self, edit, rebuild=True):
         """Read, let edit(pages) change them, write; what is typed in is not built anew under the cursor."""
@@ -1975,25 +2033,21 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         return b
 
     def board_fill(self):
-        if not self.board_window:
-            return
         holder = self.board_list
+        holder.set_size_request(-1, holder.get_allocated_height() if holder.get_mapped() else -1)    # the page must not jump meanwhile
         for child in holder.get_children():
             holder.remove(child); child.destroy()
         pages, names = self.board_read()["pages"], dict(self.BOARD_CARDS)
-        tall = Gtk.Box(spacing=12)
-        words = Gtk.Label(label="Tallest a picture page opens", xalign=0)
         high = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 92, 1)
         high.set_value(self.board_read()["photo_height"] or 65); high.set_value_pos(Gtk.PositionType.RIGHT)
         high.connect("format-value", lambda _s, v: "%d%%" % v)
         high.connect("value-changed", lambda s: self.board_write(photo_height=int(s.get_value())))
-        tall.pack_start(words, False, False, 0); tall.pack_start(high, True, True, 0)
-        holder.pack_start(tall, False, False, 0)
+        high.set_size_request(180, -1)
+        self.card(holder, [self.row("Tallest a picture page opens", high)])
 
         def swap(items, i, j):
             items[i], items[j] = items[j], items[i]
 
-        fold, self._fold = getattr(self, "_fold", False), False
         for p, page in enumerate(pages):
             head = Gtk.Box(spacing=8)
             name = Gtk.Entry(text=page["name"], max_length=24)
@@ -2007,7 +2061,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             for i, card in enumerate(page["cards"]):
                 put = lambda key, value, p=p, i=i, rebuild=True: self.board_change(lambda pg: pg[p]["cards"][i].update({key: value}), rebuild)
                 controls = Gtk.Box(spacing=8)
-                self.board_extra(card, controls, put)
+                extra = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+                self.board_extra(card, extra, put)
                 count = len(page["cards"])
                 controls.pack_start(self.board_button("go-up-symbolic", "Move earlier", lambda p=p, i=i: self.board_change(lambda pg: swap(pg[p]["cards"], i, i - 1)), i > 0), False, False, 0)
                 controls.pack_start(self.board_button("go-down-symbolic", "Move later", lambda p=p, i=i: self.board_change(lambda pg: swap(pg[p]["cards"], i, i + 1)), i < count - 1), False, False, 0)
@@ -2016,6 +2071,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 if card["type"] == "photo":
                     sub = card.get("source") or "Your Pictures folder"
                     sub = sub.replace(os.path.expanduser("~"), "~", 1)
+                if extra.get_children():            # a line of its own: beside the arrows it would widen the window
+                    controls.set_halign(Gtk.Align.END)
+                    both = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                    both.pack_start(controls, False, False, 0); both.pack_start(extra, False, False, 0); controls = both
                 rows.append(self.row(names[card["type"]], controls, sub))
             add = Gtk.ComboBoxText()
             add.append("", "Add a card…")
@@ -2034,8 +2093,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         reset.connect("clicked", lambda *_: (self.board_write(pages=self.BOARD_PAGES), GLib.idle_add(lambda: self.board_fill() and False)))
         more.pack_start(new, False, False, 0); more.pack_end(reset, False, False, 0)
         holder.pack_start(more, False, False, 0)
-        self._fold = fold
         holder.show_all()
+        GLib.timeout_add(60, lambda: holder.set_size_request(-1, -1))
 
     def board_extra(self, card, controls, put):
         """What one kind of card can be told."""
@@ -2066,7 +2125,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             controls.pack_start(title, False, False, 0); controls.pack_start(date, False, False, 0)
 
     def board_album(self, link, put):
-        d = Gtk.Dialog(title="Online album", transient_for=self.board_window, modal=True)
+        d = Gtk.Dialog(title="Online album", transient_for=self, modal=True)
         d.add_buttons("Close", Gtk.ResponseType.CLOSE)
         area = d.get_content_area(); area.set_spacing(8); area.set_border_width(14)
         area.add(Gtk.Label(label="Google Photos: Share, then copy the link", xalign=0))
@@ -2076,7 +2135,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         d.destroy()
 
     def board_pick(self, action, put):
-        d = Gtk.FileChooserDialog(title="Choose pictures", transient_for=self.board_window, action=action)
+        d = Gtk.FileChooserDialog(title="Choose pictures", transient_for=self, action=action)
         d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose", Gtk.ResponseType.OK)
         if action == Gtk.FileChooserAction.OPEN:
             f = Gtk.FileFilter(); f.set_name("Pictures"); f.add_pixbuf_formats(); d.add_filter(f)
@@ -2136,6 +2195,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             part.set_visible(preset == "frame"); part.set_no_show_all(True)
         for row in self.side.get_children():
             row.set_visible(row.key not in mmtheme.HIDDEN_PAGES.get(preset, ()))
+        self.side.invalidate_headers()
         framed = preset == "frame"
         self.own_mode.set_no_show_all(False); self.own_mode.show_all()
         self.own_mode.set_visible(framed); self.own_mode.set_no_show_all(True)
@@ -2421,7 +2481,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         c = self.pb_color.get_rgba()
         custom = "#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
         src = self.get_pbsrc()
-        return {"shape": self.get_pbshape(), "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.get_panelbg(), "strength": int(self.pb_strength.get_value()),
+        return {"shape": self.get_pbshape(), "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.bar_style, "strength": int(self.pb_strength.get_value()),
                 "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight(),
                 "color_src": src, "color": (self.accent or DEFAULT_ACCENT) if src == "accent" else custom,
                 "opacity": int(self.pb_opacity.get_value()),
@@ -2645,8 +2705,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.section(box, "Visibility")
         self.card(box, [self.row("Show the menu bar", hseg, "Auto-hide: it slides away and comes back when the pointer touches the top of the screen · Smart hide: only while a window is in its way")])
         self.unframed_parts += box.get_children()[-2:]      # the frame's top side stays
-        self.logo_section(box)
-        self.launcher_section(box)
         self.section(box, "Size")
         r_shape = self.row("Shape", self.pb_shape_row, "Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons")
         r_border = self.row("Accent border", self.pb_border, "Experimental · a frame in your accent color around the islands and the screen edges")
@@ -2705,17 +2763,24 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             self.vis(r_bop, not bar and self.pb_border.get_active()); self.vis(r_bw, not bar and self.pb_border.get_active())
             for w_ in bg_group:
                 w_.set_no_show_all(not bar or framed); w_.set_visible(bar and not framed)
-            self.vis(r_str, bar and self.get_panelbg() in ("shadow", "tinted"))
-            self.vis(r_col, bar and self.get_panelbg() == "color"); self.vis(r_op, bar and self.get_panelbg() == "color")
+            self.vis(r_str, bar and self.get_barbg() in ("shadow", "tinted"))
+            self.vis(r_col, bar and self.get_barbg() == "color"); self.vis(r_op, bar and self.get_barbg() == "color")
         for b in list(self.panelbg_btns.values()) + list(self.pbshape_btns.values()):
             b.connect("toggled", sync)
         self.pb_border.connect("notify::active", sync)
         self.resyncs.append(sync)
         sync()
-        self.popup_section(box)
+        self.logo_section(box)
         return box
 
-    # ------------------------------------------------------------------ Menus and notifications
+    # ------------------------------------------------------------------ Menus
+    def page_menus(self):
+        box = self.page("Menus")
+        parts, _buttons, _bar = self.tabs(box, [("app", "App menu"), ("popups", "Menus and notifications")])
+        self.launcher_section(parts["app"])
+        self.popup_section(parts["popups"])
+        return box
+
     def popup_section(self, box):
         """The look of menus and notification cards: the panel extension reads ~/.config/macmint/popups.json live."""
         o = {"style": "frosted", "glass_dark": True, "tint": -1, "radius": 12, "border": True, "border_opacity": 20, "size": "compact", "autoclose": True}
@@ -2740,13 +2805,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.pop_bop = scale(o["border_opacity"], 0, 60, lambda v: f"{v}%")
         r_tint = self.row("Tint", self.pop_tint, "How solid the background is · far left is automatic")
         r_bop = self.row("Border opacity", self.pop_bop)
-        self.section(box, "Menus and notifications")
-        self.card(box, [self.row("Style", style, "Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through"),
-                        self.row("Glass in Dark mode", self.pop_glass, "Switch to Glass by itself whenever the desktop is dark"),
-                        self.row("Size", size), r_tint, self.row("Corner radius", self.pop_radius),
-                        self.row("Border", self.pop_border, "A thin line around menus and cards"), r_bop,
+        self.card(box, [self.feature_row("blur"),
+                        self.row("Style", style, "Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through"),
+                        r_tint, self.row("Size", size), self.row("Corner radius", self.pop_radius),
                         self.row("Close app pop-ups by themselves", self.pop_close,
-                                 "Also the “urgent” ones apps like Chrome send · they stay in the notification list")])
+                                 "Also the “urgent” ones apps like Chrome send · they stay in the notification list")],
+                  advanced=[self.row("Glass in Dark mode", self.pop_glass, "Switch to Glass by itself whenever the desktop is dark"),
+                            self.row("Border", self.pop_border, "A thin line around menus and cards"), r_bop])
         def sync(*_):
             self.vis(r_tint, self.get_popstyle() != "matte")
             self.vis(r_bop, self.pop_border.get_active())
@@ -2789,7 +2854,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         rows = [self.row("Kind of menu", mode, "What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps"),
                 self.row("Preview", self.launcher_picture(), "Follows the settings below as you change them"),
                 self.row("Layout", layout, "Detailed adds categories, often used apps, the computer's load, a calendar and recent files"),
-                self.row("Light or dark", theme, "Auto follows Dark / Light on the Appearance page"),
+                self.row("Light or dark", theme, "Auto follows Dark / Light on the Theme page"),
                 self.row("Background", look, "Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
                 self.row("Clear in Dark mode", self.l_clear, "Switch to Clear by itself whenever the desktop is dark"),
                 self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
@@ -2800,11 +2865,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.row("Keep the menu ready", self.l_ready, "Built once, then only shown: appears a little sooner, and a video wallpaper stops for less time · uses a little more memory, and is built anew after a change"),
                 self.row("Opening animation", self.l_anim, "The menu fades and grows in, and apps further down follow · off: everything is there at once"),
                 self.row("Try it", show, "Right-click an app in it to pin or unpin")]
-        self.section(box, "App menu")
-        fold, self._fold = getattr(self, "_fold", False), False
         self.unframed_rows += [rows[3], rows[5]]
-        self.card(box, rows)
-        self._fold = fold
+        more = [rows[5], rows[8], *rows[12:15]]
+        self.card(box, [r for r in rows if r not in more], advanced=more)
 
         def sync():
             own = self.get_lmode() != "mint"
@@ -3015,7 +3078,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
     def page_fonts(self):
         s = self.saved; fs = s.get("fonts") or {}
-        box = self.page("Fonts")
+        box = self.box_icons                # icons and cursor are there already
         CI = "org.cinnamon.desktop.interface"; GI = "org.gnome.desktop.interface"
         def fb(val):
             b = Gtk.FontButton(); b.set_use_font(True); b.set_font(val); b.set_size_request(230, -1); return b
@@ -3108,6 +3171,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         rem.connect("clicked", lambda *_: self.fm_remove())
         use.connect("clicked", lambda *_: self.fm_use())
         self.fm_fill()
+
+        more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); rows = []
+        for key, title, sub, kind, extra in self.APPS:
+            if key in ("whitesur", "papirus", "inter"):
+                st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
+                btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
+                right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0)
+                btn.connect("clicked", lambda _b, k=key: self.app_action(k))
+                rows.append(self.row(title, right, sub)); self.app_rows[key] = (st, btn)
+        self.card(more, rows)
+        self.collapsible(box, "More to install", more)
         return box
 
     @staticmethod
@@ -3237,9 +3311,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         ("wavedock", "WaveDock", "The macOS-style dock with magnification, bounce and stacks.", "ghdeb", "wavedock"),
         ("glassdeck", "GlassDeck", "The Control Center: Wi-Fi, Bluetooth, brightness, sound and now playing.", "ghdeb", "glassdeck"),
         ("glimmer", "Glimmer", "Spotlight-style search for apps, windows, files, maths and the web.", "ghdeb", "glimmer"),
-        ("lumi", "Lumi", "A smooth picture viewer and editor with a Mark up mode. The switch makes it the program that opens your pictures.", "ghdeb", "lumi"),
-        ("media-deck", "Media Deck", "A now-playing widget on the desktop: cover, title and controls for whatever is playing. The switch also starts it at login.", "ghdeb", "media-deck"),
-        ("syspulse", "SysPulse (experimental)", "A light task manager: apps, performance, startup, services. Vibe-coded and still experimental, so expect rough edges. The switch makes Ctrl+Shift+Esc open it.", "ghdeb", "syspulse"),
+        ("lumi", "Lumi", "Picture viewer and editor with a Mark up mode", "ghdeb", "lumi"),
+        ("media-deck", "Media Deck", "What is playing, as a widget on the desktop", "ghdeb", "media-deck"),
+        ("syspulse", "SysPulse (experimental)", "A light task manager: apps, performance, startup, services", "ghdeb", "syspulse"),
         ("whitesur", "WhiteSur icons and cursors", "The macOS icon and cursor set. Installed into your home folder, no admin rights.", "whitesur", ""),
         ("inter", "Inter font", "The closest free match to San Francisco.", "apt", "fonts-inter"),
         ("papirus", "Papirus icons", "Fallback icon set used when WhiteSur is not installed.", "apt", "papirus-icon-theme"),
@@ -3381,18 +3455,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def quicklook_row(self):
         sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.quicklook_on())
         sw.connect("notify::active", lambda w, _p: self.quicklook_switch(w.get_active()))
-        hidden = self.chevron()                # takes the arrow's place, so the switch lines up with the others
-        hidden.set_opacity(0); hidden.set_sensitive(False); hidden.set_tooltip_text(None)
-        right = Gtk.Box(spacing=10); right.pack_start(sw, False, False, 0); right.pack_start(hidden, False, False, 0)
-        return self.row("Peeky", right, "In Nemo, select a file or folder and press Space to see what is inside", left=badge("system-search-symbolic", 1))
+        return self.app_line("Peeky", "In Nemo, select a file or folder and press Space to see what is inside",
+                             badge("system-search-symbolic", 1), sw, "Space in Nemo")[0]
 
     def shelf_row(self):
         d = self.shelf_load()
         sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.shelf_on())
         sw.connect("notify::active", lambda w, _p: self.shelf_switch(w.get_active()))
-        chev = self.chevron()
-        right = Gtk.Box(spacing=10); right.pack_start(sw, False, False, 0); right.pack_start(chev, False, False, 0)
-        head = self.row("Shelf", right, "Shake the pointer while dragging: a tray appears to park files on", left=badge("folder-download-symbolic", 2))
         shake = Gtk.Switch(valign=Gtk.Align.CENTER, active=d["shake"])
         shake.connect("notify::active", lambda w, _p: self.shelf_save("shake", w.get_active()))
         sens = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
@@ -3406,10 +3475,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             self.row("Shake to open", shake, "Move the pointer quickly left and right while you are dragging something."),
             self.row("Shake sensitivity", sens, "High opens it with a lighter shake."),
             self.row("Open it now", opn, "Its key is Super+Z if that is free. Change it under Shortcuts, in MacMint apps.")])
-        return self.expandable(head, chev, inside)
+        return self.app_line("Shelf", "Shake the pointer while dragging: a tray appears to park files on",
+                             badge("folder-download-symbolic", 2), sw, "Runs at login", button="Settings", content=inside)[0]
 
     # ---- Media Deck: the switch starts / stops the widget and its start at login, at once (Media Deck keeps both itself)
-    MEDIADECK_CFG = os.path.join(os.path.dirname(os.path.dirname(CFG)), "media-deck", "config.json")
     MEDIADECK_AUTOSTART = os.path.join(os.path.dirname(os.path.dirname(CFG)), "autostart", "media-deck.desktop")
 
     def mediadeck_on(self):
@@ -3429,21 +3498,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             self.mediadeck_cmd("--quit")
         if r.returncode != 0:
             self.apps_status.set_text("Media Deck: could not change start at login.")
-
-    def mediadeck_load(self):
-        try:
-            d = {"size": "medium", "style": "artwork", **json.load(open(self.MEDIADECK_CFG))}
-        except (OSError, ValueError, TypeError):
-            d = {"size": "medium", "style": "artwork"}
-        d["style"] = {"glass": "clear", "solid": "matte"}.get(d["style"], d["style"])   # names before Media Deck 2.2
-        return d
-
-    def mediadeck_set(self, key, val):
-        if running("bin/media-deck"):            # the running widget applies and saves it
-            return self.mediadeck_cmd("--" + key, val)
-        d = self.mediadeck_load(); d[key] = val   # not running: write it, without starting the widget
-        os.makedirs(os.path.dirname(self.MEDIADECK_CFG), exist_ok=True)
-        json.dump(d, open(self.MEDIADECK_CFG, "w"), indent=2)
 
     @staticmethod
     def syspulse_key_on():
@@ -3482,9 +3536,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 else:
                     st.set_text("Not installed"); btn.set_label("Open page" if kind == "web" else "Install"); btn.set_sensitive(True)
         for fkey, ak in self.FEATURE_APP.items():
-            if fkey not in self.feat_rows or len(self.feat_rows[fkey]) < 4:
+            if fkey not in self.feat_rows:
                 continue
-            sw, btn, desc, row = self.feat_rows[fkey]
+            sw, btn = self.feat_rows[fkey]
             a = next(x for x in self.APPS if x[0] == ak)
             have = bool(self.app_installed(a[0], a[3], a[4]))
             sw.set_sensitive(have)
@@ -3496,6 +3550,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             if ak_ in self.app_rows:
                 sbtn = self.app_rows[ak_][1]; sbtn.set_label("Install")
                 sbtn.set_no_show_all(True); sbtn.set_visible(not self.app_version(ak_)); sbtn.set_sensitive(True)
+        for app, button in self.app_open.items():
+            button.set_sensitive(shutil.which(app) is not None)
         if hasattr(self, "lu_sw"):
             self.lumi_loading = True
             self.lu_sw.set_sensitive(shutil.which("lumi") is not None); self.lu_sw.set_active(self.lumi_default_on())
@@ -3588,7 +3644,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                     subprocess.run(inst, cwd=os.path.join(t, name), capture_output=True, timeout=300)
             finally:
                 shutil.rmtree(t, ignore_errors=True)
-            return "WhiteSur icons and cursors installed (choose them in Appearance)"
+            return "WhiteSur icons and cursors installed (choose them under Icons and fonts)"
         return f"{title}: unsupported"
 
     # ------------------------------------------------------------------ Wallpaper
@@ -3687,9 +3743,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             batt = Gtk.Switch(active=bool(livewall_kit().get()["pause_battery"]))
             batt.connect("notify::active", lambda *_: self.video_cmd("pause_battery", "on" if batt.get_active() else "off"))
             r_batt = self.row("Rest on battery", batt, "Stop the video while unplugged, to save power")
-        self.lock_switch = Gtk.Switch(active=bool(livewall_kit().get()["lock"]))
-        self.lock_switch.connect("notify::active", lambda *_: self.set_lock_video(self.lock_switch.get_active()))
-        r_lock = self.row("Use as lock screen", self.lock_switch, "The video plays behind the lock screen too · more on the Lock screen page")
         r_change, r_playlist = self.playlist_rows()
         r_tip = Gtk.Label(label="Tip: a video of 30 frames a second, no larger than your screen, plays best", xalign=0, wrap=True, margin=12)
         r_tip.get_style_context().add_class("mm-sub")
@@ -3715,7 +3768,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.wmode_before = mode
             for r in (r_delay, r_shuf):
                 self.vis(r, mode == "slide")      # each mode shows only its own options
-            for r in (r_change, r_lock, r_rest, r_batt, r_fps, r_card, r_tip):
+            for r in (r_change, r_rest, r_batt, r_fps, r_card, r_tip):
                 if r is not None:
                     self.vis(r, mode == "video")
             self.vis(r_playlist, mode == "video" and livewall_kit().get()["change"] != "off")
@@ -3724,9 +3777,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         for mode, button in btns.items():
             button.connect("toggled", self.on_wmode, mode)
             button.connect("toggled", sync)
-        self._fold = False
-        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_change, r_playlist, r_lock, r_rest, r_batt, r_fps, r_card, r_fit, r_tip) if r is not None])
-        self._fold = True
+        self.card(box, [r for r in (self.row("Mode", seg), r_delay, r_shuf, r_change, r_playlist, r_rest, r_batt, r_fps, r_card, r_fit, r_tip) if r is not None])
         sync()
         showing = livewall_kit().get()["video"] or self.sel_path
         if showing and os.path.isfile(showing):
@@ -4166,147 +4217,107 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.show_preview(self.sel_path)
                 self.mark_thumb(self.sel_path)
 
-    def screen_rows(self):
-        path = os.path.join(os.path.dirname(CFG), "screens.json")
+    SCREENS = os.path.join(os.path.dirname(CFG), "screens.json")
+
+    def screens_get(self):
         try:
-            with open(path) as f:
-                saved = json.load(f)
+            with open(self.SCREENS) as f:
+                return json.load(f)
         except (OSError, ValueError):
-            saved = {}
+            return {}
+
+    def screens_put(self, **change):
+        now = {"corner_guard": True, "guard": 80, "frame_all": True, **self.screens_get(), **change}
+        os.makedirs(os.path.dirname(self.SCREENS), exist_ok=True)
+        with open(self.SCREENS + ".new", "w") as f:
+            json.dump(now, f)
+        os.replace(self.SCREENS + ".new", self.SCREENS)
+
+    def corner_rows(self):
+        saved = self.screens_get()
         guard = Gtk.Switch(active=saved.get("corner_guard") is not False, valign=Gtk.Align.CENTER)
         size = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 20, 300, 10)
         size.set_value(saved.get("guard") or 80); size.set_size_request(180, -1); size.set_value_pos(Gtk.PositionType.RIGHT)
         size.connect("format-value", lambda s, v: f"{int(v)} px")
-
-        frame = Gtk.Switch(active=saved.get("frame_all") is not False, valign=Gtk.Align.CENTER)
-
-        def keep(*_):
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path + ".new", "w") as f:
-                json.dump({"corner_guard": guard.get_active(), "guard": int(size.get_value()),
-                           "frame_all": frame.get_active()}, f)
-            os.replace(path + ".new", path)
-        guard.connect("notify::active", keep)
-        size.connect("value-changed", keep)
-        frame.connect("notify::active", keep)
-        r_frame = self.row("Screen frame on every screen", frame, "Off: only the main screen has it")
-        self.resyncs.append(lambda: self.vis(r_frame, self.framed()))       # only Halo has a frame
-        return [r_frame,
-                self.row("Stop the pointer at the corners", guard,
+        size.connect("value-changed", lambda *_: self.screens_put(guard=int(size.get_value())))
+        r_size = self.row("Length blocked at each corner", size)
+        guard.connect("notify::active", lambda *_: (self.screens_put(corner_guard=guard.get_active()), self.vis(r_size, guard.get_active())))
+        self.vis(r_size, guard.get_active())
+        return [self.row("Stop the pointer at the corners", guard,
                          "With two screens: the pointer crosses between the corners, not through them, so they are easy to hit"),
-                self.row("Length blocked at each corner", size)]
+                r_size]
 
-    def page_features(self):
-        box = self.page("Features")
-        self.switches = {}; self.app_rows = {}; self.feat_rows = {}
-        self.upd_rows = {}; self.upd_badges = {}; self.latest = {}
-        sf = self.saved.get("features", {})
-        rows_ext, rows_app, rows_misc, rows_exp = [], [], [], []
-        for key, label, desc, detect, cmd, ic, color in FEATURES:
-            sw = Gtk.Switch()
-            missing = cmd is not None and shutil.which(cmd) is None
-            sw.set_active(bool(sf[key]) if key in sf else bool(detect())) if not missing else None
-            sw.set_sensitive(not missing)
-            self.switches[key] = (sw, missing)
-            if key in self.LIVE_FEATURES:
-                sw.connect("notify::active", lambda w, _p, k=key: self.feature_live(k, w.get_active()))
-            right = sw
-            if key in self.FEATURE_APP:   # an app of the family: install it right here when it is missing
-                ak = self.FEATURE_APP[key]
-                btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
-                btn.connect("clicked", lambda _b, k=ak: self.app_action(k))
-                right = Gtk.Box(spacing=10); right.pack_start(btn, False, False, 0)
-                right.pack_start(self.update_badge(ak), False, False, 0); right.pack_start(sw, False, False, 0)
-                sw.set_valign(Gtk.Align.CENTER); btn.set_valign(Gtk.Align.CENTER)
-                self.feat_rows[key] = (sw, btn, desc)
-            chev = None
-            if key in ("dock", "controlcenter", "spotlight"):
-                chev = self.chevron(); right.pack_start(chev, False, False, 0) if isinstance(right, Gtk.Box) else None
-                right = right if isinstance(right, Gtk.Box) else None
-            if right is sw:   # no arrow on this row: leave the arrow's room, so every switch sits in the same column
-                spacer = self.chevron(); spacer.set_opacity(0); spacer.set_sensitive(False); spacer.set_can_focus(False)
-                spacer.set_tooltip_text(None)
-                right = Gtk.Box(spacing=10); right.pack_start(sw, False, False, 0); right.pack_start(spacer, False, False, 0)
-            r = self.row(label, right, desc, left=badge(ic, color))
-            self.feat_rows.setdefault(key, (sw, None, desc))
-            item = r
-            if chev is not None:
-                item = self.expandable(r, chev, self.app_settings(key))
-            if key == "transparent":
-                self.unframed_rows.append(item)
-            (rows_ext if key in ("blur", "transparent") else rows_misc if key == "mackeys" else rows_exp if key == "qtblack" else rows_app).append(item)
-            if key in self.FEATURE_APP:
-                self.feat_rows[key] = (sw, btn, desc, r)
-        # Lumi: the fourth highlighted app; its switch makes it the default picture viewer
-        lu = next(x for x in self.APPS if x[0] == "lumi")
-        lu_btn = Gtk.Button(valign=Gtk.Align.CENTER); lu_btn.get_style_context().add_class("mm-soft")
-        lu_btn.connect("clicked", lambda _b: self.app_action("lumi"))
-        self.lu_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.lumi_default_on(), sensitive=shutil.which("lumi") is not None)
-        self.lu_sw.connect("notify::active", lambda w, _p: self.lumi_default(w.get_active()))
-        lu_chev = self.chevron()
-        right = Gtk.Box(spacing=10)
-        for w_ in (lu_btn, self.update_badge("lumi"), self.lu_sw, lu_chev):
-            right.pack_start(w_, False, False, 0)
-        lu_row = self.row(lu[1], right, lu[2], left=app_badge("lumi", "image-x-generic-symbolic", 5))
-        rows_app.append(self.expandable(lu_row, lu_chev, self.app_settings("lumi")))
-        self.app_rows["lumi"] = (Gtk.Label(), lu_btn)
-        # Media Deck: same layout as Lumi
-        md = next(x for x in self.APPS if x[0] == "media-deck")
-        md_btn = Gtk.Button(valign=Gtk.Align.CENTER); md_btn.get_style_context().add_class("mm-soft")
-        md_btn.connect("clicked", lambda _b: self.app_action("media-deck"))
+    # ------------------------------------------------------------------ Apps, and the switches of FEATURES
+    def feature_switch(self, key):
+        """The switch of one of FEATURES, for whichever page shows it -> (switch, its name, what it does)."""
+        _key, label, desc, detect, cmd, _ic, _color = next(f for f in FEATURES if f[0] == key)
+        saved = self.saved.get("features", {})
+        sw = Gtk.Switch(valign=Gtk.Align.CENTER)
+        missing = cmd is not None and shutil.which(cmd) is None
+        if not missing:
+            sw.set_active(bool(saved[key]) if key in saved else bool(detect()))
+        sw.set_sensitive(not missing)
+        self.switches[key] = (sw, missing)
+        if key in self.LIVE_FEATURES:
+            sw.connect("notify::active", lambda w, _p: self.feature_live(key, w.get_active()))
+        return sw, label, desc
+
+    def feature_row(self, key):
+        sw, label, desc = self.feature_switch(key)
+        return self.row(label, sw, desc)
+
+    def app_line(self, title, desc, left, switch, means, app=None, button=None, action=None, content=None):
+        """One app: install it when it is missing, its switch (means: what the switch does), a button for its settings.
+        content: settings shown underneath instead of a window of its own. -> (the line, its install button)"""
+        right = Gtk.Box(spacing=10); get = None
+        if app:
+            get = Gtk.Button(label="Install"); get.get_style_context().add_class("mm-soft")
+            get.connect("clicked", lambda *_: self.app_action(app))
+            right.pack_start(get, False, False, 0); right.pack_start(self.update_badge(app), False, False, 0)
+        word = Gtk.Label(label=means); word.get_style_context().add_class("mm-sub")
+        right.pack_start(word, False, False, 0); right.pack_start(switch, False, False, 0)
+        slot = Gtk.Box(); self.app_slots.add_widget(slot)       # as wide on every line, so the switches stand in one column
+        right.pack_start(slot, False, False, 0)
+        line = self.row(title, right, desc, left=left)
+        if button:
+            b = Gtk.Button(label=button); b.get_style_context().add_class("mm-soft"); slot.pack_start(b, True, True, 0)
+            if app:
+                self.app_open[app] = b
+            if content is not None:
+                return self.expandable(line, b, content), get
+            b.connect("clicked", lambda *_: self.open_app_settings(action))
+        return line, get
+
+    def page_apps(self):
+        box = self.page("Apps")
+        self.app_slots = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        about, rows = {a[0]: a for a in self.APPS}, []
+        looks = {f[0]: f for f in FEATURES}
+        for key, action in (("dock", ["wavedock", "--settings"]), ("controlcenter", ["glassdeck", "--settings"]), ("spotlight", None)):
+            sw, label, desc = self.feature_switch(key); app = self.FEATURE_APP[key]
+            line, get = self.app_line(label, desc, badge(looks[key][5], looks[key][6]), sw, "Runs at login", app, "Settings",
+                                      action, None if action else self.glimmer_settings())
+            self.feat_rows[key] = (sw, get); rows.append(line)
         self.md_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.mediadeck_on(), sensitive=shutil.which("media-deck") is not None)
         self.md_sw.connect("notify::active", lambda w, _p: self.mediadeck_switch(w.get_active()))
-        md_chev = self.chevron()
-        right = Gtk.Box(spacing=10)
-        for w_ in (md_btn, self.update_badge("media-deck"), self.md_sw, md_chev):
-            right.pack_start(w_, False, False, 0)
-        md_row = self.row(md[1], right, md[2], left=app_badge("media-deck", "multimedia-player-symbolic", 4))
-        rows_app.append(self.expandable(md_row, md_chev, self.app_settings("media-deck")))
-        self.app_rows["media-deck"] = (Gtk.Label(), md_btn)
-        rows_app.append(self.shelf_row())
-        rows_app.append(self.quicklook_row())
-        rows_more = []
-        # SysPulse is one of ours too: same layout (install button when missing, update badge, switch, arrow)
-        sp = next(x for x in self.APPS if x[0] == "syspulse")
-        sp_btn = Gtk.Button(valign=Gtk.Align.CENTER); sp_btn.get_style_context().add_class("mm-soft")
-        sp_btn.connect("clicked", lambda _b: self.app_action("syspulse"))
+        self.lu_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.lumi_default_on(), sensitive=shutil.which("lumi") is not None)
+        self.lu_sw.connect("notify::active", lambda w, _p: self.lumi_default(w.get_active()))
         self.sp_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=self.syspulse_key_on(), sensitive=shutil.which("syspulse") is not None)
         self.sp_sw.connect("notify::active", lambda w, _p: self.syspulse_key(w.get_active()))
-        sp_chev = self.chevron()
-        right = Gtk.Box(spacing=10)
-        for w_ in (sp_btn, self.update_badge("syspulse"), self.sp_sw, sp_chev):
-            right.pack_start(w_, False, False, 0)
-        sp_row = self.row(sp[1], right, sp[2], left=app_badge("syspulse", "utilities-system-monitor-symbolic", 1))
-        rows_more.append(self.expandable(sp_row, sp_chev, self.app_settings("syspulse")))
-        self.app_rows["syspulse"] = (Gtk.Label(), sp_btn)
-        self.section(box, "Desktop effects"); self.card(box, rows_ext)
-        self.section(box, "Apps"); self.card(box, rows_app)
-        more_apps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); self.card(more_apps, rows_more)
-        self.collapsible(box, "More apps", more_apps)
-        # the rest of the family and its companions
-        more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        rows = []
-        for key, title, sub, kind, extra in self.APPS:
-            if key in self.FEATURE_APP.values() or key in ("syspulse", "lumi", "media-deck"):   # these have their own rows above
-                continue
-            st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
-            btn = Gtk.Button(); btn.get_style_context().add_class("mm-soft")
-            right = Gtk.Box(spacing=10); right.pack_start(st, False, False, 0); right.pack_start(btn, False, False, 0)
-            btn.connect("clicked", lambda _b, k=key: self.app_action(k))
-            rows.append(self.row(title, right, sub)); self.app_rows[key] = (st, btn)
-        self.card(more, rows)
-        allb = Gtk.Button(label="Install everything that is missing"); allb.get_style_context().add_class("mm-primary")
+        lines = {}
+        for app, glyph, color, sw, means, button, action in (
+                ("media-deck", "multimedia-player-symbolic", 4, self.md_sw, "Runs at login", "Settings", ["media-deck", "--settings"]),
+                ("lumi", "image-x-generic-symbolic", 5, self.lu_sw, "Opens your pictures", "Open", ["lumi"]),
+                ("syspulse", "utilities-system-monitor-symbolic", 1, self.sp_sw, "Ctrl+Shift+Esc opens it", "Open", ["syspulse"])):
+            lines[app], get = self.app_line(about[app][1], about[app][2], app_badge(app, glyph, color), sw, means, app, button, action)
+            self.app_rows[app] = (Gtk.Label(), get)
+        rows += [lines["media-deck"], lines["lumi"], self.shelf_row(), self.quicklook_row(), lines["syspulse"]]
+        self.card(box, rows)
+        allb = Gtk.Button(label="Install everything that is missing", halign=Gtk.Align.START); allb.get_style_context().add_class("mm-soft")
         allb.connect("clicked", lambda *_: self.app_action("*"))
-        self.apps_status = Gtk.Label(xalign=0, wrap=True); self.apps_status.get_style_context().add_class("mm-status")
-        bar = Gtk.Box(spacing=12); bar.pack_start(allb, False, False, 0); bar.pack_start(self.apps_status, True, True, 0)
-        more.pack_start(bar, False, False, 2)
+        box.pack_start(allb, False, False, 0)
         note = Gtk.Label(label="Downloads come from the projects' official pages; nothing is installed until you press a button, and installing a package asks for your password.", xalign=0, wrap=True)
-        note.get_style_context().add_class("mm-sub"); more.pack_start(note, False, False, 0)
-        self.collapsible(box, "More to install", more)
-        self.section(box, "Keyboard"); self.card(box, rows_misc)
-        self.section(box, "Second screen"); self.card(box, self.screen_rows())
-        self.section(box, "Experimental"); self.card(box, rows_exp)
-        self.apps_busy = False
+        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
         self.refresh_apps(); self.refresh_glimmer_key()
         self.check_app_updates()
         return box
@@ -4411,42 +4422,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def open_app_settings(self, cmd):
         subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
-    def app_settings(self, key):
-        if key == "dock":
-            b = Gtk.Button(label="Open WaveDock settings"); b.get_style_context().add_class("mm-soft")
-            b.connect("clicked", lambda *_: self.open_app_settings(["wavedock", "--settings"]))
-            return self.sub_card([self.row("All WaveDock settings", b, "Size, magnification, position, hiding, previews and more. WaveDock keeps its own settings and applies them as you change them."), self.update_row("wavedock")])
-        if key == "controlcenter":
-            b = Gtk.Button(label="Open GlassDeck settings"); b.get_style_context().add_class("mm-soft")
-            b.connect("clicked", lambda *_: self.open_app_settings(["glassdeck", "--settings"]))
-            return self.sub_card([self.row("All GlassDeck settings", b, "Trigger corner, dwell time, modules, sliders and more."), self.update_row("glassdeck")])
-        if key == "lumi":
-            b = Gtk.Button(label="Open Lumi"); b.get_style_context().add_class("mm-soft")
-            b.connect("clicked", lambda *_: subprocess.Popen(["lumi"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) if shutil.which("lumi") else None)
-            return self.sub_card([self.row("Open Lumi", b, "Right-click a picture for Open with, Mark up and Edit."), self.update_row("lumi")])
-        if key == "media-deck":
-            d = self.mediadeck_load(); rows = []
-            for k, label, choices in (("size", "Layout", (("small", "Square"), ("medium", "Horizontal"), ("tall", "Vertical"), ("large", "Vertical, large"))),
-                                      ("style", "Style", (("artwork", "Cover colors"), ("clear", "Clear"), ("matte", "Matte")))):
-                c = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
-                for val, name in choices:
-                    c.append(val, name)
-                c.set_active_id(d[k])
-                c.connect("changed", lambda w, k=k: self.mediadeck_set(k, w.get_active_id()))
-                rows.append(self.row(label, c))
-            b = Gtk.Button(label="Open Shortcuts", valign=Gtk.Align.CENTER); b.get_style_context().add_class("mm-soft")
-            b.connect("clicked", lambda *_: self.side.select_row(next(r for r in self.side.get_children() if r.key == "shortcuts")))
-            rows.append(self.row("Shortcut key", b, "Give show / hide a key under Shortcuts, in MacMint apps."))
-            a = Gtk.Button(label="Open Media Deck settings", valign=Gtk.Align.CENTER); a.get_style_context().add_class("mm-soft")
-            a.connect("clicked", lambda *_: self.open_app_settings(["media-deck", "--settings"]) if shutil.which("media-deck") else None)
-            rows.append(self.row("All Media Deck settings", a, "Player, scale, light or dark, tint and more."))
-            return self.sub_card(rows + [self.update_row("media-deck")])
-        if key == "syspulse":
-            b = Gtk.Button(label="Open SysPulse"); b.get_style_context().add_class("mm-soft")
-            b.connect("clicked", lambda *_: subprocess.Popen(["syspulse"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) if shutil.which("syspulse") else None)
-            return self.sub_card([self.row("Open SysPulse", b, "Experimental. Light, Dark or Auto appearance is chosen inside SysPulse."), self.update_row("syspulse")])
-        return self.glimmer_settings()
-
     # ---- updates: a badge beside the switch when a newer release exists, and an Updates row inside each app
     def update_badge(self, key):
         b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, valign=Gtk.Align.CENTER); b.get_style_context().add_class("mm-chevron")
@@ -4458,13 +4433,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.upd_badges[key] = b
         return b
 
-    def update_row(self, key):
+    def update_row(self, key, title):
         st = Gtk.Label(xalign=1); st.get_style_context().add_class("mm-sub")
         btn = Gtk.Button(label="Check for update", valign=Gtk.Align.CENTER); btn.get_style_context().add_class("mm-soft")
         btn.connect("clicked", lambda _b, k=key: self.row_click(k))
         box = Gtk.Box(spacing=10); box.pack_start(st, False, False, 0); box.pack_start(btn, False, False, 0)
         self.upd_rows[key] = (st, btn)
-        return self.row("Updates", box, "Looks for a newer version and installs it. Installing asks for your password.")
+        return self.row(title, box)
 
     def row_click(self, key):
         """Check for update: ask GitHub and say the result in the row itself; Install / Update go on as before."""
@@ -4502,7 +4477,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
     CACHE = os.path.join(HOME, ".cache/macmint/app-updates.json")
 
-    def check_app_updates(self):
+    def check_app_updates(self, now_please=False):
         """Ask GitHub (at most once every 6 hours per app) which version is the newest, then show the badges."""
         def work():
             import urllib.request
@@ -4515,7 +4490,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 if kind != "ghdeb" or not self.app_version(extra):
                     continue
                 ent = cache.get(extra) or {}
-                if ent and now - ent.get("t", 0) < 6 * 3600:
+                if ent and not now_please and now - ent.get("t", 0) < 6 * 3600:
                     latest[key] = ent["tag"]; continue
                 try:
                     api = f"https://api.github.com/repos/{self.GH}/{extra}/releases/latest"
@@ -4590,16 +4565,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         tray = Gtk.Switch(active=bool(c.get("tray", True)))
         tray.connect("notify::active", lambda w, _p: self.gl_save("tray", w.get_active()))
         rows.append(self.row("Menu bar icon", tray, "Shows that Glimmer is running; click it to search."))
-        login_file = os.path.join(HOME, ".config/autostart/glimmer.desktop")
-        try:
-            t = open(login_file).read()
-            at_login = "Hidden=true" not in t and "X-GNOME-Autostart-enabled=false" not in t
-        except OSError:
-            at_login = False
-        login = Gtk.Switch(active=at_login)
-        login.connect("notify::active", lambda w, _p: subprocess.Popen(["glimmer", "--autostart" if w.get_active() else "--no-autostart"],
-                                                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-        rows.append(self.row("Start at login", login, "Off: Glimmer starts only when you turn it on."))
         kseg, _get_keys, kbtns = self.segmented([("plain", "F1"), ("fn", "Fn + F1")], "fn" if c["fn_keys"] == "fn" else "plain")
         for k_, b_ in kbtns.items():
             b_.connect("toggled", lambda b, k=k_: b.get_active() and self.gl_save("fn_keys", k))
@@ -4617,7 +4582,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         def fold(rows_, cond):
             for r_, vis in zip(rows_, cond()):
                 r_.set_no_show_all(False); r_.show_all() if vis else r_.hide(); r_.set_no_show_all(True)
-        bseg, get_bg, bbtns = self.segmented([("white", "White"), ("system", "System"), ("dark", "Dark"), ("custom", "My own")], c["background"])
+        bseg, get_bg, bbtns = self.segmented([("white", "White"), ("system", "Follow system"), ("dark", "Dark"), ("custom", "My own")], c["background"])
         bg_rows = [self.row("Background color", colorbtn(c["bg_color"], "bg_color")), self.row("Background opacity", scale(c["bg_opacity"], "bg_opacity", 10))]
         show_bg = lambda: fold(bg_rows, lambda: (get_bg() == "custom", True))
         for k_, b_ in bbtns.items():
@@ -4664,7 +4629,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         sc_top.connect("value-changed", lambda w: self.gl_save("top", int(w.get_value())))
         rows.append(self.row("Position from the top", sc_top, "Where the search bar opens, as a share of the screen height (28% is a little above the middle)."))
         rows.append(self.row("Search bar size", sc_size, "Makes the typing box, the results and their icons smaller or larger (100% is the default)."))
-        rows.append(self.update_row("glimmer"))
         card = self.sub_card(rows)
         card.show_all(); show_border(); show_bg()
         return card
@@ -4823,7 +4787,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         box = self.page("Updates")
         self.upd_ver = Gtk.Label(xalign=1); self.upd_msg = Gtk.Label(xalign=0, wrap=True)
         self.upd_btn = Gtk.Button(label="Check now"); self.upd_btn.get_style_context().add_class("mm-soft")
-        self.upd_btn.connect("clicked", lambda *_: self.check_updates(True))
+        self.upd_btn.connect("clicked", lambda *_: (self.check_updates(True), self.check_app_updates(True)))
         self.inst_btn = Gtk.Button(label="Install update"); self.inst_btn.get_style_context().add_class("mm-primary")
         self.inst_btn.connect("clicked", lambda *_: self.install_update())
         self.inst_btn.set_no_show_all(True)
@@ -4833,6 +4797,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                         self.row("Status", bx, None),
                         self.row("Tell me when an update is out", self.auto_sw, "A notification at login, at most once per version.")])
         self.upd_msg.set_margin_start(4); box.pack_start(self.upd_msg, False, False, 0)
+        self.section(box, "Apps")
+        self.card(box, [self.update_row(key, title) for key, title, _sub, kind, _extra in self.APPS if kind == "ghdeb"])
+        note = Gtk.Label(label="Looks for a newer version and installs it. Installing asks for your password.", xalign=0, wrap=True)
+        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
+        self.show_updates()
         self.about_card(box)
         return box
 
@@ -5063,6 +5032,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         if rc == 0 and self.close_after:
             self.destroy()
             return False
+        self.foot_sync()
+        self.sc_load()               # the Mac-style keys may have come or gone
         self.close_after = False
         if rc == 0:
             self.status.set_text("Done. If the panel looks half-changed, press Alt+F2, type r, Enter.")
@@ -5100,14 +5071,13 @@ if __name__ == "__main__":
     mmxlets.refresh("macmint-keys@macmint")
     def show(what):
         if what == "desklets":
-            w.side.select_row(next(r for r in w.side.get_children() if r.key == "desklets"))
-        elif what == "dashboard":      # FrameDeck's own button: the tabs and cards at once
-            w.board_open()
-            w.board_window.present_with_time(Gtk.get_current_event_time())
+            w.go("desktop")
+        elif what == "dashboard":      # FrameDeck's own button: the tabs and cards
+            w.go("dashboard")
     opened.append(show)
     GLib.idle_add(lambda: show(wanted) and False)
     if "--page" in sys.argv:
-        w.side.select_row(w.side.get_row_at_index(int(sys.argv[sys.argv.index("--page") + 1])))
+        w.go(sys.argv[sys.argv.index("--page") + 1])
     w.connect("destroy", Gtk.main_quit)
     Gtk.main()
     if w.relaunch:

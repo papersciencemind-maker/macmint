@@ -279,11 +279,9 @@ class LockLook:
         return flow
 
     # ---- the cards ---------------------------------------------------------------------------------------
-    def parts(self, box, columns):
-        """Everything that shapes a custom look."""
+    def parts(self, box):
+        """Everything that shapes a custom look, beyond the ready-made ones."""
         win, row = self.win, self.row
-        win.section(box, "Ready-made")
-        win.card(box, [self.presets(columns)])
         win.section(box, "Clock")
         win.card(box, [row("Clock size", "time_size"), row("Date size", "date_size"),
                        win.row("Font", self.font()), win.row("Weight", self.weight()), win.row("Text color", self.colour()),
@@ -319,10 +317,12 @@ class LockLook:
         picture.set_margin_top(12)
         picture.set_margin_bottom(12)
         holder.add(picture)
-        self.win.card(box, [self.style_row(), holder,
-                            self.win.row("Live preview window", open_it, "The picture large, the settings beside it")])
+        by_hand = self.win.row("Arrange it yourself", open_it, "Clock, music and sign-in: place, size, font and color, beside a large picture")
+        self.win.card(box, [self.style_row(), holder, by_hand])
+        self.follow(by_hand, lambda: self.win.vis(by_hand, self.now["look"] == "custom"))
         more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        self.parts(more, 3)
+        self.win.section(more, "Ready-made")
+        self.win.card(more, [self.presets(3)])
         box.pack_start(more, False, False, 0)
         self.when_custom(more)
 
@@ -355,15 +355,7 @@ class LockLook:
         left.pack_start(lock, False, False, 0)
 
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=16)
-        folding, self.win._fold = getattr(self.win, "_fold", False), False    # nothing folded away in here
-        self.win.card(right, [self.style_row()])
-        more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        self.parts(more, 2)
-        right.pack_start(more, False, False, 0)
-        self.win.section(right, "Background")
-        self.win.card(right, [self.win.row("Picture", self.picture(w)), self.row("Darken", "dim", "Mint's own is 70%", "%"),
-                              self.row("Soften", "blur", "Blurs a picture, not a video")])
-        self.win._fold = folding
+        self.parts(right)                   # the style, the ready-made ones and the background are on the page
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         scroll.set_size_request(440, -1)
         scroll.add(right)
@@ -374,4 +366,3 @@ class LockLook:
         w.add(both)
         w.connect("destroy", lambda *_: setattr(self, "editor", None))
         w.show_all()
-        self.when_custom(more)

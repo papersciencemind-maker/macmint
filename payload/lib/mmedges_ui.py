@@ -408,15 +408,13 @@ class Pad(Gtk.DrawingArea):
         return False
 
 
-def build_keys(win, box):
-    """The keys of the window views. `win` gives card(), row() and section()."""
+def keys_row(win):
+    """The keys of the window views, a row for the Shortcuts page. `win` gives row()."""
     install_extension()
-    win.section(box, "Keys in the window views")
     keys = Gtk.Switch(valign=Gtk.Align.CENTER, active=quick_keys())
     keys.connect("notify::active", lambda s, _p: set_quick_keys(s.get_active()))
-    win.card(box, [win.row("A key on every window and workspace", keys,
-                           "While all windows or all workspaces are showing, press Z X C V… (or F1–F12) to go there.")])
-
+    return win.row("A key on every window and workspace", keys,
+                   "While all windows or all workspaces are showing, press Z X C V… (or F1–F12) to go there.")
 
 
 def build(win, box, combo_class):

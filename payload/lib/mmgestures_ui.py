@@ -157,7 +157,6 @@ class GesturesPage:
                         lambda s, k: int(far.get_value()) != s.get_uint(k) and far.set_value(s.get_uint(k)))
         self.card(gbox, [self.row("How far to swipe", far, "Left: a short swipe is enough. Right: swipe further.")])
 
-        mmedges_ui.build_keys(self, box)
         mmedges_ui.build(self, parts["edges"], Combo)
 
         box = parts["basic"]

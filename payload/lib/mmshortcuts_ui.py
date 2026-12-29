@@ -10,6 +10,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
+import mmedges_ui
 import mmshortcuts as S
 import mmshortcuts_desc as DESC
 
@@ -120,6 +121,9 @@ class ShortcutsPage:
         nb.connect("clicked", lambda b: self.edit_custom(None, b))
         top.append(self.row("Your own shortcuts", nb, "Make a key start any program or command."))
         self.section(box, "Quick guide"); self.card(box, top)
+        self.section(box, "MacMint keys")
+        self.card(box, [self.feature_row("mackeys"), mmedges_ui.keys_row(self)])
+        self.switches["mackeys"][0].connect("notify::active", self.foot_sync)      # this one waits for Apply
 
         # --- duplicates warning
         self.sc_warn = Gtk.Box(spacing=10); self.sc_warn.get_style_context().add_class("sc-warn")

@@ -108,12 +108,6 @@ Trung tâm điều khiển — đưa con trỏ lên góc trên bên phải.
 控制中心——将指针移到右上角。
 제어 센터 — 포인터를 오른쪽 위 모서리로 옮기세요.
 
-Spotlight-style search: apps, windows, files, maths and web. Its key is under Shortcut below.
-Tìm kiếm kiểu Spotlight: ứng dụng, cửa sổ, tệp, phép tính và web. Phím mở nằm ở mục Phím tắt bên dưới.
-Spotlight 風の検索：アプリ、ウインドウ、ファイル、計算、ウェブ。キーは下の「ショートカット」にあります。
-类似聚焦的搜索：应用、窗口、文件、计算和网页。快捷键见下方“快捷键”。
-Spotlight 방식 검색: 앱, 창, 파일, 계산, 웹. 단축키는 아래 '단축키'에 있습니다.
-
 Mac-style shortcuts
 Phím tắt kiểu Mac
 Mac 風ショートカット
@@ -647,12 +641,6 @@ Cửa sổ bị hai lớp khung
 枠が二重になるウインドウ
 出现双重边框的窗口
 테두리가 겹치는 창
-
-Auto: bright wallpaper gets dark text and no bar, otherwise white text · Color paints the bar with a color of your choice
-Tự động: hình nền sáng thì chữ tối và không nền, còn lại chữ trắng · Màu: tô thanh bằng màu bạn chọn
-自動：明るい壁紙では文字を暗くしバーなし、それ以外は白文字 · 色：好きな色でバーを塗ります
-自动：浅色壁纸用深色文字且无底色，否则为白色文字 · 颜色：用所选颜色填充菜单栏
-자동: 밝은 배경화면에서는 어두운 글자와 막대 없음, 그 외에는 흰 글자 · 색상: 원하는 색으로 막대를 칠합니다
 
 Menu bar background
 Nền thanh menu
@@ -1314,12 +1302,6 @@ Tìm kiếm kiểu Spotlight cho ứng dụng, cửa sổ, tệp, phép tính v�
 类似聚焦的搜索：应用、窗口、文件、计算和网页。
 앱, 창, 파일, 계산, 웹을 위한 Spotlight 방식 검색.
 
-A light task manager: apps, performance, startup, services. Vibe-coded and still experimental, so expect rough edges. The switch makes Ctrl+Shift+Esc open it.
-Trình quản lý tác vụ nhẹ: ứng dụng, hiệu năng, khởi động, dịch vụ. Viết bằng vibe-code và vẫn đang thử nghiệm, nên có thể còn lỗi. Công tắc bật phím Ctrl+Shift+Esc để mở nó.
-軽量タスクマネージャー：アプリ、パフォーマンス、スタートアップ、サービス。バイブコーディングで作られた実験版のため、粗い部分があります。スイッチで Ctrl+Shift+Esc で開けるようになります。
-轻量任务管理器：应用、性能、启动项、服务。由 vibe 编码完成，仍处于实验阶段，可能有不完善之处。开启开关后，可用 Ctrl+Shift+Esc 打开。
-가벼운 작업 관리자: 앱, 성능, 시작 프로그램, 서비스. 바이브 코딩으로 만든 실험 버전이라 거친 부분이 있을 수 있습니다. 스위치를 켜면 Ctrl+Shift+Esc로 열 수 있습니다.
-
 SysPulse (experimental)
 SysPulse (thử nghiệm)
 SysPulse（実験版）
@@ -1355,24 +1337,6 @@ Nơi thanh tìm kiếm mở ra, tính theo phần trăm chiều cao màn hình (
 検索バーが開く位置（画面の高さに対する割合）。28% は中央のやや上です。
 搜索栏出现的位置，按屏幕高度的百分比计算（28% 略高于屏幕中央）。
 검색창이 열리는 위치입니다(화면 높이의 비율). 28%는 중앙보다 약간 위입니다.
-
-A smooth picture viewer and editor with a Mark up mode. The switch makes it the program that opens your pictures.
-Trình xem và chỉnh sửa ảnh mượt mà, có chế độ Mark up. Công tắc đặt nó làm chương trình mở ảnh của bạn.
-滑らかな画像ビューアー兼エディター（マークアップモード付き）。スイッチで、画像を開く標準のアプリになります。
-流畅的图片查看器和编辑器，带有标注模式。开启开关后，它将成为打开图片的默认程序。
-부드러운 사진 뷰어 겸 편집기로, 마크업 모드가 있습니다. 스위치를 켜면 사진을 여는 기본 프로그램이 됩니다.
-
-Right-click a picture for Open with, Mark up and Edit.
-Nhấp chuột phải vào ảnh để dùng Mở bằng, Mark up và Chỉnh sửa.
-画像を右クリックすると、「このアプリで開く」、マークアップ、編集が使えます。
-右键单击图片可使用“打开方式”、标注和编辑。
-사진을 마우스 오른쪽 버튼으로 클릭하면 연결 프로그램, 마크업, 편집을 쓸 수 있습니다.
-
-More apps
-Ứng dụng khác
-その他のアプリ
-更多应用
-더 많은 앱
 
 Shortcuts
 Phím tắt
@@ -1650,12 +1614,6 @@ WhiteSur: git が必要です (sudo apt install git)
 WhiteSur：需要 git (sudo apt install git)
 WhiteSur: git이 필요합니다 (sudo apt install git)
 
-WhiteSur icons and cursors installed (choose them in Appearance)
-Đã cài biểu tượng và con trỏ WhiteSur (chọn trong mục Giao diện)
-WhiteSur のアイコンとカーソルをインストールしました（「外観」で選択）
-已安装 WhiteSur 图标和光标（在“外观”中选择）
-WhiteSur 아이콘과 커서를 설치했습니다('모양'에서 선택)
-
 Pictures
 Hình ảnh
 ピクチャ
@@ -1812,12 +1770,6 @@ Thêm Ctrl, Alt hoặc Super để không vướng khi gõ chữ.
 请加上 Ctrl、Alt 或 Super，以免影响打字。
 입력에 방해되지 않도록 Ctrl, Alt 또는 Super를 함께 누르세요.
 
-Desktop effects
-Hiệu ứng màn hình
-デスクトップ効果
-桌面效果
-바탕화면 효과
-
 Apps
 Ứng dụng
 アプリ
@@ -1860,42 +1812,6 @@ Cài đặt
 设置
 설정
 
-Open WaveDock settings
-Mở cài đặt WaveDock
-WaveDock の設定を開く
-打开 WaveDock 设置
-WaveDock 설정 열기
-
-All WaveDock settings
-Toàn bộ cài đặt WaveDock
-WaveDock のすべての設定
-全部 WaveDock 设置
-WaveDock의 모든 설정
-
-Size, magnification, position, hiding, previews and more. WaveDock keeps its own settings and applies them as you change them.
-Kích thước, phóng to, vị trí, ẩn, xem trước và hơn nữa. WaveDock tự lưu cài đặt và áp dụng ngay khi bạn đổi.
-サイズ、拡大、位置、自動的に隠す、プレビューなど。WaveDock は独自の設定を持ち、変更はすぐ反映されます。
-大小、放大、位置、隐藏、预览等。WaveDock 自行保存设置，更改即时生效。
-크기, 확대, 위치, 숨기기, 미리 보기 등. WaveDock은 자체 설정을 저장하며 바꾸는 즉시 적용합니다.
-
-Open GlassDeck settings
-Mở cài đặt GlassDeck
-GlassDeck の設定を開く
-打开 GlassDeck 设置
-GlassDeck 설정 열기
-
-All GlassDeck settings
-Toàn bộ cài đặt GlassDeck
-GlassDeck のすべての設定
-全部 GlassDeck 设置
-GlassDeck의 모든 설정
-
-Trigger corner, dwell time, modules, sliders and more.
-Góc kích hoạt, thời gian chờ, mô-đun, thanh trượt và hơn nữa.
-呼び出す隅、待ち時間、モジュール、スライダーなど。
-触发角、停留时间、模块、滑块等。
-실행 모서리, 대기 시간, 모듈, 슬라이더 등.
-
 Click, then press the keys you want (Alt + Super works too). Esc cancels, Backspace removes it.
 Bấm rồi nhấn tổ hợp bạn muốn (Alt + Super cũng được). Esc hủy, Backspace xóa.
 クリックして使いたいキーを押します（Alt + Super も可）。Esc で中止、Backspace で削除。
@@ -1920,22 +1836,10 @@ Glimmer が動作中であることを示します。クリックで検索しま
 表示 Glimmer 正在运行；点击即可搜索。
 Glimmer 실행 중임을 보여 줍니다. 클릭하면 검색합니다.
 
-Off: Glimmer starts only when you turn it on.
-Tắt: Glimmer chỉ chạy khi bạn bật.
-オフ：Glimmer は自分でオンにしたときだけ起動します。
-关闭：仅在你开启时启动 Glimmer。
-끔: 직접 켤 때만 Glimmer가 시작됩니다.
-
-Start at login
-Khởi động khi đăng nhập
-ログイン時に起動
-登录时启动
-로그인할 때 시작
-
 System
-Theo hệ thống
+Hệ thống
 システム
-跟随系统
+系统
 시스템
 
 White
@@ -2573,12 +2477,6 @@ Mở khay
 シェルフを開く
 打开暂存架
 선반 열기
-
-Shortcut key
-Phím tắt
-ショートカットキー
-快捷键
-단축키
 
 Super+Z if it is free. Change it under Shortcuts, in MacMint apps.
 Super+Z nếu chưa ai dùng. Đổi ở Shortcuts, nhóm MacMint apps.
@@ -3696,12 +3594,6 @@ Nút logo và phím Super sẽ mở gì · Bảng: nằm giữa màn hình, có 
 徽标按钮和 Super 键打开什么 · 面板：屏幕中央，含搜索、固定和新应用
 로고 버튼과 Super 키로 여는 것 · 패널: 화면 가운데에 검색, 고정, 새 앱
 
-Auto follows Dark / Light on the Appearance page
-Tự động theo Dark / Light ở trang Giao diện
-自動は外観ページのダーク/ライトに従います
-自动跟随外观页的深色/浅色
-자동은 모양 페이지의 다크/라이트를 따릅니다
-
 The wallpaper, blurred, shows through
 Hình nền làm mờ hiện xuyên qua
 ぼかした壁紙が透けて見えます
@@ -4230,24 +4122,6 @@ Thay đổi ở đây có hiệu lực ngay
 此处更改立即生效
 여기의 변경은 바로 적용
 
-The next time the screen locks
-Từ lần khóa màn hình tiếp theo
-次に画面をロックしたときから
-下次锁屏时生效
-다음에 화면을 잠글 때부터
-
-Use as lock screen
-Dùng làm màn hình khóa
-ロック画面にも使う
-用作锁屏
-잠금 화면으로 사용
-
-The video plays behind the lock screen too · more on the Lock screen page
-Video phát cả trên màn hình khóa · chỉnh thêm ở trang Màn hình khóa
-ロック画面でも動画を再生・詳細はロック画面ページ
-锁屏时也播放视频 · 更多设置见锁屏页面
-잠금 화면에서도 동영상 재생 · 자세한 설정은 잠금 화면 페이지
-
 Change video
 Đổi video
 動画の切り替え
@@ -4698,18 +4572,6 @@ Mở trình chỉnh…
 打开编辑器…
 편집기 열기…
 
-Live preview window
-Cửa sổ xem trước trực tiếp
-ライブプレビューウインドウ
-实时预览窗口
-실시간 미리보기 창
-
-The picture large, the settings beside it
-Hình xem trước lớn, cài đặt ở bên cạnh
-大きなプレビューの横に設定
-大预览图，旁边是设置
-큰 미리보기 옆에 설정
-
 Lock screen editor
 Chỉnh màn hình khóa
 ロック画面エディタ
@@ -4734,35 +4596,11 @@ Clock
 时钟
 시계
 
-A now-playing widget on the desktop: cover, title and controls for whatever is playing. The switch also starts it at login.
-Widget đang phát trên desktop: ảnh bìa, tên bài và nút điều khiển cho mọi thứ đang phát. Công tắc cũng bật khởi động khi đăng nhập.
-デスクトップの再生中ウィジェット：再生中のもののカバー、タイトル、操作ボタン。スイッチでログイン時の起動も設定します。
-桌面上的正在播放小部件：显示封面、标题和控制按钮。开关同时设置登录时启动。
-데스크탑의 지금 재생 중 위젯: 재생 중인 항목의 커버, 제목, 조작 버튼. 스위치를 켜면 로그인할 때도 시작됩니다.
-
 Media Deck: could not change start at login.
 Media Deck: không đổi được việc khởi động khi đăng nhập.
 Media Deck：ログイン時の起動を変更できませんでした。
 Media Deck：无法更改登录时启动设置。
 Media Deck: 로그인 시 시작 설정을 바꿀 수 없습니다.
-
-Cover colors
-Màu theo ảnh bìa
-カバーの色
-封面颜色
-커버 색상
-
-Open Shortcuts
-Mở Phím tắt
-ショートカットを開く
-打开快捷键
-단축키 열기
-
-Give show / hide a key under Shortcuts, in MacMint apps.
-Gán phím ẩn / hiện trong trang Phím tắt, nhóm MacMint apps.
-表示／非表示のキーは「ショートカット」の MacMint apps で設定します。
-在“快捷键”的 MacMint apps 中为显示/隐藏设置按键。
-표시/숨기기 키는 단축키의 MacMint apps에서 지정합니다.
 
 Now playing (Media Deck)
 Đang phát (Media Deck)
@@ -4775,42 +4613,6 @@ Vuông
 正方形
 方形
 정사각형
-
-Horizontal
-Ngang
-横型
-横向
-가로
-
-Vertical
-Dọc
-縦型
-竖向
-세로
-
-Vertical, large
-Dọc, lớn
-縦型（大）
-竖向（大）
-세로 (크게)
-
-Open Media Deck settings
-Mở cài đặt Media Deck
-Media Deck の設定を開く
-打开 Media Deck 设置
-Media Deck 설정 열기
-
-All Media Deck settings
-Toàn bộ cài đặt Media Deck
-Media Deck のすべての設定
-全部 Media Deck 设置
-Media Deck의 모든 설정
-
-Player, scale, light or dark, tint and more.
-Trình phát, tỉ lệ, sáng hay tối, độ phủ màu và nhiều hơn.
-プレーヤー、拡大率、ライト／ダーク、色合いなど。
-播放器、缩放、浅色或深色、色调等。
-플레이어, 배율, 밝게/어둡게, 색조 등.
 
 Text color
 Màu chữ
@@ -4835,12 +4637,6 @@ Tăng độ phủ khi hình nền hoặc video phía sau làm chữ khó đọc
 背後の壁紙や動画で文字が読みにくいとき、色合いを濃くします
 当背后的壁纸或视频使文字难以辨认时加深色调
 뒤의 배경화면이나 영상 때문에 글자가 읽기 어려우면 틴트를 진하게 합니다
-
-Keys in the window views
-Phím trong màn xem cửa sổ
-ウィンドウ表示のキー
-窗口视图中的按键
-창 보기의 키
 
 A key on every window and workspace
 Mỗi cửa sổ và workspace một phím
@@ -5298,12 +5094,6 @@ Cả trên cửa sổ phóng to, đều nhau bốn phía
 最大化的窗口上也有，四周一致
 최대화한 창에도 사방에 똑같이
 
-Dashboard tabs
-Các tab của bảng
-ダッシュボードのタブ
-仪表板标签页
-대시보드 탭
-
 Dashboard cards
 Các thẻ trong bảng
 ダッシュボードのカード
@@ -5406,29 +5196,11 @@ Nút bật nhanh
 快捷开关
 빠른 스위치
 
-Customise…
-Tuỳ chỉnh…
-カスタマイズ…
-自定义…
-맞춤 설정…
-
-Tabs and cards
-Các tab và thẻ
-タブとカード
-标签页与卡片
-탭과 카드
-
 Name your own tabs and put on them what you like: pictures, calendar, music, notes
 Tự đặt tên tab và đặt lên đó thứ bạn thích: ảnh, lịch, nhạc, ghi chú
 タブに名前を付けて、写真・カレンダー・音楽・メモなどを自由に配置
 自己命名标签页，放上喜欢的内容：图片、日历、音乐、便签
 탭에 이름을 붙이고 사진, 달력, 음악, 메모 등을 올리세요
-
-Dashboard tabs and cards
-Tab và thẻ của bảng
-ダッシュボードのタブとカード
-仪表板标签页与卡片
-대시보드 탭과 카드
 
 Remove this tab
 Xoá tab này
@@ -6216,26 +5988,152 @@ Trình quản lý tác vụ nhẹ: ứng dụng, hiệu năng, khởi động, d
 轻量任务管理器：应用、性能、启动项、服务
 가벼운 작업 관리자: 앱, 성능, 시작 프로그램, 서비스
 
-Experimental. Light, Dark or Auto appearance is chosen inside SysPulse.
-Thử nghiệm. Chọn Sáng, Tối hoặc Tự động ngay trong SysPulse.
-試験的。ライト、ダーク、自動は SysPulse の中で選びます。
-实验性。浅色、深色或自动在 SysPulse 内选择。
-실험적. 라이트, 다크, 자동은 SysPulse 안에서 고릅니다.
-
 Looks for a newer version and installs it. Installing asks for your password.
 Tìm bản mới hơn và cài đặt. Khi cài sẽ hỏi mật khẩu.
 新しい版を探してインストールします。インストール時にパスワードを求めます。
 查找并安装新版本。安装时需要输入密码。
 새 버전을 찾아 설치합니다. 설치할 때 암호를 묻습니다.
 
-Open Lumi
-Mở Lumi
-Lumi を開く
-打开 Lumi
-Lumi 열기
+Follow system
+Theo hệ thống
+システムに合わせる
+跟随系统
+시스템 설정에 맞춤
 
-Open SysPulse
-Mở SysPulse
-SysPulse を開く
-打开 SysPulse
-SysPulse 열기
+Advanced
+Nâng cao
+詳細設定
+高级
+고급
+
+Arrange it yourself
+Tự sắp xếp
+自分で配置する
+自行布置
+직접 배치하기
+
+Clock, music and sign-in: place, size, font and color, beside a large picture
+Đồng hồ, nhạc và ô đăng nhập: vị trí, cỡ, phông và màu, cạnh ảnh xem trước lớn
+時計、音楽、サインイン欄の位置、大きさ、フォント、色を大きなプレビューの横で調整
+时钟、音乐和登录框的位置、大小、字体和颜色，旁边有大图预览
+시계, 음악, 로그인 칸의 위치, 크기, 글꼴, 색을 큰 미리보기 옆에서 조정
+
+Bars and menus
+Thanh và menu
+バーとメニュー
+栏与菜单
+막대와 메뉴
+
+Buttons
+Nút cửa sổ
+ウインドウボタン
+窗口按钮
+창 버튼
+
+Corners and shadow
+Góc và bóng
+角と影
+圆角与阴影
+모서리와 그림자
+
+Icons and fonts
+Biểu tượng và phông
+アイコンとフォント
+图标与字体
+아이콘과 글꼴
+
+MacMint keys
+Phím của MacMint
+MacMint のキー
+MacMint 按键
+MacMint 키
+
+Menus
+Menu
+メニュー
+菜单
+메뉴
+
+Music bars
+Sóng nhạc
+音楽バー
+音乐律动条
+음악 막대
+
+Open Apps
+Mở Ứng dụng
+アプリを開く
+打开“应用”
+앱 열기
+
+Runs at login
+Chạy cùng máy
+ログイン時に起動
+登录时启动
+로그인 시 실행
+
+Opens your pictures
+Mở ảnh mặc định
+画像を開くアプリにする
+用它打开图片
+사진을 여는 앱
+
+Ctrl+Shift+Esc opens it
+Mở bằng Ctrl+Shift+Esc
+Ctrl+Shift+Esc で開く
+按 Ctrl+Shift+Esc 打开
+Ctrl+Shift+Esc로 열기
+
+Space in Nemo
+Phím Space trong Nemo
+Nemo で Space キー
+在 Nemo 中按空格键
+Nemo에서 스페이스 키
+
+Solid
+Đặc
+不透明
+不透明
+불투명
+
+What is playing, as a widget on the desktop · an app of its own, switched on under Apps
+Bài đang phát, dạng widget trên desktop · là app riêng, bật ở trang Ứng dụng
+再生中の曲をデスクトップに表示 · 独立したアプリで、「アプリ」でオンにします
+在桌面上显示正在播放的内容 · 独立应用，在“应用”中开启
+재생 중인 곡을 바탕화면에 표시 · 별도의 앱이며 앱 페이지에서 켭니다
+
+Spotlight-style search: apps, windows, files, maths and web. Its key is under Settings.
+Tìm kiếm kiểu Spotlight: ứng dụng, cửa sổ, tệp, phép tính và web. Phím mở nằm trong Cài đặt.
+Spotlight 風の検索：アプリ、ウインドウ、ファイル、計算、ウェブ。キーは「設定」の中にあります。
+类似聚焦的搜索：应用、窗口、文件、计算和网页。快捷键在“设置”中。
+Spotlight 방식 검색: 앱, 창, 파일, 계산, 웹. 단축키는 '설정' 안에 있습니다.
+
+WhiteSur icons and cursors installed (choose them under Icons and fonts)
+Đã cài biểu tượng và con trỏ WhiteSur (chọn ở trang Biểu tượng và phông)
+WhiteSur のアイコンとカーソルをインストールしました（「アイコンとフォント」で選択）
+已安装 WhiteSur 图标和光标（在“图标与字体”中选择）
+WhiteSur 아이콘과 커서를 설치했습니다('아이콘과 글꼴'에서 선택)
+
+Auto follows Dark / Light on the Theme page
+Tự động theo Tối / Sáng ở trang Chủ đề
+自動は「テーマ」ページのダーク/ライトに従います
+自动跟随“主题”页的深色/浅色
+자동은 테마 페이지의 다크/라이트를 따릅니다
+
+Auto: bright wallpaper gets dark text and no bar, otherwise white text · Color paints the bar with a color of your choice · Solid is the plain bar of the theme
+Tự động: hình nền sáng thì chữ tối và không nền, còn lại chữ trắng · Màu: tô thanh bằng màu bạn chọn · Đặc: thanh kín, theo màu của theme
+自動：明るい壁紙では文字を暗くしバーなし、それ以外は白文字 · 色：好きな色でバーを塗ります · 不透明：テーマ本来のバー
+自动：浅色壁纸用深色文字且无底色，否则为白色文字 · 颜色：用所选颜色填充菜单栏 · 不透明：主题自带的菜单栏
+자동: 밝은 배경화면에서는 어두운 글자와 막대 없음, 그 외에는 흰 글자 · 색상: 원하는 색으로 막대를 칠합니다 · 불투명: 테마 본래의 막대
+
+Version {}
+Phiên bản {}
+バージョン {}
+版本 {}
+버전 {}
+
+Desktop
+Desktop
+デスクトップ
+桌面
+바탕화면

@@ -1,6 +1,6 @@
 # Làm một theme cho MacMint
 
-Theme (preset) là một bộ giao diện làm sẵn, chọn ở **Settings → Appearance → Theme**. `Horizon` (khóa nội bộ `custom`) là cách dùng
+Theme (preset) là một bộ giao diện làm sẵn, chọn ở **Settings → Theme**. `Horizon` (khóa nội bộ `custom`) là cách dùng
 thông thường (thanh menu, dock, mọi cài đặt tự chỉnh). Theme đầu tiên là `Halo` (khóa nội bộ `frame`) (vỏ giao diện: dự án
 FrameDeck, đặt cạnh thư mục này).
 

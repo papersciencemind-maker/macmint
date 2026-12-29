@@ -1,6 +1,6 @@
-"""The Desklets page: put MacMint's desklets (and Media Deck) on the desktop, by dragging them out or with a button.
+"""The Desktop page: put MacMint's desklets on the desktop, by dragging them out or with a button.
 Each instance's kind and options are kept in ~/.config/macmint/desklets.json, which the desklet reads and watches."""
-import filecmp, json, os, shutil, socket, subprocess, threading, urllib.parse, urllib.request
+import filecmp, json, os, shutil, socket, threading, urllib.parse, urllib.request
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib
@@ -104,35 +104,19 @@ def remove_desklet(ident):
     write_store({k: v for k, v in read_store().items() if k != ident})
 
 
-# ---- Media Deck is an app of its own that already lives on the desktop; here it is put there and taken away
-def deck_running():
-    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", r"^\S*python3 /usr/bin/media-deck"], stdout=subprocess.DEVNULL).returncode == 0
-
-
-def deck_show(x=None, y=None):
-    if x is not None and not deck_running():        # where it was dropped; a running one is dragged on the desktop
-        path = os.path.join(GLib.get_user_config_dir(), "media-deck", "config.json")
-        try:
-            with open(path) as f:
-                saved = json.load(f)
-        except (OSError, ValueError):
-            saved = {}
-        saved.update(x=int(x), y=int(y))
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            json.dump(saved, f, indent=2)
-    subprocess.run(["media-deck", "--autostart"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
-    subprocess.Popen(["media-deck", "--show"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-
-
-def deck_hide():
-    for option in ("--no-autostart", "--quit"):
-        subprocess.run(["media-deck", option], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
-
-
 class DeskletsPage:
     def page_desklets(self):
-        box = self.page("Desklets")
+        page = self.page("Desktop")
+        parts, buttons, bar = self.tabs(page, [("desklets", "Desklets"), ("bars", "Music bars")])
+        self.bars_section(parts["bars"])
+        bar.show_all(); bar.set_no_show_all(True)
+
+        def only_halo():                     # FrameDeck draws the bars, so another theme has the desklets alone
+            bar.set_visible(self.framed())
+            if not self.framed():
+                buttons["desklets"].set_active(True)
+        self.resyncs.append(only_halo)
+        box = parts["desklets"]
         if install_desklet():
             note = Gtk.Label(label="The desklets were updated. Restart Cinnamon (Ctrl+Alt+Esc) to use the new version.",
                              xalign=0, wrap=True)
@@ -143,12 +127,10 @@ class DeskletsPage:
                            homogeneous=True, min_children_per_line=2, max_children_per_line=4)
         for kind, title in KINDS:
             flow.add(self.desklet_tile(title, self.desklet_picture(kind), lambda x=None, y=None, k=kind: self.desklet_add(k, x, y)))
-        self.deck_button = None
-        if shutil.which("media-deck"):
-            icon = Gtk.IconTheme.get_default().lookup_icon("media-deck", 96, Gtk.IconLookupFlags.FORCE_SIZE)
-            picture = icon.load_icon() if icon else None
-            flow.add(self.desklet_tile("Media Deck", picture, self.deck_add, deck=True))
         box.pack_start(flow, False, False, 0)
+        apps = Gtk.Button(label="Open Apps"); apps.get_style_context().add_class("mm-soft")
+        apps.connect("clicked", lambda *_: self.go("apps"))
+        self.card(box, [self.row("Media Deck", apps, "What is playing, as a widget on the desktop · an app of its own, switched on under Apps")])
 
         self.section(box, "On the desktop")
         self.desklet_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=box.get_spacing())
@@ -165,7 +147,7 @@ class DeskletsPage:
                         self.row("Line them up", switch("desklet-snap"), "A moved desklet settles on a grid")])
         settings.connect("changed::enabled-desklets", lambda *_: GLib.idle_add(lambda: self.desklet_fill() and False))
         self.desklet_fill()
-        return box
+        return page
 
     def desklet_picture(self, kind):
         try:
@@ -173,7 +155,7 @@ class DeskletsPage:
         except GLib.Error:
             return None
 
-    def desklet_tile(self, title, picture, add, deck=False):
+    def desklet_tile(self, title, picture, add):
         tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=4)
         grab = Gtk.EventBox(tooltip_text="Drag onto the desktop")
         image = Gtk.Image.new_from_pixbuf(picture) if picture else Gtk.Image.new_from_icon_name("image-missing", Gtk.IconSize.DIALOG)
@@ -208,30 +190,13 @@ class DeskletsPage:
         tile.pack_start(Gtk.Label(label=title), False, False, 0)
         button = Gtk.Button(label="Add", halign=Gtk.Align.CENTER)
         button.get_style_context().add_class("mm-soft")
-        if deck:
-            self.deck_button = button
-            button.set_label("Remove" if deck_running() else "Add")
-            button.connect("clicked", lambda *_: self.deck_toggle())
-        else:
-            button.connect("clicked", lambda *_: add())
+        button.connect("clicked", lambda *_: add())
         tile.pack_start(button, False, False, 0)
         return tile
 
     def desklet_add(self, kind, x=None, y=None):
         add_desklet(kind, x, y)
         self.desklet_fill()
-
-    def deck_add(self, x=None, y=None):
-        deck_show(x, y)
-        if self.deck_button:
-            self.deck_button.set_label("Remove")
-
-    def deck_toggle(self):
-        if deck_running():
-            deck_hide()
-            self.deck_button.set_label("Add")
-        else:
-            self.deck_add()
 
     def desklet_set(self, ident, rebuild=False, **change):
         items = read_store()
@@ -373,9 +338,7 @@ class DeskletsPage:
             entry.set_text(item.get("text", ""))
             entry.connect("changed", lambda w: self.desklet_set(ident, text=w.get_text()))
             rows.append(self.row("Words", entry))
-        fold, self._fold = getattr(self, "_fold", False), False
         self.card(holder, rows)
-        self._fold = fold
 
     # ---- where the weather is for
     def place_search(self, ident, now):
