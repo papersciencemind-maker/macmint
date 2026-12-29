@@ -5945,3 +5945,27 @@ Không có gì đang phát
 再生していません
 未在播放
 재생 중인 항목 없음
+
+A click on the picture shows another one at once
+Bấm vào ảnh để đổi ảnh khác ngay
+写真をクリックするとすぐ別の写真になります
+点击图片立即换一张
+사진을 클릭하면 바로 다른 사진이 나옵니다
+
+Frame round the picture
+Khung viền quanh ảnh
+写真の周りの枠
+图片边框
+사진 테두리
+
+0 px is no frame
+0 px là không có khung
+0 px は枠なし
+0 px 表示无边框
+0 px이면 테두리 없음
+
+Auto is light or dark, as the theme is
+Tự động: sáng hoặc tối theo chủ đề
+自動はテーマに合わせて明暗が変わります
+自动：随主题为浅色或深色
+자동은 테마에 따라 밝거나 어둡습니다

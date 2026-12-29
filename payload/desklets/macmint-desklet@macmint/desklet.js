@@ -24,15 +24,15 @@ const MARGIN = 26;                  // room round a card for its shadow: the sam
 const GAP = 16, NEAR = 22;          // between cards set side by side; how close counts as meant
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]];     // Media Deck's glass edge
 const WORDS = {
-    en: {choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing",
+    en: {choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture",
          sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
-    vi: {choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát",
+    vi: {choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này",
          sky: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"]},
-    ja: {choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません",
+    ja: {choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く",
          sky: ["快晴", "晴れ時々曇り", "曇り", "霧", "霧雨", "雨", "雪", "雷雨"]},
-    zh: {choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放",
+    zh: {choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片",
          sky: ["晴", "多云", "阴", "雾", "毛毛雨", "雨", "雪", "雷雨"]},
-    ko: {choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음",
+    ko: {choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기",
          sky: ["맑음", "구름 조금", "흐림", "안개", "이슬비", "비", "눈", "뇌우"]},
 };
 
@@ -324,6 +324,13 @@ class MacMintDesklet extends Desklet.Desklet {
         let item = new PopupMenu.PopupMenuItem("MacMint Settings…");
         item.connect("activate", () => Util.spawnCommandLine("macmint-settings --desklets"));
         this._menu.addMenuItem(item);
+        let open = new PopupMenu.PopupMenuItem(words().open);
+        open.connect("activate", () => {
+            if (this.type === "photo" && this.files && this.files.length)
+                Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(this.files[this.at]).get_uri(), null);
+        });
+        this._menu.addMenuItem(open);
+        this.watch(this._menu, "open-state-changed", () => open.actor.visible = this.type === "photo");
         ALL.add(this);
         this.build();
         if (this._draggable)
@@ -520,7 +527,8 @@ class MacMintDesklet extends Desklet.Desklet {
         let cr = this.back.get_context();
         let [W, H] = this.back.get_surface_size();
         let c = this.c, m = this.edge(), w = this.px(this.w), h = this.px(this.h);
-        let r = this.px(Math.max(c.radius * 1.3, 10) * (c.radius ? 1 : 0));
+        let square = this.type === "photo" && this.o.round === false;
+        let r = this.px(Math.max(c.radius * 1.3, 10) * (c.radius && !square ? 1 : 0));
         let outline = (inset) => shapePath(cr, m + inset, m + inset, w - 2 * inset, h - 2 * inset, Math.max(0, r - inset), c.squircle);
         if (this.look !== "clear" || this.type === "photo") {
             cr.save();                  // the shadow stays outside the card, or it would show through the glass
@@ -537,8 +545,15 @@ class MacMintDesklet extends Desklet.Desklet {
             cr.restore();
         }
         if (this.type === "photo" && this.art) {
+            let b = this.px(this.border()), inner = Math.max(0, r - b);
+            if (b > 0) {
+                cr.setSourceRGBA(...rgb(/^#[0-9a-f]{6}$/i.test(this.o.border_color) ? this.o.border_color : c.raised), 1);
+                outline(0);
+                cr.fill();
+                inner = r ? Math.max(this.px(6), r - b) : 0;
+            }
             cr.save();
-            outline(0);
+            shapePath(cr, m + b, m + b, w - 2 * b, h - 2 * b, inner, c.squircle);
             cr.clip();
             Gdk.cairo_set_source_pixbuf(cr, this.art, m + (w - this.art.get_width()) / 2, m + (h - this.art.get_height()) / 2);
             cr.paint();
@@ -671,6 +686,7 @@ class MacMintDesklet extends Desklet.Desklet {
             if (mods & Clutter.ModifierType.BUTTON1_MASK)
                 return GLib.SOURCE_CONTINUE;
             this.resizing = 0;
+            this.resized = GLib.get_monotonic_time();
             global.unset_cursor();
             this.keep({scale: Math.round(k * 1000) / 1000});
             this.build();
@@ -1043,18 +1059,23 @@ class MacMintDesklet extends Desklet.Desklet {
         this.every(300, fetch);
     }
 
-    // the card takes the picture's own shape
+    // the card takes the picture's own shape, with a frame round it if one is asked for
     photoFace() {
         let source = this.o.source || GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ||
                      GLib.get_home_dir() + "/Pictures";
-        let files = pictures(source), at = files.length ? Math.floor(Math.random() * files.length) : 0;
-        if (!files.length) {
+        // a change of frame or size builds the card anew: the picture on show stays
+        if (source !== this.source) {
+            this.source = source;
+            this.files = pictures(source);
+            this.at = Math.floor(Math.random() * this.files.length);
+        }
+        if (!this.files.length) {
             this.box.add_child(this.text("🖼", 54, this.ink));
             return;
         }
-        let back = this.back, wanted = 0;
+        let back = this.back, wanted = 0, border = this.border();
         let load = () => {
-            let path = files[at % files.length], mine = ++wanted;
+            let path = this.files[this.at], mine = ++wanted;
             let [format, fw, fh] = GdkPixbuf.Pixbuf.get_file_info(path);
             if (!format || !fw || !fh)
                 return;
@@ -1075,7 +1096,7 @@ class MacMintDesklet extends Desklet.Desklet {
                         let pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(done);
                         if (mine === wanted && back === this.back && !this.gone) {
                             this.art = pixbuf.apply_embedded_orientation() || pixbuf;
-                            this.fit(width, height);
+                            this.fit(width + 2 * border, height + 2 * border);
                         }
                     } catch (e) {
                         global.logError(e);
@@ -1084,11 +1105,28 @@ class MacMintDesklet extends Desklet.Desklet {
                 });
             });
         };
-        load();
-        this.every(Math.max(1, this.o.minutes || 10) * 60, () => {
-            at += 1 + Math.floor(Math.random() * Math.max(1, files.length - 1));
+        // any other one, never the same twice running
+        this.nextPicture = () => {
+            if (this.files.length < 2)
+                return;
+            this.at = (this.at + 1 + Math.floor(Math.random() * (this.files.length - 1))) % this.files.length;
             load();
-        });
+            turns();
+        };
+        let turns = () => this.every(Math.max(1, this.o.minutes || 10) * 60, this.nextPicture);
+        load();
+        turns();
+    }
+
+    border() {
+        return Math.max(0, Math.min(40, Number.isFinite(this.o.border) ? this.o.border : 0));
+    }
+
+    // a click on a picture frame shows another picture (moving it or resizing it is not a click)
+    on_desklet_clicked(event) {
+        if (this.type === "photo" && this.nextPicture && !this.resizing && GLib.get_monotonic_time() - (this.resized || 0) > 400000 &&
+            event.get_button() === 1)
+            this.nextPicture();
     }
 
     mediaFace() {

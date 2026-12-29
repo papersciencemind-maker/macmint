@@ -298,7 +298,32 @@ class DeskletsPage:
             choose.connect("file-set", lambda w: self.desklet_set(ident, source=w.get_filename()))
             rows.append(self.row("Folder of pictures", choose))
             rows.append(self.row("Another picture every", self.desklet_choice(
-                ident, "minutes", [("1", "1 minute"), ("10", "10 minutes"), ("60", "1 hour")], str(item.get("minutes", 10)))))
+                ident, "minutes", [("1", "1 minute"), ("10", "10 minutes"), ("60", "1 hour")], str(item.get("minutes", 10))),
+                "A click on the picture shows another one at once"))
+            border = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 40, 1)
+            border.set_value(item.get("border", 0)); border.set_size_request(180, -1); border.set_value_pos(Gtk.PositionType.RIGHT)
+            border.connect("format-value", lambda sc, v: f"{int(v)} px")
+            border.connect("value-changed", lambda sc: self.desklet_set(ident, border=int(sc.get_value())))
+            rows.append(self.row("Frame round the picture", border, "0 px is no frame"))
+            own = item.get("border_color") or ""
+            inks = Gtk.ComboBoxText()
+            inks.append("auto", "Auto"); inks.append("own", "My own"); inks.set_active_id("own" if own else "auto")
+            start = Gdk.RGBA(); start.parse(own or "#ffffff")
+            picker = Gtk.ColorButton(rgba=start, sensitive=bool(own))
+
+            def painted(*_):
+                mine = inks.get_active_id() == "own"
+                picker.set_sensitive(mine)
+                c = picker.get_rgba()
+                self.desklet_set(ident, border_color="#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue)) if mine else "")
+            inks.connect("changed", painted)
+            picker.connect("color-set", painted)
+            colour = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+            colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
+            rows.append(self.row("Frame colour", colour, "Auto is light or dark, as the theme is"))
+            rounded = Gtk.Switch(active=item.get("round") is not False)
+            rounded.connect("notify::active", lambda w, _p: self.desklet_set(ident, round=w.get_active()))
+            rows.append(self.row("Rounded corners", rounded))
         elif kind == "note":
             entry = Gtk.Entry(width_chars=32, max_length=400)
             entry.set_text(item.get("text", ""))
