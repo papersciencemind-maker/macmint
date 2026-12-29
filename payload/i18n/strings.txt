@@ -6077,3 +6077,15 @@ Số ảnh trong album:
 アルバムの写真: 
 相册中的图片: 
 앨범의 사진: 
+
+Screen frame on every screen
+Khung viền trên mọi màn hình
+すべての画面に枠を表示
+所有屏幕显示边框
+모든 화면에 테두리
+
+With the Frame theme
+Khi dùng theme Frame
+Frame テーマ使用時
+使用 Frame 主题时
+Frame 테마 사용 시

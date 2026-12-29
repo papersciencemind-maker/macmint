@@ -4130,14 +4130,19 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         size.set_value(saved.get("guard") or 80); size.set_size_request(180, -1); size.set_value_pos(Gtk.PositionType.RIGHT)
         size.connect("format-value", lambda s, v: f"{int(v)} px")
 
+        frame = Gtk.Switch(active=saved.get("frame_all") is not False, valign=Gtk.Align.CENTER)
+
         def keep(*_):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".new", "w") as f:
-                json.dump({"corner_guard": guard.get_active(), "guard": int(size.get_value())}, f)
+                json.dump({"corner_guard": guard.get_active(), "guard": int(size.get_value()),
+                           "frame_all": frame.get_active()}, f)
             os.replace(path + ".new", path)
         guard.connect("notify::active", keep)
         size.connect("value-changed", keep)
-        return [self.row("Keep the corners of the main screen", guard,
+        frame.connect("notify::active", keep)
+        return [self.row("Screen frame on every screen", frame, "With the Frame theme"),
+                self.row("Keep the corners of the main screen", guard,
                          "The pointer crosses to the other screen between the corners, not through them"),
                 self.row("How much of each end is closed", size)]
 
