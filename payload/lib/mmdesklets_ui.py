@@ -1,11 +1,21 @@
 """The Desklets page: put MacMint's desklets (and Media Deck) on the desktop, by dragging them out or with a button.
 Each instance's kind and options are kept in ~/.config/macmint/desklets.json, which the desklet reads and watches."""
-import filecmp, json, os, shutil, subprocess, threading, urllib.parse, urllib.request
+import filecmp, json, os, shutil, socket, subprocess, threading, urllib.parse, urllib.request
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib
 
 import mmalbum
+
+_addresses = socket.getaddrinfo
+
+
+def _ipv4_first(*args, **kwargs):
+    """Where IPv6 is announced but leads nowhere, each of its addresses waits out the whole time limit first."""
+    return sorted(_addresses(*args, **kwargs), key=lambda a: a[0] != socket.AF_INET)
+
+
+socket.getaddrinfo = _ipv4_first
 
 UUID = "macmint-desklet@macmint"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -288,14 +298,8 @@ class DeskletsPage:
             rows.append(self.row("Second hand", seconds, "Redraws every second"))
         elif kind == "weather":
             place = item.get("place") or {}
-            entry = Gtk.Entry(placeholder_text="Name of a town or city", width_chars=24)
-            entry.set_text(place.get("name", ""))
-            find = Gtk.Button(label="Find")
-            find.connect("clicked", lambda *_: self.find_place(ident, entry))
-            entry.connect("activate", lambda *_: self.find_place(ident, entry))
-            line = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
-            line.pack_start(entry, False, False, 0); line.pack_start(find, False, False, 0)
-            rows.append(self.row("Place", line, "The place you type is sent to open-meteo.com for its forecast"))
+            rows.append(self.row("Place", self.place_search(ident, place.get("name", "")),
+                                 "Start typing: what you type is sent to open-meteo.com to find the place"))
         elif kind == "photo":
             source = item.get("source") or ""
             online = item.get("from") == "album" or source.startswith("https://")
@@ -374,37 +378,75 @@ class DeskletsPage:
         self._fold = fold
 
     # ---- where the weather is for
-    def find_place(self, ident, entry):
-        name = entry.get_text().strip()
-        if len(name) < 2:
-            return
+    def place_search(self, ident, now):
+        """An entry that lists matching places under itself while the name is typed."""
+        entry = Gtk.SearchEntry(placeholder_text="Name of a town or city", width_chars=28)
+        entry.set_text(now)
+        pop = Gtk.Popover.new(entry)
+        pop.set_modal(False)                # or the list would take the keyboard from the entry
+        pop.set_position(Gtk.PositionType.BOTTOM)
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin=8)
+        pop.add(column)
+        state = {"wait": 0, "asked": 0, "places": []}
         language = (GLib.get_language_names()[0] or "en")[:2]
 
-        def work():
-            url = "https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode(
-                {"name": name, "count": 6, "language": language, "format": "json"})
-            try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "MacMint"}), timeout=10) as r:
-                    found = json.load(r).get("results") or []
-            except (OSError, ValueError):
-                found = None
-            GLib.idle_add(show, found)
+        def choose(place):
+            pop.popdown()
+            self.desklet_set(ident, rebuild=True, place={"name": place["name"], "lat": place["latitude"], "lon": place["longitude"]})
 
-        def show(found):
-            if entry.get_toplevel() is None or not entry.get_mapped():
-                return False
-            pop = Gtk.Popover.new(entry)
-            column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin=8)
+        def show(number, found):
+            if number != state["asked"] or not entry.get_mapped():
+                return False                # an answer to letters since typed over
+            state["places"] = found or []
+            for child in column.get_children():
+                column.remove(child)
             if not found:
                 column.add(Gtk.Label(label="Could not reach the weather service." if found is None else "No such place."))
             for place in found or []:
                 words = ", ".join(dict.fromkeys(p for p in (place.get("name"), place.get("admin1"), place.get("country")) if p))
-                b = Gtk.Button(label=words, relief=Gtk.ReliefStyle.NONE)
-                b.connect("clicked", lambda _b, p=place: (pop.popdown(), self.desklet_set(
-                    ident, rebuild=True, place={"name": p.get("name", name), "lat": p["latitude"], "lon": p["longitude"]})))
+                b = Gtk.Button(relief=Gtk.ReliefStyle.NONE)
+                b.add(Gtk.Label(label=words, xalign=0))
+                b.connect("clicked", lambda _b, p=place: choose(p))
                 column.add(b)
-            pop.add(column)
             column.show_all()
             pop.popup()
             return False
-        threading.Thread(target=work, daemon=True).start()
+
+        def ask():
+            state["wait"] = 0
+            name = entry.get_text().strip()
+            state["asked"] += 1
+            number = state["asked"]
+            if len(name) < 2:
+                pop.popdown()
+                return False
+
+            def work():
+                url = "https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode(
+                    {"name": name, "count": 8, "language": language, "format": "json"})
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "MacMint"}), timeout=10) as r:
+                        found = json.load(r).get("results") or []
+                except (OSError, ValueError):
+                    found = None
+                GLib.idle_add(show, number, found)
+            threading.Thread(target=work, daemon=True).start()
+            return False
+
+        def typed(*_):
+            if state["wait"]:
+                GLib.source_remove(state["wait"])
+            state["wait"] = GLib.timeout_add(300, ask)      # once the fingers pause, not at every letter
+
+        def key(_w, event):
+            if event.keyval == Gdk.KEY_Escape:
+                pop.popdown()
+                return True
+            return False
+        entry.connect("changed", typed)
+        entry.connect("activate", lambda *_: state["places"] and choose(state["places"][0]))     # Enter takes the first
+        entry.connect("key-press-event", key)
+        # a click elsewhere puts the list away; not at once, or a click on the list itself would miss
+        entry.connect("focus-out-event", lambda *_: GLib.timeout_add(250, lambda: (
+            not (pop.get_toplevel().get_focus() and pop.get_toplevel().get_focus().is_ancestor(pop)) and pop.popdown(), False)[1]) and False)
+        return entry

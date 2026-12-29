@@ -1030,7 +1030,7 @@ class MacMintDesklet extends Desklet.Desklet {
             return;
         }
         let cache = GLib.build_filenamev([GLib.get_user_cache_dir(), "macmint",
-                                          `weather-${place.lat.toFixed(2)}-${place.lon.toFixed(2)}.json`]);
+                                          `weather-${place.lat.toFixed(4)}-${place.lon.toFixed(4)}.json`]);
         let box = this.box;
         let show = data => {
             if (box !== this.box || this.gone)
@@ -1116,15 +1116,16 @@ class MacMintDesklet extends Desklet.Desklet {
             } catch (e) {
             }
             let kept = readJSON(cache);
-            if (age < 1700 && kept.current && kept.current.apparent_temperature !== undefined)
+            if (age < 850 && kept.current && kept.current.apparent_temperature !== undefined)
                 return;
             // only the place chosen in the settings is sent, to Open-Meteo, to get its forecast
             let url = "https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=5" +
-                `&latitude=${place.lat.toFixed(2)}&longitude=${place.lon.toFixed(2)}` +
+                // four places of decimals: two moved a small island's town up onto its hill, 0.7 degrees cooler
+                `&latitude=${place.lat.toFixed(4)}&longitude=${place.lon.toFixed(4)}` +
                 "&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min";
             try {
-                let get = Gio.Subprocess.new(["wget", "-q", "--timeout=15", "--tries=1", "-O", "-", url],
+                let get = Gio.Subprocess.new(["wget", "-q", "--prefer-family=IPv4", "--timeout=15", "--tries=1", "-O", "-", url],
                                              Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
                 get.communicate_utf8_async(null, null, (process, result) => {
                     try {

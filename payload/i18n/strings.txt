@@ -6173,3 +6173,9 @@ Desklet đã được cập nhật. Khởi động lại Cinnamon (Ctrl+Alt+Esc)
 デスクレットを更新しました。新しい版を使うには Cinnamon を再起動してください（Ctrl+Alt+Esc）。
 桌面小部件已更新。请重启 Cinnamon（Ctrl+Alt+Esc）以使用新版本。
 데스크릿을 업데이트했습니다. 새 버전을 사용하려면 Cinnamon을 다시 시작하세요(Ctrl+Alt+Esc).
+
+Start typing: what you type is sent to open-meteo.com to find the place
+Cứ gõ là hiện gợi ý; chữ bạn gõ được gửi tới open-meteo.com để tìm địa điểm
+入力すると候補が表示されます。入力内容は場所の検索のため open-meteo.com に送られます
+边输入边显示结果；输入的文字会发送到 open-meteo.com 查找地点
+입력하면 바로 결과가 나옵니다. 입력한 글자는 장소를 찾기 위해 open-meteo.com으로 전송됩니다
