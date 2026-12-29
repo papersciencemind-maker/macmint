@@ -250,7 +250,7 @@ function record() {
         return;
     const now = {};
     for (const d of DeskletManager.definitions)
-        now[d.desklet_id] = [d.x, d.y];
+        now[d.desklet_id] = [Number(d.x), Number(d.y)];      // the manager keeps them as words
     places.layouts[placedIn] = now;
     places.last = placedIn;
     GLib.mkdir_with_parents(GLib.get_user_config_dir() + "/macmint", 0o700);
@@ -279,10 +279,11 @@ function arrange() {
     for (const d of DeskletManager.definitions) {
         const actor = d.desklet && d.desklet.actor;
         const w = actor ? actor.width : 200, h = actor ? actor.height : 200;
-        const visible = Main.layoutManager.monitors.some(m => d.x + w / 2 >= m.x && d.x + w / 2 < m.x + m.width &&
-                                                              d.y + h / 2 >= m.y && d.y + h / 2 < m.y + m.height);
-        const spot = known[d.desklet_id] || (visible ? null : carried(d.x, d.y, w, h, from));
-        if (!spot || (spot[0] === d.x && spot[1] === d.y))
+        const x = Number(d.x), y = Number(d.y);
+        const visible = Main.layoutManager.monitors.some(m => x + w / 2 >= m.x && x + w / 2 < m.x + m.width &&
+                                                              y + h / 2 >= m.y && y + h / 2 < m.y + m.height);
+        const spot = known[d.desklet_id] ? known[d.desklet_id].map(Number) : visible ? null : carried(x, y, w, h, from);
+        if (!spot || (spot[0] === x && spot[1] === y))
             continue;
         const at = list.findIndex(line => line.split(":")[1] === String(d.desklet_id));
         if (at < 0)
