@@ -349,7 +349,7 @@ class DeskletsPage:
                 picker.connect("color-set", painted)
                 colour = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
                 colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
-                rows.append(self.row("Frame colour", colour, "Auto is light or dark, as the theme is"))
+                rows.append(self.row("Frame color", colour, "Auto is light or dark, as the theme is"))
             rounded = Gtk.Switch(active=item.get("round") is not False)
             rounded.connect("notify::active", lambda w, _p: (
                 self.desklet_set(ident, round=w.get_active()), GLib.idle_add(lambda: self.desklet_fill() and False)))

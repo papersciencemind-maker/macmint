@@ -527,11 +527,11 @@ FEATURES = [
      lambda: running("wavedock.py"), "wavedock", "view-app-grid-symbolic", 3),
     ("controlcenter", "GlassDeck", "Control Center — move the pointer to the top-right corner.",
      lambda: running("/usr/bin/glassdeck"), "glassdeck", "preferences-system-symbolic", 4),
-    ("spotlight", "Glimmer", "Spotlight-style search. Press Super+Space, type, press Enter: apps, windows, files, maths and web.",
+    ("spotlight", "Glimmer", "Spotlight-style search: apps, windows, files, maths and web. Its key is under Shortcut below.",
      lambda: running("bin/glimmer"), "glimmer", "system-search-symbolic", 5),
     ("mackeys", "Mac-style shortcuts", "Super+Q closes a window, Super+M minimizes, Shift+Super+3/4 take screenshots. Takes effect when you press Apply.",
      lambda: "<Super>q" in gget("org.cinnamon.desktop.keybindings.wm", "close"), None, "input-keyboard-symbolic", 6),
-    ("qtblack", "Black for Qt / KDE apps", "Experimental · Okular, Krita, Kdenlive… follow Matte / Pure black. Needs one of them on; log out and in to apply to every app.",
+    ("qtblack", "Black for Qt / KDE apps", "Experimental · Okular, Krita, Kdenlive… follow Deep black / Pure black. Needs one of them on; log out and in to apply to every app.",
      lambda: os.path.exists(HOME + "/.config/kdeglobals") and "macmint-black" in open(HOME + "/.config/kdeglobals").read(), None, "applications-graphics-symbolic", 0),
 ]
 
@@ -624,7 +624,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         # ---- pages
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
         pages = [("appearance", "Appearance", "applications-graphics-symbolic", 0, self.page_appearance),
-                 ("login", "Login window", "system-lock-screen-symbolic", 4, self.page_login),
+                 ("login", "Lock screen", "system-lock-screen-symbolic", 4, self.page_login),
                  ("menubar", "Menu bar", "view-list-symbolic", 1, self.page_menubar),
                  ("fonts", "Fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper),
@@ -698,7 +698,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.connect("delete-event", self.on_close)
 
     # ---- closing with changes that are not saved: ask, and list them -------------------------------------
-    NAMES = {"mode": "Light or dark", "frame_shadow": "Frame shadow", "frame_shadow_size": "Frame shadow", "frame_shadow_soft": "Frame shadow", "frame_shadow_over": "Frame shadow", "frame_colour": "Frame colour", "frame_custom": "Frame colour", "frame_accent": "Accent color", "dark_style": "Dark style", "accent": "Accent color", "accent_border": "Accent border",
+    NAMES = {"mode": "Light or dark", "frame_shadow": "Frame shadow", "frame_shadow_size": "Frame shadow", "frame_shadow_soft": "Frame shadow", "frame_shadow_over": "Frame shadow", "frame_colour": "Frame color", "frame_custom": "Frame color", "frame_accent": "Accent color", "dark_style": "Dark style", "accent": "Accent color", "accent_border": "Accent border",
              "font": "Interface font", "fonts": "Fonts", "text_scale": "Text size", "font_render": "Font rendering",
              "icon_theme": "Icon pack", "cursor_theme": "Pointer", "cursor_size": "Pointer size", "rc_exclude": "Square-cornered apps",
              "buttons": "Window buttons", "button_style": "Button style", "button_size": "Button size", "button_gap": "Button spacing",
@@ -1029,7 +1029,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
     # ------------------------------------------------------------------ Login window (the lock screen)
     def page_login(self):
-        box = self.page("Login window")
+        box = self.page("Lock screen")
         kit = lockscreen_kit()
         saver, session, power = ("org.cinnamon.desktop.screensaver", "org.cinnamon.desktop.session",
                                  "org.cinnamon.settings-daemon.plugins.power")
@@ -1118,17 +1118,19 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         store = Gio.Settings.new(saver)
         message.set_text(store.get_string("default-message"))
         message.connect("changed", lambda *_: (store.set_string("default-message", message.get_text()), keep(store)))
+        own_font = [font("Clock font", "font-time"), font("Date font", "font-date")]
         put([switch("Show the clock", saver, "show-clock"),
              switch("Own time and date format", saver, "use-custom-format", "Off: as the rest of the desktop"),
              choice("Time format", saver, "time-format", times, number=False),
              choice("Date format", saver, "date-format", dates, number=False),
-             font("Clock font", "font-time"), font("Date font", "font-date"),
+             own_font[0], own_font[1],
              self.row("Message", message, "Shown on the locked screen"),
              font("Message font", "font-message"),
              switch("Ask for a message when I lock", saver, "ask-for-away-message")])
 
         self.section(box, "On the screen")
-        put([switch("Clock and music wander about", saver, "floating-widgets", "Off: they stay in the middle"),
+        wander = switch("Clock and music wander about", saver, "floating-widgets", "Off: they stay in the middle")
+        put([wander,
              switch("Cover of the music playing", saver, "show-album-art"),
              switch("Music controls", saver, "allow-media-control"),
              switch("Battery and notices", saver, "show-info-panel"),
@@ -1136,6 +1138,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
              switch("Keyboard shortcuts work", saver, "allow-keyboard-shortcuts"),
              switch("Switch user button", saver, "user-switch-enabled"),
              switch("On-screen keyboard", saver, "embedded-keyboard-enabled")])
+
+        # MacMint's look brings its own font and places: these three would change nothing
+        for r in own_font + ([wander] if wander else []):
+            look.follow(r, lambda r=r: self.vis(r, look.now["look"] != "custom"))
 
         greeter = Gtk.Button(label="Open…")
         greeter.connect("clicked", lambda *_: subprocess.Popen(["lightdm-settings"]))
@@ -1184,13 +1190,15 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         preset = s.get("preset") if s.get("preset") in self.preset_btns and mmtheme.available(s.get("preset")) else "custom"
         self.preset_btns[preset].set_active(True)
         box.pack_start(presets, False, False, 0)
+        self.preset_note = Gtk.Label(xalign=0, wrap=True); self.preset_note.get_style_context().add_class("mm-sub")
+        box.pack_start(self.preset_note, False, False, 0)
 
         # Dark / Light / Auto choice cards
         self.section(box, "Light or dark")
         self.dark = Gtk.ToggleButton(); self.light = Gtk.ToggleButton(); self.own_mode = Gtk.ToggleButton()
         one_of([self.dark, self.light, self.own_mode])
         cards = Gtk.Box(spacing=14, halign=Gtk.Align.START)
-        for btn, label, is_light in ((self.dark, "Dark", False), (self.light, "Light", True), (self.own_mode, "Custom colour", None)):
+        for btn, label, is_light in ((self.dark, "Dark", False), (self.light, "Light", True), (self.own_mode, "My color", None)):
             btn.get_style_context().add_class("mm-choice")
             btn.connect("draw", self.paint_choice)
             btn.connect("toggled", lambda b: b.queue_draw())
@@ -1203,9 +1211,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             mode = mmtheme.mode_for(mmtheme.wallpaper())
         own = s.get("preset") == "frame" and s.get("frame_custom")
         (self.own_mode if own else self.light if mode == "light" else self.dark).set_active(True)
-        self.own_mode.set_tooltip_text("Your own frame colour")
+        self.own_mode.set_tooltip_text("Your own frame color")
         self.own_mode.set_no_show_all(True)
         box.pack_start(cards, False, False, 0)
+        self.frame_note = Gtk.Label(xalign=0, wrap=True, label="Halo takes its colors from the wallpaper. Pick My color to choose them yourself.")
+        self.frame_note.get_style_context().add_class("mm-sub"); self.frame_note.set_no_show_all(True)
+        box.pack_start(self.frame_note, False, False, 0)
 
         # the Frame theme's own settings, where they are seen at once
         self.section(box, "Frame")
@@ -1213,7 +1224,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         had = self.palette_now()
         self.frame_colour = self.colour_button(s.get("frame_colour") or had.get("surface") or "#2b2f36")
         self.frame_accent = self.colour_button(s.get("frame_accent") or had.get("accent") or "#0a84ff")
-        self.r_frame_colour = self.row("Frame colour", self.frame_colour, "Any colour you like · the text turns light or dark with it")
+        self.r_frame_colour = self.row("Frame color", self.frame_colour, "Any color you like · the text turns light or dark with it")
         self.r_frame_accent = self.row("Accent color", self.frame_accent, "Buttons, selections and sliders")
         colours = self.card(box, [self.r_frame_colour, self.r_frame_accent])
         self.section(box, "Frame shadow")
@@ -1243,14 +1254,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                                          "black" if cur_theme.startswith("MacMint-Black") else
                                          "matte" if cur_theme.startswith("MacMint-Matte") else "standard")
         self.style_seg, self.get_style, self.style_btns = self.segmented(
-            [("standard", "Standard"), ("matte", "Matte"), ("black", "Pure black")], style0)
+            [("standard", "Standard"), ("matte", "Deep black"), ("black", "Pure black")], style0)
         m = re.match(r"MacMint-(?:Dark|Light|Black|Matte)-([0-9a-f]{6})$", gget("org.cinnamon.desktop.interface", "gtk-theme"))
         self.accent = (s.get("accent") if "accent" in s else ("#" + m.group(1) if m else "")) or ""
         self.dots = []
         dbox = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
         for val, label, col in ACCENTS:
             d = ColorDot(val, label, col, self.set_accent); self.dots.append(d); dbox.pack_start(d, False, False, 0)
-        self.custom_btn = Gtk.ColorButton(use_alpha=False); self.custom_btn.set_tooltip_text("Custom colour")
+        self.custom_btn = Gtk.ColorButton(use_alpha=False); self.custom_btn.set_tooltip_text("Another color")
         self.custom_btn.set_size_request(30, 26)
         if self.accent and self.accent not in [a[0] for a in ACCENTS]:
             c = Gdk.RGBA(); c.parse(self.accent); self.custom_btn.set_rgba(c)
@@ -1259,14 +1270,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.mark_dots()
         self._theme_token = 0; self._build_lock = threading.Lock(); self.live_ready = False
         self.accent_border = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(s.get("accent_border")))
-        self.r_accb = self.row("Accent on window borders", self.accent_border, "Experimental · use the accent colour for the window outline (needs Rounded corners)")
-        self.r_style = self.row("Dark style", self.style_seg, "Experimental · Matte is blacker than Standard; Pure black is true black",
+        self.r_accb = self.row("Accent on window borders", self.accent_border, "Experimental · use the accent color for the window outline (needs Rounded corners)")
+        self.r_style = self.row("Dark style", self.style_seg, "Experimental · Deep black is darker than Standard; Pure black is true black",
                                 left=badge("weather-clear-night-symbolic", 4))
-        self.accent_card = self.card(box, [self.r_style,
-                        self.row("Accent color", dbox, "Experimental · buttons, selections and switches. Shown right away; Apply keeps it",
-                                 left=badge("applications-graphics-symbolic", 0)),
-                        self.r_accb])
+        self.r_accent = self.row("Accent color", dbox, "Experimental · buttons, selections and switches. Shown right away; Apply keeps it",
+                                 left=badge("applications-graphics-symbolic", 0))
+        self.accent_card = self.card(box, [self.r_style, self.r_accent, self.r_accb])
         self.accent_card.show_all(); self.accent_card.set_no_show_all(True)
+        box.reorder_child(self.accent_card, box.get_children().index(self.frame_note) + 1)     # beside Light or dark
 
         for b in (self.dark, self.light, self.own_mode):
             b.connect("toggled", lambda w: w.get_active() and (self.own_sync(), self.preview_theme()))
@@ -1407,7 +1418,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.shadow_op.set_size_request(180, -1); self.shadow_op.set_value_pos(Gtk.PositionType.RIGHT)
         self.shadow_op.connect("format-value", lambda sc, v: f"{int(v)}%")
         self.shadow_mode = Gtk.ComboBoxText()
-        for k, v in (("black", "Black"), ("accent", "Accent color"), ("custom", "Custom")):
+        for k, v in (("black", "Black"), ("accent", "Accent color"), ("custom", "My own")):
             self.shadow_mode.append(k, v)
         self.shadow_mode.set_active_id(sh.get("color_mode") if sh.get("color_mode") in ("black", "accent", "custom") else
                                        ("custom" if rcv.get("shadow-color-mode") == "color" else "black"))
@@ -1417,7 +1428,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         r_sh = self.row("Window shadow", self.shadow_sw, "Soft shadow around windows")
         r_shsize = self.row("Shadow size", self.shadow_size)
         r_shoff = self.row("Shadow offset", self.shadow_off, "How far the shadow drops below the window")
-        r_shop = self.row("Shadow strength", self.shadow_op)
+        r_shop = self.row("Shadow opacity", self.shadow_op)
         r_shcol = self.row("Shadow color", scol)
         self.shadow_rows = [r_shsize, r_shoff, r_shop, r_shcol]
 
@@ -1436,14 +1447,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         pseg, self.get_panelbg, self.panelbg_btns = self.segmented(
             [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted"), ("color", "Color")], pb["style"])
         self.pb_strength = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
-        self.pb_strength.set_value(pb["strength"]); self.pb_strength.set_size_request(180, -1); self.pb_strength.set_draw_value(False)
+        self.pb_strength.set_value(pb["strength"]); self.pb_strength.set_size_request(180, -1); self.pb_strength.set_value_pos(Gtk.PositionType.RIGHT); self.pb_strength.connect("format-value", lambda _s, v: f"{int(v)}%")
         self.pb_tshadow = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
-        self.pb_tshadow.set_value(pb["text_shadow"]); self.pb_tshadow.set_size_request(180, -1); self.pb_tshadow.set_draw_value(False)
+        self.pb_tshadow.set_value(pb["text_shadow"]); self.pb_tshadow.set_size_request(180, -1); self.pb_tshadow.set_value_pos(Gtk.PositionType.RIGHT); self.pb_tshadow.connect("format-value", lambda _s, v: f"{int(v)}%")
         wseg, self.get_pbweight, self.pbweight_btns = self.segmented(
             [("regular", "Regular"), ("medium", "Medium"), ("semibold", "Semibold")], pb["weight"])
         self.pb_opacity = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
-        self.pb_opacity.set_value(pb["opacity"]); self.pb_opacity.set_size_request(180, -1); self.pb_opacity.set_draw_value(False)
-        csrc, self.get_pbsrc, self.pbsrc_btns = self.segmented([("accent", "Accent"), ("custom", "Custom")], pb["color_src"])
+        self.pb_opacity.set_value(pb["opacity"]); self.pb_opacity.set_size_request(180, -1); self.pb_opacity.set_value_pos(Gtk.PositionType.RIGHT); self.pb_opacity.connect("format-value", lambda _s, v: f"{int(v)}%")
+        csrc, self.get_pbsrc, self.pbsrc_btns = self.segmented([("accent", "Accent"), ("custom", "My own")], pb["color_src"])
         self.pb_color = Gtk.ColorButton(); self.pb_color.set_use_alpha(False)
         _c = Gdk.RGBA(); _c.parse(pb["color"]); self.pb_color.set_rgba(_c)
         csrc_box = Gtk.Box(spacing=8); csrc_box.pack_start(csrc, False, False, 0); csrc_box.pack_start(self.pb_color, False, False, 0)
@@ -1469,7 +1480,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.pb_strength.connect("value-changed", lambda *_: self.preview_panelbg())
         self.pb_tshadow.connect("value-changed", lambda *_: self.preview_panelbg())
         fold, self._fold = getattr(self, "_fold", False), False      # the sample must be in sight with its controls
-        self.card(box, [self.row("Window buttons", seg, "Close · minimize · maximize"),
+        self.card(box, [self.row("Side of the window buttons", seg, "Close · minimize · maximize"),
                         self.row("Button style", bseg, "Plain (default) · shaded · always show symbols · grey until hovered · outline. Also used by the buttons in the menu bar"),
                         self.row("Button size", self.btn_size), self.row("Button spacing", self.btn_gap, "The first button stays where it is"),
                         self.row("Preview", self.btn_show, "Open windows change at once. Apps that draw their own title bar change the next time they start")])
@@ -1498,7 +1509,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             dark = self.is_dark()
             rounded = self.round_sw.get_active()
             self.vis(self.r_style, dark)                                   # Dark style only exists in Dark mode
-            self.vis(self.r_accb, bool(self.accent) and rounded)
+            self.vis(self.r_accent, not self.framed())                     # Halo has its own accent
+            self.vis(self.r_accb, bool(self.accent or self.framed()) and rounded)
+            self.accent_card.set_visible(any(r._shown for r in (self.r_style, self.r_accent, self.r_accb)))
             self.vis(r_rad, rounded)
             self.vis(r_sq, rounded)
             self.vis(r_out, rounded)
@@ -1750,7 +1763,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             return {}
 
     def paint_own(self, area, cr):
-        """The Custom card: a small frame in the chosen colour."""
+        """The My color card: a small frame in the chosen colour."""
         w, h = area.get_allocated_width(), area.get_allocated_height()
         def rr(x, y, ww, hh, r):
             cr.new_sub_path(); cr.arc(x + ww - r, y + r, r, -math.pi / 2, 0); cr.arc(x + ww - r, y + hh - r, r, 0, math.pi / 2)
@@ -1781,8 +1794,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         subprocess.Popen(["framedeck", "palette"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def own_sync(self):
-        """The two colours show only while Custom is picked."""
+        """The two colours show only while My color is picked."""
         on = self.get_preset() == "frame" and self.own_mode.get_active()
+        self.frame_note.set_visible(self.framed() and not on)
         for row in (self.r_frame_colour, self.r_frame_accent):
             self.vis(row, on)
         for part in self.frame_part[:2]:        # their heading and card, not left empty
@@ -1795,7 +1809,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.restyle()
 
     # ---- what FrameDeck's dashboard shows: kept in its own file, changes are seen at once
-    BOARD_CARDS = [("clock", "Clock"), ("calendar", "Calendar"), ("photo", "Picture"), ("media", "Music"),
+    BOARD_CARDS = [("clock", "Clock"), ("calendar", "Calendar"), ("photo", "Picture frame"), ("media", "Now playing"),
                    ("system", "System load"), ("apps", "Favourite apps"), ("note", "Note"),
                    ("countdown", "Countdown"), ("about", "About you")]
     BOARD_PAGES = [{"name": "Dashboard", "cards": [{"type": "clock"}, {"type": "calendar"}, {"type": "photo"}]},
@@ -1886,7 +1900,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         shapes, shape, shaped = self.segmented([("round", "Round"), ("square", "Square")], now["visualizer_shape"])
         for b in shaped.values():
             b.connect("toggled", lambda w: w.get_active() and self.board_write(visualizer_shape=shape()))
-        inks, ink, inked = self.segmented([("accent", "Accent colour"), ("custom", "My own")],
+        inks, ink, inked = self.segmented([("accent", "Accent color"), ("custom", "My own")],
                                           "custom" if now["visualizer_color"] else "accent")
         start = Gdk.RGBA(); start.parse(now["visualizer_color"] or "#0a84ff")
         picker = Gtk.ColorButton(rgba=start, sensitive=bool(now["visualizer_color"]))
@@ -1903,16 +1917,26 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         fold, self._fold = getattr(self, "_fold", False), False
         unplugged = Gtk.Switch(active=now["visualizer_on_battery"], valign=Gtk.Align.CENTER)
         unplugged.connect("notify::active", lambda w, _p: self.board_write(visualizer_on_battery=w.get_active()))
+        r_size = self.row("Size of the ring", slider("visualizer_size", 120, 700, 10))
+        bars = [self.row("Position of the bars", places, "One or more: the edges of the screen, or a ring in the middle"),
+                self.row("Color of the bars", colour),
+                self.row("Opacity", strength, "Lower lets more of the wallpaper show through"),
+                self.row("Height of the bars", slider("visualizer_height", 30, 300, 5)),
+                self.row("Thickness", slider("visualizer_width", 2, 30, 1), "Thicker bars stand further apart, so there are fewer"),
+                self.row("Bar ends", shapes),
+                r_size,
+                self.row("Keep the bars on battery", unplugged, "Off: they rest when the computer is unplugged, to save power")]
         self.card(holder, [self.row("Tabs and cards", edit, "Name your own tabs and put on them what you like: pictures, calendar, music, notes"),
-                           self.row("Music bars on the desktop", self.board_switch, "Under your windows · they move with what the speakers play"),
-                           self.row("Keep the bars on battery", unplugged, "Off: they rest when the computer is unplugged, to save power"),
-                           self.row("Where", places, "One or more: the edges of the screen, or a ring in the middle"),
-                           self.row("Ends of the bars", shapes),
-                           self.row("Colour of the bars", colour),
-                           self.row("Opacity", strength, "Lower lets more of the wallpaper show through"),
-                           self.row("Thickness", slider("visualizer_width", 2, 30, 1), "Thicker bars stand further apart, so there are fewer"),
-                           self.row("Height of the bars", slider("visualizer_height", 30, 300, 5)),
-                           self.row("Size of the ring", slider("visualizer_size", 120, 700, 10))])
+                           self.row("Music bars on the desktop", self.board_switch, "Under your windows · they move with what the speakers play")] + bars)
+
+        def bars_sync(*_):
+            on = self.board_switch.get_active()
+            for r in bars:
+                self.vis(r, on and (r is not r_size or chosen["circle"].get_active()))
+        self.board_switch.connect("notify::active", bars_sync)
+        chosen["circle"].connect("toggled", bars_sync)
+        self.resyncs.append(bars_sync)              # preset_sync shows the whole card again
+        bars_sync()
         self._fold = fold
         # the dashboard's own button writes the file too
         self.board_monitor = Gio.File.new_for_path(self.board_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
@@ -2105,7 +2129,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def preset_sync(self):
         """Under a preset, what does not apply to it is put away."""
         preset = self.get_preset()
-        self.accent_card.set_visible(preset == "custom")        # a preset takes its colour from the wallpaper
+        self.preset_note.set_text(next(p[2] for p in mmtheme.PRESETS if p[0] == preset))
+        self.sync_out()
         for part in self.frame_part:
             part.set_no_show_all(False); part.show_all()
             part.set_visible(preset == "frame"); part.set_no_show_all(True)
@@ -2122,10 +2147,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def theme_target(self):
         mode = "dark" if self.is_dark() else "light"
         style = self.get_style()
+        accent = ((getattr(self, "_frame_tint", None) if self.framed() else None) or self.accent or "").lower()
         base = style if (mode == "dark" and style != "standard") else mode
-        if base in ("dark", "light") and not self.accent:
+        if base in ("dark", "light") and not accent:
             return base, "", "WhiteSur-Light-solid" if mode == "light" else "WhiteSur-Dark-solid"
-        return base, self.accent, f"MacMint-{base.title()}" + (f"-{self.accent[1:]}" if self.accent else "")
+        return base, accent, f"MacMint-{base.title()}" + (f"-{accent[1:]}" if accent else "")
 
     def preview_theme(self):
         """Show Dark/Light/Pure black/accent on the desktop right away (windows and apps; Apply does the rest)."""
@@ -2638,7 +2664,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         pseg, strength, tshadow, wseg, csrc_box, opacity = self.pb_widgets
         self.section(box, "Background")
         r_str = self.row("Darkness", strength, "How dark the fade (Shadow) or the bar (Tinted) is · helps on bright wallpapers")
-        r_col = self.row("Color", csrc_box, "Accent follows your accent color · Custom lets you pick any color")
+        r_col = self.row("Color", csrc_box, "Accent follows your accent color · My own lets you pick any color")
         r_op = self.row("Opacity", opacity, "0 is see-through, 100 is solid · dark or light text is chosen to suit the color")
         bg_card = [self.menubar_rows[1], r_str, r_col, r_op]
         self.card(box, bg_card)
@@ -2656,7 +2682,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         for w_, sig in ((self.mb_only, "notify::active"), (self.mb_len, "value-changed"), (self.mb_urls, "notify::active")):
             w_.connect(sig, lambda *_: self.preview_menubar())
         self.section(box, "Items")
-        self.card(box, [self.row("Window buttons", self.mb_only, "On: shown only while a window is maximized, like the traffic lights in a macOS title bar. Off: always shown."),
+        self.card(box, [self.row("Window buttons only when maximized", self.mb_only, "On: shown only while a window is maximized, like the traffic lights in a macOS title bar. Off: always shown."),
                         self.row("Window title length", self.mb_len, "Longer titles are cut after this many characters."),
                         self.row("Tidy web page titles", self.mb_urls, "Hide the address that browsers put in front of some titles.")])
         self.section(box, "Text size")
@@ -2713,7 +2739,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.pop_close = Gtk.Switch(active=bool(o["autoclose"]))
         self.pop_bop = scale(o["border_opacity"], 0, 60, lambda v: f"{v}%")
         r_tint = self.row("Tint", self.pop_tint, "How solid the background is · far left is automatic")
-        r_bop = self.row("Border strength", self.pop_bop)
+        r_bop = self.row("Border opacity", self.pop_bop)
         self.section(box, "Menus and notifications")
         self.card(box, [self.row("Style", style, "Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through"),
                         self.row("Glass in Dark mode", self.pop_glass, "Switch to Glass by itself whenever the desktop is dark"),
@@ -2760,14 +2786,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.l_tint.connect("format-value", lambda sc, v: "Auto" if v < 0 else f"{int(v)}%")
         show = Gtk.Button(label="Open it")
         show.connect("clicked", lambda *_: (self.write_launcher(), kit.show()))
-        rows = [self.row("Style", mode, "What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps"),
+        rows = [self.row("Kind of menu", mode, "What the logo button and the Super key open · Panel: in the middle of the screen, with search, pinned and new apps"),
                 self.row("Preview", self.launcher_picture(), "Follows the settings below as you change them"),
                 self.row("Layout", layout, "Detailed adds categories, often used apps, the computer's load, a calendar and recent files"),
-                self.row("Theme", theme, "Auto follows Dark / Light on the Appearance page"),
-                self.row("Style of the panel", look, "Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
+                self.row("Light or dark", theme, "Auto follows Dark / Light on the Appearance page"),
+                self.row("Background", look, "Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
                 self.row("Clear in Dark mode", self.l_clear, "Switch to Clear by itself whenever the desktop is dark"),
                 self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
-                self.row("Text colour", ink, "Auto: black letters only where everything behind is light, white otherwise"),
+                self.row("Text color", ink, "Auto: black letters only where everything behind is light, white otherwise"),
                 self.row("Adjust tint by itself", self.l_auto, "Deepens the tint when the wallpaper or video behind would make the letters hard to read"),
                 self.row("Width", self.l_width), self.row("Height", self.l_height),
                 self.row("Icon size", self.l_icon), self.row("Search box size", self.l_search),
@@ -3221,6 +3247,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
     @staticmethod
     def app_version(pkg):
+        own = os.path.join(HOME, ".local/share", pkg, pkg + ".py")     # installed by hand in the home folder: that one runs
+        if pkg == "wavedock" and os.path.realpath(shutil.which(pkg) or "").startswith(HOME + "/") and os.path.isfile(own):
+            with open(own, encoding="utf-8") as f:
+                found = re.search(r"^__version__ = ['\"]([\w.~+-]+)['\"]", f.read(), re.M)
+            if found:
+                return found.group(1)
         r = subprocess.run(["dpkg-query", "-W", "-f=${Status}|${Version}", pkg], capture_output=True, text=True)
         out = r.stdout.strip()
         return out.split("|", 1)[1] if r.returncode == 0 and out.startswith("install ok installed") else ""
@@ -3368,12 +3400,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             sens.append(str(i), name)
         sens.set_active_id(str(d["sensitivity"]))
         sens.connect("changed", lambda w: self.shelf_save("sensitivity", int(w.get_active_id())))
-        opn = Gtk.Button(label="Open the Shelf", valign=Gtk.Align.CENTER); opn.get_style_context().add_class("mm-soft")
+        opn = Gtk.Button(label="Open", valign=Gtk.Align.CENTER); opn.get_style_context().add_class("mm-soft")
         opn.connect("clicked", lambda *_: self.shelf_cmd())
         inside = self.sub_card([
             self.row("Shake to open", shake, "Move the pointer quickly left and right while you are dragging something."),
             self.row("Shake sensitivity", sens, "High opens it with a lighter shake."),
-            self.row("Shortcut key", opn, "Super+Z if it is free. Change it under Shortcuts, in MacMint apps.")])
+            self.row("Open it now", opn, "Its key is Super+Z if that is free. Change it under Shortcuts, in MacMint apps.")])
         return self.expandable(head, chev, inside)
 
     # ---- Media Deck: the switch starts / stops the widget and its start at login, at once (Media Deck keeps both itself)
@@ -3657,7 +3689,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             r_batt = self.row("Rest on battery", batt, "Stop the video while unplugged, to save power")
         self.lock_switch = Gtk.Switch(active=bool(livewall_kit().get()["lock"]))
         self.lock_switch.connect("notify::active", lambda *_: self.set_lock_video(self.lock_switch.get_active()))
-        r_lock = self.row("Use as lock screen", self.lock_switch, "The video plays behind the lock screen too · more on the Login window page")
+        r_lock = self.row("Use as lock screen", self.lock_switch, "The video plays behind the lock screen too · more on the Lock screen page")
         r_change, r_playlist = self.playlist_rows()
         r_tip = Gtk.Label(label="Tip: a video of 30 frames a second, no larger than your screen, plays best", xalign=0, wrap=True, margin=12)
         r_tip.get_style_context().add_class("mm-sub")
@@ -4157,10 +4189,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         guard.connect("notify::active", keep)
         size.connect("value-changed", keep)
         frame.connect("notify::active", keep)
-        return [self.row("Screen frame on every screen", frame, "With the Frame theme"),
-                self.row("Keep the corners of the main screen", guard,
-                         "The pointer crosses to the other screen between the corners, not through them"),
-                self.row("How much of each end is closed", size)]
+        r_frame = self.row("Screen frame on every screen", frame, "Off: only the main screen has it")
+        self.resyncs.append(lambda: self.vis(r_frame, self.framed()))       # only Halo has a frame
+        return [r_frame,
+                self.row("Stop the pointer at the corners", guard,
+                         "With two screens: the pointer crosses between the corners, not through them, so they are easy to hit"),
+                self.row("Length blocked at each corner", size)]
 
     def page_features(self):
         box = self.page("Features")
@@ -4393,7 +4427,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         if key == "media-deck":
             d = self.mediadeck_load(); rows = []
             for k, label, choices in (("size", "Layout", (("small", "Square"), ("medium", "Horizontal"), ("tall", "Vertical"), ("large", "Vertical, large"))),
-                                      ("style", "Style", (("artwork", "Cover colours"), ("clear", "Clear"), ("matte", "Matte")))):
+                                      ("style", "Style", (("artwork", "Cover colors"), ("clear", "Clear"), ("matte", "Matte")))):
                 c = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
                 for val, name in choices:
                     c.append(val, name)
@@ -4578,12 +4612,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             return cb
         def scale(v, key, lo=0):
             sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, 100, 5); sc.set_value(v)
-            sc.set_size_request(180, -1); sc.set_draw_value(False)
+            sc.set_size_request(180, -1); sc.set_value_pos(Gtk.PositionType.RIGHT); sc.connect("format-value", lambda _s, v: f"{int(v)}%")
             sc.connect("value-changed", lambda w: self.gl_save(key, int(w.get_value()))); return sc
         def fold(rows_, cond):
             for r_, vis in zip(rows_, cond()):
                 r_.set_no_show_all(False); r_.show_all() if vis else r_.hide(); r_.set_no_show_all(True)
-        bseg, get_bg, bbtns = self.segmented([("white", "White"), ("system", "System"), ("dark", "Dark"), ("custom", "Custom")], c["background"])
+        bseg, get_bg, bbtns = self.segmented([("white", "White"), ("system", "System"), ("dark", "Dark"), ("custom", "My own")], c["background"])
         bg_rows = [self.row("Background color", colorbtn(c["bg_color"], "bg_color")), self.row("Background opacity", scale(c["bg_opacity"], "bg_opacity", 10))]
         show_bg = lambda: fold(bg_rows, lambda: (get_bg() == "custom", True))
         for k_, b_ in bbtns.items():
@@ -4591,8 +4625,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         rows.append(self.row("Search bar background", bseg, "White by default. System follows light or dark mode."))
         rows += bg_rows
         brsw = Gtk.Switch(active=c["border"] != "none")
-        brseg, get_br, brbtns = self.segmented([("accent", "Accent"), ("custom", "Custom")], c["border"] if c["border"] != "none" else "accent")
-        bor_rows = [self.row("Border color", brseg, "Accent uses your MacMint accent color."), self.row("Custom color", colorbtn(c["border_color"], "border_color")),
+        brseg, get_br, brbtns = self.segmented([("accent", "Accent"), ("custom", "My own")], c["border"] if c["border"] != "none" else "accent")
+        bor_rows = [self.row("Border color", brseg, "Accent uses your MacMint accent color."), self.row("My color", colorbtn(c["border_color"], "border_color")),
                     self.row("Border opacity", scale(c["border_opacity"], "border_opacity"))]
         show_border = lambda: fold(bor_rows, lambda: (brsw.get_active(), brsw.get_active() and get_br() == "custom", brsw.get_active()))
         brsw.connect("notify::active", lambda w, _p: (self.gl_save("border", get_br() if w.get_active() else "none"), show_border()))
@@ -4661,7 +4695,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.section(box, "Reset")
         b3 = Gtk.Button(label="Reset settings"); b3.get_style_context().add_class("mm-danger")
         b3.connect("clicked", lambda *_: self.on_reset())
-        b4 = Gtk.Button(label="Reset dock…"); b4.get_style_context().add_class("mm-soft")
+        b4 = Gtk.Button(label="Reset both…"); b4.get_style_context().add_class("mm-soft")
         b4.connect("clicked", lambda *_: self.on_reset_dock())
         self.card(box, [self.row("Reset MacMint to defaults", b3,
                                  "Forget your choices (font, icons, wallpaper, features…) and apply the default macOS look. Your original setup stays saved."),
@@ -4806,6 +4840,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     FAMILY = [("glimmer", "Glimmer", "Spotlight-style launcher: apps, files, calculations and web search"),
               ("wavedock", "WaveDock", "The dock at the bottom, with macOS-style wave zoom"),
               ("glassdeck", "GlassDeck", "Control Center in the top-right corner"),
+              ("media-deck", "Media Deck", "What is playing, as a widget on the desktop"),
+              ("lumi", "Lumi", "Picture viewer and editor with a Mark up mode"),
+              ("syspulse", "SysPulse (experimental)", "A light task manager: apps, performance, startup, services"),
               ("hina", "Hina (beta)", "Just for fun: a little AI companion living on your desktop")]
 
     def about_card(self, box):

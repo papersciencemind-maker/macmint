@@ -1,9 +1,9 @@
 """Theme presets and the automatic light / dark choice (shared by MacMint Settings and macmint-auto)."""
 import os, shutil, urllib.parse
 
-# id, title, one line, program it needs
-PRESETS = [("custom", "Custom", "Menu bar, dock and every setting your way", None),
-           ("frame", "Frame", "The menu bar inside a frame round the screen, with a drop-down dashboard", "framedeck")]
+# id (kept for saved settings; only the title is shown), title, one line, program it needs
+PRESETS = [("custom", "Horizon", "The menu bar runs across the top and the dock floats below", None),
+           ("frame", "Halo", "One frame all round the screen, with the menu bar in it and a drop-down Dashboard", "framedeck")]
 # the Settings pages that mean nothing under a preset
 HIDDEN_PAGES = {"frame": ()}      # the panel and the dock stay, so their pages do
 

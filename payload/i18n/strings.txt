@@ -108,11 +108,11 @@ Trung tâm điều khiển — đưa con trỏ lên góc trên bên phải.
 控制中心——将指针移到右上角。
 제어 센터 — 포인터를 오른쪽 위 모서리로 옮기세요.
 
-Spotlight-style search. Press Super+Space, type, press Enter: apps, windows, files, maths and web.
-Tìm kiếm kiểu Spotlight. Nhấn Super+Space, gõ, nhấn Enter: ứng dụng, cửa sổ, tệp, phép tính và web.
-Spotlight 風の検索。Super+Space を押して入力し、Enter：アプリ、ウインドウ、ファイル、計算、ウェブ。
-类似聚焦的搜索。按 Super+Space，输入后回车：应用、窗口、文件、计算和网页。
-Spotlight 방식 검색. Super+Space를 누르고 입력한 뒤 Enter: 앱, 창, 파일, 계산, 웹.
+Spotlight-style search: apps, windows, files, maths and web. Its key is under Shortcut below.
+Tìm kiếm kiểu Spotlight: ứng dụng, cửa sổ, tệp, phép tính và web. Phím mở nằm ở mục Phím tắt bên dưới.
+Spotlight 風の検索：アプリ、ウインドウ、ファイル、計算、ウェブ。キーは下の「ショートカット」にあります。
+类似聚焦的搜索：应用、窗口、文件、计算和网页。快捷键见下方“快捷键”。
+Spotlight 방식 검색: 앱, 창, 파일, 계산, 웹. 단축키는 아래 '단축키'에 있습니다.
 
 Mac-style shortcuts
 Phím tắt kiểu Mac
@@ -132,11 +132,11 @@ Qt / KDE アプリも黒に
 Qt / KDE 应用使用黑色
 Qt / KDE 앱에도 검정 적용
 
-Experimental · Okular, Krita, Kdenlive… follow Matte / Pure black. Needs one of them on; log out and in to apply to every app.
-Thử nghiệm · Okular, Krita, Kdenlive… theo Đen mờ / Đen tuyền. Cần bật một trong hai; đăng xuất rồi đăng nhập lại để áp dụng cho mọi ứng dụng.
-試験的 · Okular、Krita、Kdenlive などもマット／ピュアブラックに従います。どちらかが有効である必要があります。全アプリに反映するにはログインし直してください。
-实验性 · Okular、Krita、Kdenlive 等跟随哑光黑 / 纯黑。需启用其中之一；注销后重新登录即可对所有应用生效。
-실험적 · Okular, Krita, Kdenlive 등이 매트 / 완전 검정을 따릅니다. 둘 중 하나가 켜져 있어야 하며, 모든 앱에 적용하려면 다시 로그인하세요.
+Experimental · Okular, Krita, Kdenlive… follow Deep black / Pure black. Needs one of them on; log out and in to apply to every app.
+Thử nghiệm · Okular, Krita, Kdenlive… theo Đen sâu / Đen tuyền. Cần bật một trong hai; đăng xuất rồi đăng nhập lại để áp dụng cho mọi ứng dụng.
+試験的 · Okular、Krita、Kdenlive などもディープブラック／ピュアブラックに従います。どちらかが有効である必要があります。全アプリに反映するにはログインし直してください。
+实验性 · Okular、Krita、Kdenlive 等跟随深黑 / 纯黑。需启用其中之一；注销后重新登录即可对所有应用生效。
+실험적 · Okular, Krita, Kdenlive 등이 짙은 검정 / 완전 검정을 따릅니다. 둘 중 하나가 켜져 있어야 하며, 모든 앱에 적용하려면 다시 로그인하세요.
 
 MacMint Settings
 Cài đặt MacMint
@@ -151,7 +151,7 @@ Apply
 적용
 
 Appearance
-Giao diện
+Diện mạo
 外観
 外观
 모양
@@ -229,9 +229,9 @@ Sáng
 라이트
 
 Matte
-Đen mờ
+Đặc
 マット
-哑光黑
+哑光
 매트
 
 Pure black
@@ -246,19 +246,13 @@ Chuẩn
 标准
 표준
 
-Custom colour
-Màu tùy chọn
-カスタムカラー
-自定义颜色
-사용자 색상
-
 Accent on window borders
 Màu nhấn trên viền cửa sổ
 ウインドウ枠にアクセントカラー
 窗口边框使用强调色
 창 테두리에 강조 색상
 
-Experimental · use the accent colour for the window outline (needs Rounded corners)
+Experimental · use the accent color for the window outline (needs Rounded corners)
 Thử nghiệm · dùng màu nhấn cho viền cửa sổ (cần bật Bo tròn góc)
 試験的 · ウインドウの輪郭線にアクセントカラーを使います（角丸が必要）
 实验性 · 窗口轮廓使用强调色（需启用圆角）
@@ -270,11 +264,11 @@ Kiểu nền tối
 深色样式
 다크 스타일
 
-Experimental · Matte is blacker than Standard; Pure black is true black
-Thử nghiệm · Đen mờ đậm hơn Chuẩn; Đen tuyền là đen hoàn toàn
-試験的 · マットは標準より黒く、ピュアブラックは真の黒です
-实验性 · 哑光黑比标准更黑；纯黑为真正的黑色
-실험적 · 매트는 표준보다 더 검고, 완전 검정은 순수한 검정입니다
+Experimental · Deep black is darker than Standard; Pure black is true black
+Thử nghiệm · Đen sâu đậm hơn Chuẩn; Đen tuyền là đen hoàn toàn
+試験的 · ディープブラックは標準より黒く、ピュアブラックは真の黒です
+实验性 · 深黑比标准更黑；纯黑为真正的黑色
+실험적 · 짙은 검정은 표준보다 더 검고, 완전 검정은 순수한 검정입니다
 
 Accent color
 Màu nhấn
@@ -480,12 +474,6 @@ Black
 黑色
 검정
 
-Custom
-Tùy chọn
-カスタム
-自定义
-사용자 지정
-
 Soft shadow around windows
 Bóng mềm quanh cửa sổ
 ウインドウの周りの柔らかい影
@@ -515,12 +503,6 @@ Shadow offset
 影のオフセット
 阴影偏移
 그림자 오프셋
-
-Shadow strength
-Độ đậm bóng
-影の濃さ
-阴影强度
-그림자 진하기
 
 Shadow color
 Màu bóng
@@ -822,11 +804,11 @@ How dark the fade (Shadow) or the bar (Tinted) is · helps on bright wallpapers
 渐变（阴影）或菜单栏（着色）的深浅 · 适合浅色壁纸
 그러데이션(그림자) 또는 막대(틴트)의 어둡기 · 밝은 배경화면에 유용
 
-Accent follows your accent color · Custom lets you pick any color
-Màu nhấn: theo màu nhấn của bạn · Tùy chọn: chọn màu bất kỳ
+Accent follows your accent color · My own lets you pick any color
+Màu nhấn: theo màu nhấn của bạn · Tự chọn: chọn màu bất kỳ
 アクセント：アクセントカラーに合わせます · カスタム：好きな色を選べます
 强调色：跟随强调色 · 自定义：任选颜色
-강조색: 강조 색상을 따름 · 사용자 지정: 원하는 색 선택
+강조색: 강조 색상을 따름 · 직접 선택: 원하는 색 선택
 
 0 is see-through, 100 is solid · dark or light text is chosen to suit the color
 0 là trong suốt, 100 là đặc · chữ sáng hay tối được chọn theo màu
@@ -978,12 +960,6 @@ Tint
 色调
 틴트
 
-Border strength
-Độ đậm viền
-枠線の濃さ
-边框强度
-테두리 진하기
-
 Menus and notifications
 Menu và thông báo
 メニューと通知
@@ -991,7 +967,7 @@ Menu và thông báo
 메뉴와 알림
 
 Glass: bright rim, liquid blur · Frosted: soft blur · Matte: solid · Clear: see-through
-Kính: viền sáng, mờ lỏng · Kính mờ: mờ nhẹ · Đen mờ: nền đặc · Trong suốt: nhìn xuyên
+Kính: viền sáng, mờ lỏng · Kính mờ: mờ nhẹ · Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên
 ガラス：明るい縁と液体のようなぼかし · すりガラス：柔らかいぼかし · マット：不透明 · 透明：背景が透ける
 玻璃：亮边、流动模糊 · 磨砂：柔和模糊 · 哑光：不透明 · 通透：可看穿
 유리: 밝은 테두리와 액체 같은 흐림 · 반투명: 부드러운 흐림 · 매트: 불투명 · 투명: 비쳐 보임
@@ -2004,12 +1980,6 @@ Màu viền
 边框颜色
 테두리 색상
 
-Custom color
-Màu tùy chọn
-カスタムカラー
-自定义颜色
-사용자 색상
-
 A thin line around the search bar.
 Đường mảnh quanh thanh tìm kiếm.
 検索バーの周りの細い線。
@@ -2172,11 +2142,11 @@ Reset settings
 重置设置
 설정 초기화
 
-Reset dock…
-Đặt lại dock…
-Dock をリセット…
-重置 Dock…
-Dock 재설정…
+Reset both…
+Đặt lại cả hai…
+両方をリセット…
+重置两者…
+둘 다 재설정…
 
 Reset MacMint to defaults
 Đưa MacMint về mặc định
@@ -3774,12 +3744,6 @@ Chuột phải vào app để ghim hoặc bỏ ghim
 右键点击应用以固定或取消固定
 앱을 오른쪽 클릭해 고정/해제
 
-Style of the panel
-Kiểu nền
-パネルのスタイル
-面板样式
-패널 스타일
-
 Follows the settings below as you change them
 Đổi theo các cài đặt bên dưới ngay khi bạn chỉnh
 下の設定を変えるとすぐ反映されます
@@ -3798,12 +3762,6 @@ Tự chuyển sang Clear khi giao diện tối
 桌面为深色时自动切换为通透
 화면이 어두우면 자동으로 투명으로 전환
 
-Matte: solid · Clear: see-through, with light on the edges
-Matte: đặc · Clear: nhìn xuyên, viền bắt sáng
-Matte: 不透明 · Clear: 透けて縁が光る
-Matte：实心 · Clear：通透，边缘带光
-Matte: 불투명 · Clear: 비치며 가장자리가 빛남
-
 Search box size
 Cỡ ô tìm kiếm
 検索欄の大きさ
@@ -3817,7 +3775,7 @@ Portal
 포털
 
 Matte: solid · Clear: see-through, with light on the edges · Portal: shows your wallpaper
-Matte: đặc · Clear: nhìn xuyên, viền bắt sáng · Portal: hiện hình nền của bạn
+Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên, viền bắt sáng · Portal: hiện hình nền của bạn
 Matte: 不透明 · Clear: 透けて縁が光る · Portal: 壁紙を映す
 Matte：实心 · Clear：通透，边缘带光 · Portal：显示壁纸
 Matte: 불투명 · Clear: 비치며 가장자리가 빛남 · Portal: 배경화면 표시
@@ -3995,12 +3953,6 @@ Menu mờ dần và phóng nhẹ, các app phía dưới hiện nối tiếp · 
 メニューがフェードして拡大し、下のアプリが続いて表示・オフ：すべて一度に表示
 菜单淡入并放大，下方应用依次出现 · 关闭：一次全部显示
 메뉴가 서서히 커지며 나타나고 아래 앱이 이어서 표시 · 끄면: 한 번에 모두 표시
-
-Login window
-Màn hình khóa
-ロック画面
-锁屏
-잠금 화면
 
 Picture
 Hình
@@ -4290,7 +4242,7 @@ Dùng làm màn hình khóa
 用作锁屏
 잠금 화면으로 사용
 
-The video plays behind the lock screen too · more on the Login window page
+The video plays behind the lock screen too · more on the Lock screen page
 Video phát cả trên màn hình khóa · chỉnh thêm ở trang Màn hình khóa
 ロック画面でも動画を再生・詳細はロック画面ページ
 锁屏时也播放视频 · 更多设置见锁屏页面
@@ -4596,12 +4548,6 @@ Weight
 字重
 굵기
 
-Colour
-Màu chữ
-文字色
-文字颜色
-글자 색
-
 Clock opacity
 Độ rõ của đồng hồ
 時計の不透明度
@@ -4800,7 +4746,7 @@ Media Deck：ログイン時の起動を変更できませんでした。
 Media Deck：无法更改登录时启动设置。
 Media Deck: 로그인 시 시작 설정을 바꿀 수 없습니다.
 
-Cover colours
+Cover colors
 Màu theo ảnh bìa
 カバーの色
 封面颜色
@@ -4866,7 +4812,7 @@ Trình phát, tỉ lệ, sáng hay tối, độ phủ màu và nhiều hơn.
 播放器、缩放、浅色或深色、色调等。
 플레이어, 배율, 밝게/어둡게, 색조 등.
 
-Text colour
+Text color
 Màu chữ
 文字の色
 文字颜色
@@ -5245,7 +5191,7 @@ MacMint: 触摸板：放大屏幕
 MacMint: 터치패드: 화면 확대
 
 Theme
-Giao diện
+Chủ đề
 テーマ
 主题
 테마
@@ -5268,11 +5214,11 @@ Thanh menu, dock và mọi cài đặt theo ý bạn
 菜单栏、程序坞和所有设置随你调整
 메뉴 막대, Dock, 모든 설정을 원하는 대로
 
-The menu bar inside a frame round the screen, with a drop-down dashboard
-Thanh menu nằm trong khung quanh màn hình, có bảng thả xuống
-画面の枠とメニューバー、下りてくるダッシュボード
-菜单栏融入屏幕边框，带下拉面板
-메뉴 막대를 품은 화면 테두리와 내려오는 대시보드
+One frame all round the screen, with the menu bar in it and a drop-down Dashboard
+Khung liền quanh màn hình, thanh menu nằm trong khung, có Dashboard thả xuống
+画面全体を囲むひとつの枠に、メニューバーと下りてくるダッシュボード
+环绕整个屏幕的边框，菜单栏融入其中，并带下拉仪表板
+화면 전체를 두르는 하나의 테두리 안에 메뉴 막대와 내려오는 대시보드
 
 Frame shadow
 Bóng của khung
@@ -5286,13 +5232,13 @@ Bóng khung đổ lên màn nền · 0% là tắt
 边框投在桌面上的阴影 · 0% 为关闭
 프레임이 바탕화면에 드리우는 그림자 · 0%는 끔
 
-Frame colour
+Frame color
 Màu khung
 フレームの色
 边框颜色
 프레임 색
 
-Any colour you like · the text turns light or dark with it
+Any color you like · the text turns light or dark with it
 Chọn màu tuỳ ý · chữ tự sáng hoặc tối theo màu đó
 好きな色を選べます・文字の明暗は色に合わせて変わります
 任意选择颜色 · 文字随之变亮或变暗
@@ -5304,7 +5250,7 @@ Nút, vùng chọn và thanh kéo
 按钮、选区和滑块
 버튼, 선택 영역, 슬라이더
 
-Your own frame colour
+Your own frame color
 Màu khung của riêng bạn
 フレームの色を自分で選びます
 自定义边框颜色
@@ -5401,7 +5347,7 @@ Move later
 뒤로 이동
 
 Dashboard
-Tổng quan
+Dashboard
 ダッシュボード
 仪表板
 대시보드
@@ -5604,8 +5550,8 @@ Vòng tròn
 圆环
 원형
 
-Ends of the bars
-Đầu thanh
+Bar ends
+Đầu cột sóng
 バーの先端
 音乐条端点
 막대 끝
@@ -5623,7 +5569,7 @@ Vuông
 각지게
 
 Thickness
-Độ to
+Độ dày
 太さ
 粗细
 두께
@@ -5922,20 +5868,14 @@ Desklet:
 桌面组件: 
 데스클릿: 
 
-Accent colour
-Màu nhấn
-アクセントカラー
-强调色
-강조 색상
-
 My own
 Tự chọn
 カスタム
 自定义
 직접 선택
 
-Colour of the bars
-Màu cột sóng
+Color of the bars
+Màu sóng nhạc
 バーの色
 音柱颜色
 막대 색상
@@ -6054,23 +5994,17 @@ Màn hình thứ hai
 第二屏幕
 두 번째 화면
 
-Keep the corners of the main screen
-Giữ các góc của màn hình chính
-メイン画面の角を保つ
-保留主屏幕的边角
-기본 화면의 모서리 유지
+Stop the pointer at the corners
+Chặn con trỏ ở góc màn hình
+角でポインターを止める
+在边角处挡住指针
+모서리에서 포인터 멈추기
 
-The pointer crosses to the other screen between the corners, not through them
-Chuột sang màn kia ở khoảng giữa hai góc, không đi qua góc
-ポインターは角ではなく、その間から別の画面へ移ります
-指针从两角之间进入另一屏幕，而不是从角上
-포인터는 모서리가 아닌 그 사이로 다른 화면에 넘어갑니다
-
-How much of each end is closed
-Độ dài đoạn chặn ở mỗi đầu
-両端で閉じる長さ
-两端封闭的长度
-양 끝에서 막는 길이
+Length blocked at each corner
+Độ dài đoạn chặn ở mỗi góc
+各角で止める長さ
+每个边角的阻挡长度
+각 모서리에서 막는 길이
 
 Pictures in the album: 
 Số ảnh trong album: 
@@ -6084,14 +6018,8 @@ Khung viền trên mọi màn hình
 所有屏幕显示边框
 모든 화면에 테두리
 
-With the Frame theme
-Khi dùng theme Frame
-Frame テーマ使用時
-使用 Frame 主题时
-Frame 테마 사용 시
-
 My Looks
-Giao diện của tôi
+Giao diện đã lưu
 マイルック
 我的外观
 내 스타일
@@ -6179,3 +6107,135 @@ Cứ gõ là hiện gợi ý; chữ bạn gõ được gửi tới open-meteo.co
 入力すると候補が表示されます。入力内容は場所の検索のため open-meteo.com に送られます
 边输入边显示结果；输入的文字会发送到 open-meteo.com 查找地点
 입력하면 바로 결과가 나옵니다. 입력한 글자는 장소를 찾기 위해 open-meteo.com으로 전송됩니다
+
+Lock screen
+Màn hình khóa
+ロック画面
+锁屏
+잠금 화면
+
+Deep black
+Đen sâu
+ディープブラック
+深黑
+짙은 검정
+
+The menu bar runs across the top and the dock floats below
+Thanh menu chạy ngang phía trên, dock nổi phía dưới
+上にメニューバー、下に浮かぶ Dock
+菜单栏横贯顶部，Dock 悬浮在底部
+위에는 메뉴 막대, 아래에는 떠 있는 Dock
+
+Halo takes its colors from the wallpaper. Pick My color to choose them yourself.
+Halo lấy màu từ hình nền. Chọn Màu tự chọn nếu muốn tự đặt màu.
+Halo は壁紙から色を取ります。自分で決めるには「自分の色」を選びます。
+Halo 从壁纸取色。想自己决定颜色，请选“自选颜色”。
+Halo는 배경화면에서 색을 가져옵니다. 직접 고르려면 '내 색상'을 선택하세요.
+
+My color
+Màu tự chọn
+自分の色
+自选颜色
+내 색상
+
+Another color
+Màu khác
+ほかの色
+其他颜色
+다른 색
+
+MacMint's
+Của MacMint
+MacMint のもの
+MacMint 的
+MacMint 스타일
+
+Side of the window buttons
+Vị trí nút cửa sổ
+ウインドウボタンの位置
+窗口按钮的位置
+창 버튼 위치
+
+Window buttons only when maximized
+Nút cửa sổ chỉ hiện khi phóng to
+最大化時だけウインドウボタンを表示
+仅在最大化时显示窗口按钮
+최대화할 때만 창 버튼 표시
+
+Kind of menu
+Loại menu
+メニューの種類
+菜单类型
+메뉴 종류
+
+Open it now
+Mở ngay
+今すぐ開く
+立即打开
+지금 열기
+
+Its key is Super+Z if that is free. Change it under Shortcuts, in MacMint apps.
+Phím mở là Super+Z nếu chưa bị dùng. Đổi ở trang Phím tắt, mục ứng dụng MacMint.
+キーは空いていれば Super+Z です。ショートカットの MacMint アプリで変更できます。
+快捷键为 Super+Z（若未被占用）。可在“快捷键”的 MacMint 应用中更改。
+비어 있으면 Super+Z입니다. 단축키의 MacMint 앱에서 바꿀 수 있습니다.
+
+Off: only the main screen has it
+Tắt: chỉ màn hình chính có khung
+オフ：メイン画面だけ
+关闭：仅主屏幕有边框
+끔: 기본 화면에만 표시
+
+With two screens: the pointer crosses between the corners, not through them, so they are easy to hit
+Khi có hai màn hình: con trỏ chỉ qua lại ở khoảng giữa, không lọt qua góc, nên dễ chạm góc hơn
+2 画面のとき：ポインターは角ではなく角の間を通るので、角に当てやすくなります
+双屏时：指针只能从边角之间穿过，不会从边角滑出，更容易触到边角
+화면이 두 개일 때: 포인터가 모서리가 아닌 그 사이로만 넘어가 모서리를 맞추기 쉽습니다
+
+Position of the bars
+Vị trí sóng nhạc
+バーの位置
+音乐条位置
+막대 위치
+
+What is playing, as a widget on the desktop
+Bài đang phát, dạng widget trên desktop
+再生中の曲をデスクトップのウィジェットに
+以桌面小组件显示正在播放的内容
+재생 중인 곡을 데스크톱 위젯으로
+
+Picture viewer and editor with a Mark up mode
+Xem và chỉnh ảnh, có chế độ đánh dấu
+マークアップ付きの画像ビューア兼エディタ
+带标注模式的图片查看和编辑器
+마크업 모드가 있는 사진 뷰어 겸 편집기
+
+A light task manager: apps, performance, startup, services
+Trình quản lý tác vụ nhẹ: ứng dụng, hiệu năng, khởi động, dịch vụ
+軽いタスクマネージャー：アプリ、性能、起動、サービス
+轻量任务管理器：应用、性能、启动项、服务
+가벼운 작업 관리자: 앱, 성능, 시작 프로그램, 서비스
+
+Experimental. Light, Dark or Auto appearance is chosen inside SysPulse.
+Thử nghiệm. Chọn Sáng, Tối hoặc Tự động ngay trong SysPulse.
+試験的。ライト、ダーク、自動は SysPulse の中で選びます。
+实验性。浅色、深色或自动在 SysPulse 内选择。
+실험적. 라이트, 다크, 자동은 SysPulse 안에서 고릅니다.
+
+Looks for a newer version and installs it. Installing asks for your password.
+Tìm bản mới hơn và cài đặt. Khi cài sẽ hỏi mật khẩu.
+新しい版を探してインストールします。インストール時にパスワードを求めます。
+查找并安装新版本。安装时需要输入密码。
+새 버전을 찾아 설치합니다. 설치할 때 암호를 묻습니다.
+
+Open Lumi
+Mở Lumi
+Lumi を開く
+打开 Lumi
+Lumi 열기
+
+Open SysPulse
+Mở SysPulse
+SysPulse を開く
+打开 SysPulse
+SysPulse 열기

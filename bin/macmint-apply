@@ -110,7 +110,7 @@ fi
 if [ "$PRESET" = frame ]; then
   if command -v framedeck >/dev/null; then
     if [ "$DRY" = 0 ]; then A=$(framedeck palette --mode "$WANTED" 2>/dev/null | awk '{print $2}'); [[ "$A" =~ ^#[0-9a-f]{6}$ ]] && ACCENT=$A; fi
-  else echo "macmint: the Frame theme needs the framedeck package; keeping the custom look" >&2; PRESET=custom; fi
+  else echo "macmint: the Halo theme needs the framedeck package; keeping Horizon" >&2; PRESET=custom; fi
 fi
 
 run(){ if [ "$DRY" = 1 ]; then echo "  [dry] $*"; else "$@"; fi; }

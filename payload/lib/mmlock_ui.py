@@ -1,5 +1,5 @@
 """The custom lock screen in MacMint Settings: a live picture of it that can be dragged about, the ready-made
-arrangements and every setting — on the Login window page and, side by side, in a window of its own."""
+arrangements and every setting — on the Lock screen page and, side by side, in a window of its own."""
 import os
 
 from gi.repository import Gdk, GLib, Gtk
@@ -286,7 +286,7 @@ class LockLook:
         win.card(box, [self.presets(columns)])
         win.section(box, "Clock")
         win.card(box, [row("Clock size", "time_size"), row("Date size", "date_size"),
-                       win.row("Font", self.font()), win.row("Weight", self.weight()), win.row("Colour", self.colour()),
+                       win.row("Font", self.font()), win.row("Weight", self.weight()), win.row("Text color", self.colour()),
                        row("Clock opacity", "opacity"),
                        row("Clock across", "clock_x", "Or drag it in the picture"), row("Clock height", "clock_y")])
         win.section(box, "Music")
@@ -307,10 +307,10 @@ class LockLook:
         self.follow(widget, show)
 
     def style_row(self):
-        return self.win.row("Style", self.choice("look", [("mint", "Mint's own"), ("custom", "Custom")]))
+        return self.win.row("Style", self.choice("look", [("mint", "Mint's own"), ("custom", "MacMint's")]))
 
     def on_page(self, box):
-        """The part of the Login window page."""
+        """The part of the Lock screen page."""
         self.win.section(box, "Look")
         open_it = Gtk.Button(label="Open the editor…")
         open_it.connect("clicked", lambda *_: self.open_editor())

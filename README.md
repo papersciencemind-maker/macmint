@@ -29,13 +29,13 @@ The video is drawn by **mpv** when it is installed (about a third of the process
 
 On a computer that is plugged in and has a separate graphics card to spare, **Graphics card** hands the video to it; MacMint keeps an NVIDIA card from running at its top clocks for this (about 2 W less at 1080p).
 
-**Login window → Look → Custom** arranges the lock screen your way: date and time, your account picture, name and password field, and a music card with the cover, title and buttons. Drag each part in the live preview, roll the wheel over it to resize it, or start from one of six ready-made arrangements. **Open the editor…** shows the preview large with the settings beside it. Only the arrangement changes; checking the password stays Mint's.
+**Lock screen → Look → MacMint's** arranges the lock screen your way: date and time, your account picture, name and password field, and a music card with the cover, title and buttons. Drag each part in the live preview, roll the wheel over it to resize it, or start from one of six ready-made arrangements. **Open the editor…** shows the preview large with the settings beside it. Only the arrangement changes; checking the password stays Mint's.
 
 It can also rest on battery. A video of 30 frames a second, no larger than the screen, plays best. If opening the app menu makes the video stutter, turn on **Menu bar → App menu → Keep the menu ready**: the menu is built once and only shown after that. The opening animation can be switched off there too.
 
 ## Lock screen
 
-**Login window** in MacMint Settings changes Mint's lock screen: a picture of its own, how dark and how soft it is, the video wallpaper behind it (also **Use as lock screen** on the Wallpaper page), when it locks, the clock, fonts, message and what is shown. No system file is changed and Mint's own lock screen still asks for and checks the password. On Cinnamon 6.8 (Mint 27), where the lock screen is part of Cinnamon, a small MacMint extension puts the picture or the video wallpaper behind it; the video is not decoded a second time there. A video on the lock screen uses noticeably more processor than a picture (it rests with the screen off, and on battery if you choose that). (The screen you log in on after starting the computer is a different one; the page opens Mint's settings for it.)
+**Lock screen** in MacMint Settings changes Mint's lock screen: a picture of its own, how dark and how soft it is, the video wallpaper behind it (also **Use as lock screen** on the Wallpaper page), when it locks, the clock, fonts, message and what is shown. No system file is changed and Mint's own lock screen still asks for and checks the password. On Cinnamon 6.8 (Mint 27), where the lock screen is part of Cinnamon, a small MacMint extension puts the picture or the video wallpaper behind it; the video is not decoded a second time there. A video on the lock screen uses noticeably more processor than a picture (it rests with the screen off, and on battery if you choose that). (The screen you log in on after starting the computer is a different one; the page opens Mint's settings for it.)
 
 ## App menu
 
@@ -100,7 +100,7 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 WaveDock and GlassDeck settings belong to you: MacMint only seeds them from its template when no config exists yet. A running dock is never restarted or reconfigured, and your "Start at login" choice is respected. To go back to the template on purpose use **My Looks → Reset WaveDock and GlassDeck** or `macmint-apply --reset-dock --reset-glassdeck` (pinned apps are kept).
 
 ### Experimental
-- **Dark style** – *Standard*, *Matte* (blacker than Standard but still grey) or *Pure black*. Matte and Pure black also colour libadwaita and Qt/KDE apps and get a light outline.
+- **Dark style** – *Standard*, *Deep black* (blacker than Standard but still grey) or *Pure black*. Deep black and Pure black also color libadwaita and Qt/KDE apps and get a light outline.
 - **Accent on window borders** – with an accent colour chosen, use it for the window outline (the *Window outline* slider sets its strength).
 - **Accent color** – seven presets or any custom colour; the WhiteSur blue is rotated to your colour for GTK3/GTK4 windows (a generated `MacMint-<Base>-<hex>` theme, cleaned up when unused), libadwaita apps and Qt/KDE apps. Dark, Light, Pure black and accent changes are previewed live on the desktop; **Apply** keeps them.
 - **Black for Qt / KDE apps** – writes `~/.config/kdeglobals` and sets `QT_QPA_PLATFORMTHEME` through `~/.xsessionrc`; only files carrying a MacMint marker are touched and they are removed when you switch it off.
@@ -139,4 +139,4 @@ Settings → Menu bar → *Menus and notifications*: style (Glass, Frosted, Matt
 
 Settings → Menu bar → Shape: **Standard** (one bar, the default) or **Islands** (three black shapes around the menu, the window title and the status icons; they stretch with their contents).
 
-**Frame theme:** the shell behind it (FrameDeck) is part of the package. Building needs its sources next to this project (`../../FrameDeck`, or set `FRAMEDECK=`).
+**Halo theme** (`frame` in the settings file): the shell behind it (FrameDeck) is part of the package. Building needs its sources next to this project (`../../FrameDeck`, or set `FRAMEDECK=`).

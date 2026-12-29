@@ -1,14 +1,14 @@
 # Làm một theme cho MacMint
 
-Theme (preset) là một bộ giao diện làm sẵn, chọn ở **Settings → Appearance → Theme**. `Custom` là cách dùng
-thông thường (thanh menu, dock, mọi cài đặt tự chỉnh). Theme đầu tiên là `Frame` (vỏ giao diện: dự án
+Theme (preset) là một bộ giao diện làm sẵn, chọn ở **Settings → Appearance → Theme**. `Horizon` (khóa nội bộ `custom`) là cách dùng
+thông thường (thanh menu, dock, mọi cài đặt tự chỉnh). Theme đầu tiên là `Halo` (khóa nội bộ `frame`) (vỏ giao diện: dự án
 FrameDeck, đặt cạnh thư mục này).
 
 ## Nguyên tắc
 
 - Sáng / Tối / Tự động luôn do MacMint quyết định; theme phải chạy được cả sáng lẫn tối.
 - Theme không sửa cấu hình panel, dock hay phím tắt của người dùng theo cách không trả lại được.
-  Chọn lại `Custom` rồi Apply là mọi thứ về như cũ.
+  Chọn lại `Horizon` rồi Apply là mọi thứ về như cũ.
 - Cài đặt không áp dụng cho theme thì ẩn đi.
 - Không chép mã, hình nền, tên hay logo của dự án khác. Chỉ học bố cục, rồi tự viết.
 - Phần giao diện mới là một dự án riêng (thư mục, git, deb riêng).
