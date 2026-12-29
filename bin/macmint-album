@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""macmint-album — the pictures of a shared online album, kept in a folder for the picture frames.
+
+  macmint-album LINK          fetch what is new (does nothing when fetched in the last 6 hours)
+  macmint-album LINK --now    fetch now
+
+LINK is the share link of a Google Photos album (https://photos.app.goo.gl/… or https://photos.google.com/share/…).
+Only that page and its pictures are asked for, without signing in. Google offers no interface for shared
+albums, so the pictures are read off the page itself: should Google change the page, this stops finding them.
+"""
+import fcntl, hashlib, json, os, re, sys, time, urllib.parse, urllib.request
+
+LINK = re.compile(r"https://(photos\.app\.goo\.gl/[A-Za-z0-9_-]+|photos\.google\.com/share/[A-Za-z0-9_\-/]+(\?[A-Za-z0-9_=&%-]*)?)")
+PHOTO = re.compile(r'\["(https://lh3\.googleusercontent\.com/(?:pw/)?[A-Za-z0-9_-]{40,})",(\d+),(\d+)')
+MOST, PAGE_BYTES, PICTURE_BYTES, FRESH = 200, 12 << 20, 20 << 20, 6 * 3600
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "macmint", "albums")
+
+
+def folder(link):
+    """Where an album's pictures are kept (the desklet and FrameDeck work out the same name)."""
+    return os.path.join(CACHE, hashlib.md5(link.encode()).hexdigest())
+
+
+def fetch(url, most):
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        if urllib.parse.urlparse(answer.geturl()).scheme != "https":
+            raise ValueError("not a secure address")
+        data = answer.read(most + 1)
+    if len(data) > most:
+        raise ValueError("too large")
+    return data
+
+
+def photos(page):
+    """The addresses of the pictures a share page names, each once, in its order."""
+    return list(dict.fromkeys(m.group(1) for m in PHOTO.finditer(page)))[:MOST]
+
+
+def note(where, **facts):
+    with open(os.path.join(where, ".status"), "w") as f:
+        json.dump({**facts, "at": time.time()}, f)
+
+
+def status(link):
+    try:
+        with open(os.path.join(folder(link), ".status")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def sync(link, now=False):
+    if not LINK.fullmatch(link):
+        print("not a Google Photos share link", file=sys.stderr)
+        return 2
+    where = folder(link)
+    os.makedirs(where, mode=0o700, exist_ok=True)
+    with open(os.path.join(where, ".lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return 0            # someone is at it already
+        last = status(link)
+        if not now and last.get("count") and time.time() - last.get("at", 0) < FRESH:
+            return 0
+        try:
+            found = photos(fetch(link, PAGE_BYTES).decode("utf-8", "replace"))
+        except (OSError, ValueError) as e:
+            found, trouble = [], str(e)
+        else:
+            trouble = "no pictures found on the page: is the album shared by link?"
+        if not found:           # what was fetched before stays
+            note(where, count=last.get("count", 0), error=trouble)
+            print(trouble, file=sys.stderr)
+            return 1
+        kept = set()
+        for url in found:
+            name = hashlib.md5(url.encode()).hexdigest() + ".jpg"
+            path = os.path.join(where, name)
+            if not os.path.exists(path):
+                try:
+                    data = fetch(url + "=w2560-h2560", PICTURE_BYTES)
+                except (OSError, ValueError):
+                    continue
+                if not data.startswith((b"\xff\xd8", b"\x89PNG", b"RIFF")):
+                    continue
+                with open(path + ".part", "wb") as f:
+                    f.write(data)
+                os.replace(path + ".part", path)
+            kept.add(name)
+            note(where, count=len(kept), of=len(found), busy=True)
+        if kept:                # pictures taken out of the album go from here too
+            for name in os.listdir(where):
+                if name.endswith((".jpg", ".part")) and name not in kept:
+                    os.remove(os.path.join(where, name))
+        note(where, count=len(kept), of=len(found))
+        print(len(kept))
+        return 0 if kept else 1
+
+
+def main(args):
+    if len(args) == 1 or (len(args) == 2 and args[1] == "--now"):
+        return sync(args[0], len(args) == 2)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -24,15 +24,15 @@ const MARGIN = 26;                  // room round a card for its shadow: the sam
 const GAP = 16, NEAR = 22;          // between cards set side by side; how close counts as meant
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]];     // Media Deck's glass edge
 const WORDS = {
-    en: {choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture",
+    en: {choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
          sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
-    vi: {choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này",
+    vi: {choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", fetching: "Đang tải album…",
          sky: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"]},
-    ja: {choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く",
+    ja: {choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", fetching: "アルバムを取得中…",
          sky: ["快晴", "晴れ時々曇り", "曇り", "霧", "霧雨", "雨", "雪", "雷雨"]},
-    zh: {choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片",
+    zh: {choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", fetching: "正在获取相册…",
          sky: ["晴", "多云", "阴", "雾", "毛毛雨", "雨", "雪", "雷雨"]},
-    ko: {choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기",
+    ko: {choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", fetching: "앨범 가져오는 중…",
          sky: ["맑음", "구름 조금", "흐림", "안개", "이슬비", "비", "눈", "뇌우"]},
 };
 
@@ -170,6 +170,20 @@ function turnedSideways(path) {
     } catch (e) {
     }
     return false;
+}
+
+// an online album: macmint-album keeps its pictures in a folder, named after the link
+const asked = new Map();
+function albumFolder(link) {
+    if (GLib.get_monotonic_time() - (asked.get(link) || -1e12) > 600e6) {
+        asked.set(link, GLib.get_monotonic_time());
+        try {
+            Gio.Subprocess.new(["macmint-album", link], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+        } catch (e) {
+        }
+    }
+    return GLib.build_filenamev([GLib.get_user_cache_dir(), "macmint", "albums",
+                                 GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, link, -1)]);
 }
 
 function pictures(source) {
@@ -1063,6 +1077,9 @@ class MacMintDesklet extends Desklet.Desklet {
     photoFace() {
         let source = this.o.source || GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ||
                      GLib.get_home_dir() + "/Pictures";
+        let link = /^https:\/\//.test(source) ? source : null;
+        if (link)
+            source = albumFolder(link);
         // a change of frame or size builds the card anew: the picture on show stays
         if (source !== this.source) {
             this.source = source;
@@ -1071,6 +1088,15 @@ class MacMintDesklet extends Desklet.Desklet {
         }
         if (!this.files.length) {
             this.box.add_child(this.text("🖼", 54, this.ink));
+            if (link) {             // the first fetch is on its way: look again shortly
+                this.box.add_child(this.text(words().fetching, 13, this.faint));
+                this.every(5, () => {
+                    if (pictures(source).length) {
+                        this.source = null;
+                        this.build();
+                    }
+                });
+            }
             return;
         }
         let back = this.back, wanted = 0, border = this.border();
@@ -1107,6 +1133,14 @@ class MacMintDesklet extends Desklet.Desklet {
         };
         // any other one, never the same twice running
         this.nextPicture = () => {
+            if (link) {             // the album may have gained or lost pictures
+                albumFolder(link);
+                let showing = this.files[this.at], now = pictures(source);
+                if (now.length) {
+                    this.files = now;
+                    this.at = Math.max(0, now.indexOf(showing));
+                }
+            }
             if (this.files.length < 2)
                 return;
             this.at = (this.at + 1 + Math.floor(Math.random() * (this.files.length - 1))) % this.files.length;
@@ -1119,7 +1153,7 @@ class MacMintDesklet extends Desklet.Desklet {
     }
 
     border() {
-        return Math.max(0, Math.min(40, Number.isFinite(this.o.border) ? this.o.border : 0));
+        return this.o.framed === false ? 0 : Math.max(0, Math.min(40, Number.isFinite(this.o.border) ? this.o.border : 0));
     }
 
     // a click on a picture frame shows another picture (moving it or resizing it is not a click)

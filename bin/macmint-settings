@@ -47,6 +47,7 @@ for _d in (os.path.join(HERE, "..", "payload", "lib"), "/usr/share/macmint/paylo
 import mmshortcuts_ui   # the Shortcuts page and the quick guide
 import mmgestures_ui    # the Touchpad & Gestures page
 import mmdesklets_ui    # the Desklets page
+import mmalbum          # shared online albums
 import mmlock_ui        # the custom lock screen and its editor
 import mmtheme          # theme presets and Auto light / dark
 import mmroot           # installing packages with the administrator's password
@@ -2005,6 +2006,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             order.set_tooltip_text("Another picture each time the dashboard comes down")
             order.connect("changed", lambda c: put("order", c.get_active_id()))
             controls.pack_start(order, False, False, 0)
+            online = Gtk.Button(label="Online album…", valign=Gtk.Align.CENTER)
+            online.connect("clicked", lambda *_: self.board_album(card.get("source") or "", put))
+            controls.pack_start(online, False, False, 0)
             for label, action in (("Folder…", Gtk.FileChooserAction.SELECT_FOLDER), ("Picture…", Gtk.FileChooserAction.OPEN)):
                 b = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
                 b.connect("clicked", lambda _b, action=action: self.board_pick(action, put))
@@ -2019,6 +2023,16 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             date = Gtk.Entry(text=card.get("date", ""), max_length=10, width_chars=11, placeholder_text="2027-01-01")
             date.connect("changed", lambda e: put("date", e.get_text(), rebuild=False))
             controls.pack_start(title, False, False, 0); controls.pack_start(date, False, False, 0)
+
+    def board_album(self, link, put):
+        d = Gtk.Dialog(title="Online album", transient_for=self.board_window, modal=True)
+        d.add_buttons("Close", Gtk.ResponseType.CLOSE)
+        area = d.get_content_area(); area.set_spacing(8); area.set_border_width(14)
+        area.add(Gtk.Label(label="Google Photos: Share, then copy the link", xalign=0))
+        area.add(mmalbum.entry(link, lambda wanted: put("source", wanted)))
+        d.show_all()
+        d.run()
+        d.destroy()
 
     def board_pick(self, action, put):
         d = Gtk.FileChooserDialog(title="Choose pictures", transient_for=self.board_window, action=action)

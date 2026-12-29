@@ -5,6 +5,8 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib
 
+import mmalbum
+
 UUID = "macmint-desklet@macmint"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, "..", "desklets", UUID)
@@ -291,36 +293,55 @@ class DeskletsPage:
             line.pack_start(entry, False, False, 0); line.pack_start(find, False, False, 0)
             rows.append(self.row("Place", line, "The place you type is sent to open-meteo.com for its forecast"))
         elif kind == "photo":
-            source = item.get("source") or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or ""
-            choose = Gtk.FileChooserButton(title="Folder of pictures", action=Gtk.FileChooserAction.SELECT_FOLDER)
-            if os.path.isdir(source):
-                choose.set_filename(source)
-            choose.connect("file-set", lambda w: self.desklet_set(ident, source=w.get_filename()))
-            rows.append(self.row("Folder of pictures", choose))
+            source = item.get("source") or ""
+            online = item.get("from") == "album" or source.startswith("https://")
+            where = Gtk.ComboBoxText()
+            where.append("folder", "A folder on this computer"); where.append("album", "A shared online album")
+            where.set_active_id("album" if online else "folder")
+            where.connect("changed", lambda c: (self.desklet_set(ident, **{"from": c.get_active_id(), "source": ""}),
+                                                GLib.idle_add(lambda: self.desklet_fill() and False)))
+            rows.append(self.row("Pictures from", where))
+            if online:
+                rows.append(self.row("Link to the album", mmalbum.entry(source, lambda link: self.desklet_set(ident, source=link)),
+                                     "Google Photos: Share, then copy the link"))
+            else:
+                choose = Gtk.FileChooserButton(title="Folder of pictures", action=Gtk.FileChooserAction.SELECT_FOLDER)
+                folder = source or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or ""
+                if os.path.isdir(folder):
+                    choose.set_filename(folder)
+                choose.connect("file-set", lambda w: self.desklet_set(ident, source=w.get_filename()))
+                rows.append(self.row("Folder of pictures", choose))
             rows.append(self.row("Another picture every", self.desklet_choice(
                 ident, "minutes", [("1", "1 minute"), ("10", "10 minutes"), ("60", "1 hour")], str(item.get("minutes", 10))),
                 "A click on the picture shows another one at once"))
-            border = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 40, 1)
-            border.set_value(item.get("border", 0)); border.set_size_request(180, -1); border.set_value_pos(Gtk.PositionType.RIGHT)
-            border.connect("format-value", lambda sc, v: f"{int(v)} px")
-            border.connect("value-changed", lambda sc: self.desklet_set(ident, border=int(sc.get_value())))
-            rows.append(self.row("Frame round the picture", border, "0 px is no frame"))
-            own = item.get("border_color") or ""
-            inks = Gtk.ComboBoxText()
-            inks.append("auto", "Auto"); inks.append("own", "My own"); inks.set_active_id("own" if own else "auto")
-            start = Gdk.RGBA(); start.parse(own or "#ffffff")
-            picker = Gtk.ColorButton(rgba=start, sensitive=bool(own))
+            framed = item.get("framed", item.get("border", 0) > 0)
+            frame = Gtk.Switch(active=bool(framed), valign=Gtk.Align.CENTER)
+            frame.connect("notify::active", lambda w, _p: (
+                self.desklet_set(ident, framed=w.get_active(), border=item.get("border") or 12),
+                GLib.idle_add(lambda: self.desklet_fill() and False)))
+            rows.append(self.row("Frame round the picture", frame))
+            if framed:
+                border = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 2, 40, 1)
+                border.set_value(item.get("border") or 12); border.set_size_request(180, -1); border.set_value_pos(Gtk.PositionType.RIGHT)
+                border.connect("format-value", lambda sc, v: f"{int(v)} px")
+                border.connect("value-changed", lambda sc: self.desklet_set(ident, border=int(sc.get_value())))
+                rows.append(self.row("Width of the frame", border))
+                own = item.get("border_color") or ""
+                inks = Gtk.ComboBoxText()
+                inks.append("auto", "Auto"); inks.append("own", "My own"); inks.set_active_id("own" if own else "auto")
+                start = Gdk.RGBA(); start.parse(own or "#ffffff")
+                picker = Gtk.ColorButton(rgba=start, sensitive=bool(own))
 
-            def painted(*_):
-                mine = inks.get_active_id() == "own"
-                picker.set_sensitive(mine)
-                c = picker.get_rgba()
-                self.desklet_set(ident, border_color="#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue)) if mine else "")
-            inks.connect("changed", painted)
-            picker.connect("color-set", painted)
-            colour = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
-            colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
-            rows.append(self.row("Frame colour", colour, "Auto is light or dark, as the theme is"))
+                def painted(*_):
+                    mine = inks.get_active_id() == "own"
+                    picker.set_sensitive(mine)
+                    c = picker.get_rgba()
+                    self.desklet_set(ident, border_color="#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue)) if mine else "")
+                inks.connect("changed", painted)
+                picker.connect("color-set", painted)
+                colour = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+                colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
+                rows.append(self.row("Frame colour", colour, "Auto is light or dark, as the theme is"))
             rounded = Gtk.Switch(active=item.get("round") is not False)
             rounded.connect("notify::active", lambda w, _p: self.desklet_set(ident, round=w.get_active()))
             rows.append(self.row("Rounded corners", rounded))

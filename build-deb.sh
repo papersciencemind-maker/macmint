@@ -22,6 +22,7 @@ install -m755 "$HERE/bin/macmint-preview" "$P/usr/bin/macmint-preview"
 install -m755 "$HERE/bin/macmint-gesture" "$P/usr/bin/macmint-gesture"
 install -m755 "$HERE/bin/macmint-edges" "$P/usr/bin/macmint-edges"
 install -m755 "$HERE/bin/macmint-auto" "$P/usr/bin/macmint-auto"
+install -m755 "$HERE/bin/macmint-album" "$P/usr/bin/macmint-album"
 cat > "$P/etc/xdg/autostart/macmint-auto.desktop" <<D
 [Desktop Entry]
 Type=Application

@@ -5969,3 +5969,81 @@ Tự động: sáng hoặc tối theo chủ đề
 自動はテーマに合わせて明暗が変わります
 自动：随主题为浅色或深色
 자동은 테마에 따라 밝거나 어둡습니다
+
+Pictures from
+Ảnh lấy từ
+写真の場所
+图片来源
+사진 가져올 곳
+
+A folder on this computer
+Thư mục trên máy này
+このコンピューターのフォルダー
+本机文件夹
+이 컴퓨터의 폴더
+
+A shared online album
+Album trực tuyến được chia sẻ
+共有されたオンラインアルバム
+共享的在线相册
+공유된 온라인 앨범
+
+Link to the album
+Đường link album
+アルバムのリンク
+相册链接
+앨범 링크
+
+Google Photos: Share, then copy the link
+Google Photos: bấm Chia sẻ rồi sao chép link
+Google フォト: 共有してリンクをコピー
+Google 相册：分享后复制链接
+Google 포토: 공유한 뒤 링크 복사
+
+Fetch
+Tải về
+取得
+获取
+가져오기
+
+Fetching…
+Đang tải…
+取得中…
+正在获取…
+가져오는 중…
+
+Online album…
+Album trực tuyến…
+オンラインアルバム…
+在线相册…
+온라인 앨범…
+
+Online album
+Album trực tuyến
+オンラインアルバム
+在线相册
+온라인 앨범
+
+Pictures: 
+Số ảnh: 
+写真: 
+图片: 
+사진: 
+
+No pictures found: is the album shared by link?
+Không thấy ảnh: album đã bật chia sẻ bằng link chưa?
+写真が見つかりません。リンク共有は有効ですか？
+未找到图片：相册是否已开启链接分享？
+사진이 없습니다. 링크 공유가 켜져 있나요?
+
+That is not a Google Photos share link
+Đây không phải link chia sẻ của Google Photos
+Google フォトの共有リンクではありません
+这不是 Google 相册的分享链接
+Google 포토 공유 링크가 아닙니다
+
+Width of the frame
+Độ dày khung
+枠の幅
+边框宽度
+테두리 두께
