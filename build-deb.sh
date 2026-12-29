@@ -79,13 +79,22 @@ Exec=macmint-settings
 Icon=macmint
 Categories=Settings;
 D
+# the Frame theme's shell (FrameDeck, its own project) travels inside this package
+FRAMEDECK="${FRAMEDECK:-$HERE/../../FrameDeck}"
+[ -f "$FRAMEDECK/extension/framedeck@macmint/extension.js" ] || { echo "FrameDeck not found at $FRAMEDECK (set FRAMEDECK=...)" >&2; exit 1; }
+mkdir -p "$P/usr/share/cinnamon/extensions" "$P/usr/bin"
+cp -r "$FRAMEDECK/extension/framedeck@macmint" "$P/usr/share/cinnamon/extensions/"
+install -m755 "$FRAMEDECK/bin/framedeck" "$P/usr/bin/framedeck"
 cat > "$P/DEBIAN/control" <<D
 Package: macmint
 Version: $VER
 Architecture: all
 Maintainer: MacMint <noreply@example.invalid>
-Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, dconf-cli, cinnamon, libglib2.0-bin, fontconfig
-Recommends: mpv, fonts-inter, papirus-icon-theme, python3-pil, libnotify-bin, policykit-1, poppler-utils, unrar, p7zip-full, gir1.2-gtksource-4, gstreamer1.0-gtk3, gstreamer1.0-plugins-good, gstreamer1.0-libav, gir1.2-gstreamer-1.0, ffmpeg, x11-xserver-utils
+Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, dconf-cli, cinnamon, libglib2.0-bin, fontconfig, gir1.2-gdkpixbuf-2.0
+Conflicts: framedeck
+Replaces: framedeck
+Provides: framedeck
+Recommends: pulseaudio-utils, wget, mpv, fonts-inter, papirus-icon-theme, python3-pil, libnotify-bin, policykit-1, poppler-utils, unrar, p7zip-full, gir1.2-gtksource-4, gstreamer1.0-gtk3, gstreamer1.0-plugins-good, gstreamer1.0-libav, gir1.2-gstreamer-1.0, ffmpeg, x11-xserver-utils
 Suggests: wavedock, glassdeck, glimmer
 Section: x11
 Priority: optional

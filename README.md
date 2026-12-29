@@ -138,3 +138,5 @@ Settings → Menu bar → *Menus and notifications*: style (Glass, Frosted, Matt
 ## Menu bar shape
 
 Settings → Menu bar → Shape: **Standard** (one bar, the default) or **Islands** (three black shapes around the menu, the window title and the status icons; they stretch with their contents).
+
+**Frame theme:** the shell behind it (FrameDeck) is part of the package. Building needs its sources next to this project (`../../FrameDeck`, or set `FRAMEDECK=`).
