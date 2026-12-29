@@ -479,10 +479,31 @@ class MacMintDesklet extends Desklet.Desklet {
             return;
         this.pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
             this.pending = 0;
-            if (!this.resizing && JSON.stringify([this.options(), theme()]) !== this.built)
+            if (!this.resizing && JSON.stringify([this.options(), theme()]) !== this.built && !this.restyle())
                 this.build();
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    // A picture frame whose corners or frame changed only needs painting again: building it anew
+    // would drop the picture and load it once more, which jumps at every step of a slider.
+    restyle() {
+        if (this.type !== "photo" || !this.art || !this.shot)
+            return false;
+        let o = this.options(), c = theme();
+        let rest = (options, look) => {
+            let other = Object.assign({}, options);
+            for (let key of ["corner", "round", "border", "border_color", "framed"])
+                delete other[key];
+            return JSON.stringify([other, look]);
+        };
+        if (rest(o, c) !== rest(this.o, this.c))
+            return false;
+        this.o = o;
+        this.built = JSON.stringify([o, c]);
+        this.fit(this.shot[0] + 2 * this.border(), this.shot[1] + 2 * this.border());
+        this.back.queue_repaint();
+        return true;
     }
 
     lookSoon() {
@@ -1152,7 +1173,7 @@ class MacMintDesklet extends Desklet.Desklet {
             }
             return;
         }
-        let back = this.back, wanted = 0, border = this.border();
+        let back = this.back, wanted = 0;
         let load = () => {
             let path = this.files[this.at], mine = ++wanted;
             let [format, fw, fh] = GdkPixbuf.Pixbuf.get_file_info(path);
@@ -1175,7 +1196,10 @@ class MacMintDesklet extends Desklet.Desklet {
                         let pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(done);
                         if (mine === wanted && back === this.back && !this.gone) {
                             this.art = pixbuf.apply_embedded_orientation() || pixbuf;
-                            this.fit(width + 2 * border, height + 2 * border);
+                            this.shot = [width, height];
+                            this.kept = {path: path, art: this.art, shot: this.shot};
+                            this.fit(width + 2 * this.border(), height + 2 * this.border());
+                            this.back.queue_repaint();
                         }
                     } catch (e) {
                         global.logError(e);
@@ -1201,6 +1225,12 @@ class MacMintDesklet extends Desklet.Desklet {
             turns();
         };
         let turns = () => this.every(Math.max(1, this.o.minutes || 10) * 60, this.nextPicture);
+        // built anew (another size, another theme): the picture on show stays up while it is read again
+        if (this.kept && this.kept.path === this.files[this.at]) {
+            this.art = this.kept.art;
+            this.shot = this.kept.shot;
+            this.fit(this.shot[0] + 2 * this.border(), this.shot[1] + 2 * this.border());
+        }
         load();
         turns();
     }
