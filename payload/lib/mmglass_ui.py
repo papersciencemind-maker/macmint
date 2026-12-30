@@ -125,7 +125,7 @@ def users():
     for ident, item in items.items() if isinstance(items, dict) else ():
         if ident in placed and isinstance(item, dict) and item.get("look") == "mist":
             out.append(("Desklet", liquid.follows(item.get("mist"))))
-    if island():
+    if island() and read("framedeck", "dashboard.json").get("island_glass") is not False:
         out.append(("Island", True))
     return out
 

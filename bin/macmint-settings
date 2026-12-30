@@ -1935,6 +1935,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 clean.append({"name": str(page.get("name") or "Tab")[:24], "cards": cards[:8]})
         return {"pages": clean[:6] or json.loads(json.dumps(self.BOARD_PAGES)),
                 "visualizer": saved.get("visualizer") is True,
+                "island_glass": saved.get("island_glass") is not False,
                 "visualizer_places": [p for p, _n in self.BAR_PLACES if p in (saved.get("visualizer_places") or ["bottom"])] or ["bottom"],
                 "visualizer_shape": "square" if saved.get("visualizer_shape") == "square" else "round",
                 "visualizer_width": saved.get("visualizer_width") or 6,
@@ -2029,10 +2030,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         box = self.page("Dashboard")
         switch = Gtk.Switch(active=mmglass_ui.island(), valign=Gtk.Align.CENTER)
         switch.connect("notify::active", lambda w, _p: w.get_active() != mmglass_ui.island() and mmglass_ui.set_island(w.get_active()))
+        glass = Gtk.Switch(active=self.board_read()["island_glass"], valign=Gtk.Align.CENTER)
+        glass.connect("notify::active", lambda w, _p: self.board_write(island_glass=w.get_active()))
         alone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(alone, False, False, 0)
         self.card(alone, [self.row("Island in the menu bar", switch,
-                                   "Liquid Glass where the title is: the title, the music, or a cat's eyes on an empty desktop. "
-                                   "Rest the pointer on it for the Dashboard. The music bars are on the Desktop page")])
+                                   "Where the title is: the title, the music, or a cat's eyes on an empty desktop. "
+                                   "Rest the pointer on it for the Dashboard. The music bars are on the Desktop page"),
+                          glass_row := self.row("Liquid Glass", glass, "Off: solid, in the color and shape of the menu bar")])
         what = Gtk.Label(label="Name your own tabs and put on them what you like: pictures, calendar, music, notes", xalign=0, wrap=True)
         what.get_style_context().add_class("mm-sub"); box.pack_start(what, False, False, 0)
         self.board_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -2043,6 +2047,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             on = mmglass_ui.island()
             switch.set_active(on)
             self.vis(alone, not self.framed())
+            self.vis(glass_row, on)
             for part in (what, self.board_list):
                 self.vis(part, on or self.framed())
         self.resyncs.append(with_dashboard)

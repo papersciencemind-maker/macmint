@@ -501,7 +501,7 @@ class Shell {
         let number = (value, low, high, unset) => Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : unset;
         let places = (Array.isArray(saved.visualizer_places) ? saved.visualizer_places : ["bottom"])
             .filter((p, i, all) => ["bottom", "top", "left", "right", "circle"].indexOf(p) >= 0 && all.indexOf(p) === i);
-        return {pages: pages.length ? pages : PAGES, visualizer: saved.visualizer === true,
+        return {pages: pages.length ? pages : PAGES, visualizer: saved.visualizer === true, island_glass: saved.island_glass !== false,
                 visualizer_places: places.length ? places : ["bottom"],
                 visualizer_shape: saved.visualizer_shape === "square" ? "square" : "round",
                 visualizer_width: number(saved.visualizer_width, 2, 30, 6),

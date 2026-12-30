@@ -1,6 +1,7 @@
 // The Dashboard without the frame: a small island of Liquid Glass in the middle of the menu bar, where Halo has the
 // window's title. It shows that title; the music as bars while something plays; and on an empty desktop two cat's eyes
 // that blink. Resting the pointer on it lets the glass grow into the Dashboard. The music bars on the desktop are there too.
+// Without Liquid Glass it is painted like the menu bar: one more of its black shapes, or a pill in the bar's colour.
 // The pages, the bars and the sound are FrameDeck's: shell.js is its extension.js, put here by build-deb.sh with glass.js.
 const AppletManager = imports.ui.appletManager;
 const Clutter = imports.gi.Clutter;
@@ -20,6 +21,10 @@ const BARS = 13, FEW = 4;           // bars of music alone, and beside a title
 const TABS = 46, CARD = 18, ROUND = 30, SHADE = 26;     // the Dashboard: its row of tabs, corners, the room for the shadow
 
 let island = null, watching = 0;
+
+function hex(colour) {
+    return "#" + colour.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
+}
 
 function readJson(path) {
     try {
@@ -77,8 +82,10 @@ class Island extends Shell {
         this.pieces = [];
         this.readColors();
         this.rest = new Glass.Rest(() => {
+            this.close(true);
             this.makePane();
-            this.shape_();
+            this.behind();
+            this.mood(true);
         });
         this.make();
         this.hideTitle();
@@ -179,7 +186,11 @@ class Island extends Shell {
 
     readColors() {
         let own = readJson(CONF + "config.json"), dark = this.dark !== false;
-        this.colors = Object.assign(dark ?
+        let paint = this.pane ? null : rgb(this.barPaint()), mix = part => hex(paint.map(v => v + ((dark ? 1 : 0) - v) * part));
+        if (paint)
+            dark = this.dark = 0.2126 * paint[0] + 0.7152 * paint[1] + 0.0722 * paint[2] < 0.5;
+        this.colors = Object.assign(paint ?
+            {surface: hex(paint), raised: mix(0.11), soft: mix(0.23), text: dark ? "#f5f5f7" : "#1c1c1e", dim: mix(0.68)} : dark ?
             {surface: "#1c1c1e", raised: "#2c2c2e", soft: "rgba(255,255,255,0.17)", text: "#f5f5f7", dim: "rgba(245,245,247,0.74)"} :
             {surface: "#f5f5f7", raised: "#ffffff", soft: "rgba(0,0,0,0.12)", text: "#1c1c1e", dim: "rgba(28,28,30,0.72)"},
             {accent: /^#[0-9a-f]{6}$/i.test(own.accent) ? own.accent : "#0a84ff", mode: dark ? "dark" : "light"});
@@ -188,6 +199,25 @@ class Island extends Shell {
     }
 
     showTitle() {
+    }
+
+    // the menu bar's own colour, as a solid one. A see-through bar has none: dark under white letters, light under black ones
+    barPaint() {
+        let panel = this.panelAt(true);
+        if (this.shapes(panel))
+            return "#000000";
+        if (panel && panel.actor.get_stage()) {
+            let c = panel.actor.get_theme_node().get_background_color();
+            if (c.alpha > 100)
+                return hex([c.red, c.green, c.blue].map(v => v / 255));
+        }
+        let [r, g, b] = rgb(this.panelInk());
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? "#1c1c1e" : "#f5f5f7";
+    }
+
+    // MacMint's menu bar as separate black shapes hanging from the edge of the screen
+    shapes(panel) {
+        return !!panel && panel.actor.has_style_class_name("mm-islands");
     }
 
     // cards are pieces of glass set into the pane: shape_() says where they are
@@ -265,7 +295,7 @@ class Island extends Shell {
         if (this.pane)
             this.pane.destroy();
         this.pane = null;
-        if (this.rest.due || !this.root)
+        if (this.rest.due || !this.root || !this.board.island_glass)
             return;
         try {
             this.pane = new Glass.Pane("mist");
@@ -337,9 +367,9 @@ class Island extends Shell {
     panelInk() {
         let panel = this.panelAt(true), of = this.applet ? this.applet.actor : panel && panel._centerBox;
         if (!of || !of.get_stage())
-            return this.colors.text;
+            return this.colors ? this.colors.text : "#f5f5f7";
         let c = of.get_theme_node().get_foreground_color();
-        return `rgb(${c.red},${c.green},${c.blue})`;
+        return hex([c.red, c.green, c.blue].map(v => v / 255));
     }
 
     // -- what it shows
@@ -385,8 +415,15 @@ class Island extends Shell {
         let high = Math.round(panel && !hidden ? Math.max(24 * s, Math.min(34 * s, panel.actor.height - 8 * s)) : 32 * s);
         this.pillY = Math.round(panel && !hidden ? panel.actor.y + (panel.actor.height - high) / 2 : m.y + 6 * s);
         this.pillH = high;
-        if (this.crowded(panel, hidden))            // something else stands in the middle of the bar
+        let crowded = this.crowded(panel, hidden);
+        if (crowded)                                // something else stands in the middle of the bar
             this.pillY = m.y + Math.round(panel.actor.height) + 6 * s;
+        this.hang = !this.pane && !crowded && this.shapes(panel);       // one of the bar's own shapes
+        if (this.hang) {
+            this.pillY = m.y;
+            this.pillH = high = Math.round(panel.actor.height);
+        }
+        this.hangFrom = this.hang && bare ? high : 0;
 
         let words = w ? this.titleOf(w) : "";
         let kind = words ? "line" : this.music ? "bars_" : "eyes";
@@ -403,8 +440,11 @@ class Island extends Shell {
             wide = own + extra;
         }
         this.pillW = Math.round(Math.max(wide, high * 1.6));
-        if (bare !== this.bare) {
+        let look = [bare, this.hang, this.pane ? "" : this.barPaint()].join();
+        if (look !== this.look_) {
+            this.look_ = look;
             this.bare = bare;
+            this.readColors();
             this.dressFace();
         }
         this.tucked = tucked;
@@ -693,7 +733,7 @@ class Island extends Shell {
         let room = SHADE * s;
         this.shade.set_position(-room, -room);
         this.shade.set_size(w + 2 * room, h + 2 * room);
-        this.outline_ = {w: w, h: h, corner: corner, power: round ? 2 : 3};
+        this.outline_ = {w: w, h: h, corner: corner, power: round ? 2 : 3, hang: this.hang, top: sheet ? this.hangFrom : 0};
         this.shade.queue_repaint();
         if (!this.pane)
             return;
@@ -721,6 +761,8 @@ class Island extends Shell {
         if (o) {
             let room = SHADE * this.scale, strong = Glass.mistOf(null).shadow / 30 * (o.h > 60 * this.scale ? 1.5 : 1);
             let path = down => {
+                if (o.hang)
+                    return this.hangPath(cr, room, room + down, o, down > 0 ? "sides" : "");
                 let r = Math.min(o.corner, o.w / 2, o.h / 2), e = 2 / o.power;
                 cr.newSubPath();
                 for (let [cx, cy, sx, sy, back] of [[o.w - r, r, 1, -1, true], [o.w - r, o.h - r, 1, 1, false], [r, o.h - r, -1, 1, true], [r, r, -1, -1, false]])
@@ -735,6 +777,8 @@ class Island extends Shell {
             path(0);
             cr.save();
             cr.clip();
+            if (o.hang && o.h < 60 * this.scale)        // the bar's other shapes cast none
+                strong = 0;
             let reach = Math.round((o.h > 60 * this.scale ? 20 : 9) * this.scale);
             for (let i = reach; i > 0; i -= 2) {
                 path(reach * 0.2);
@@ -747,9 +791,66 @@ class Island extends Shell {
                 path(0);
                 cr.setSourceRGBA(...rgb(this.colors.surface), 1);
                 cr.fill();
+                if (o.hang && o.top) {                  // out of the bar, which is one black strip now
+                    cr.rectangle(room, room, o.w, Math.min(o.h, o.top + 1));
+                    cr.fill();
+                }
+                let line = o.hang && this.barLine();
+                if (line) {
+                    this.hangPath(cr, room, room, o, "line");
+                    cr.setLineWidth(line[0]);
+                    cr.setSourceRGBA(...rgb(this.colors.accent), line[1]);
+                    cr.stroke();
+                }
             }
         }
         cr.$dispose();
+    }
+
+    // the outline the bar's shapes were given: [width, strength]
+    barLine() {
+        let names = this.panelAt(true).actor.get_style_class_name() || "";
+        let number = (what, unset) => Number((names.match(new RegExp("mm-" + what + "([0-9]+)")) || [0, unset])[1]);
+        return /(^| )mm-ib( |$)/.test(names) ? [number("ibw", 2), number("ibo", 100) / 100] : null;
+    }
+
+    // a shape hanging from the screen's edge or from the bar, with the curves transparent-panels gives the others.
+    // "line": without its upper edge; "sides": what throws the shadow, straight up into the bar
+    hangPath(cr, x, y, o, kind) {
+        let h = Math.max(2, o.h - o.top), f = Math.min(11, h / 2), r = Math.max(1, Math.min(h - f, ROUND * 1.5 * this.scale, o.w / 2));
+        let bend = (cx, cy, radius, from, to) => {
+            for (let i = 0; i <= 16; i++) {
+                let t = (from + (to - from) * i / 16) * Math.PI / 2, c = Math.cos(t), n = Math.sin(t);
+                cr.lineTo(cx + radius * Math.sign(c) * Math.pow(Math.abs(c), 2 / 3), cy + radius * Math.sign(n) * Math.pow(Math.abs(n), 2 / 3));
+            }
+        };
+        y += o.top;
+        cr.newSubPath();
+        if (kind === "sides")
+            cr.lineTo(x + o.w, y - 40 * this.scale);
+        else
+            bend(x + o.w + f, y + f, f, 3, 2);
+        bend(x + o.w - r, y + h - r, r, 0, 1);
+        bend(x + r, y + h - r, r, 1, 2);
+        if (kind === "sides")
+            cr.lineTo(x, y - 40 * this.scale);
+        else
+            bend(x - f, y + f, f, 4, 3);
+        if (!kind)
+            cr.closePath();
+    }
+
+    // Liquid Glass was switched on or off in Settings
+    boardChanged() {
+        let glass = this.board.island_glass;
+        super.boardChanged();
+        if (glass === this.board.island_glass)
+            return;
+        this.close(true);
+        this.makePane();
+        this.look_ = null;
+        this.behind();
+        this.mood(true);
     }
 
     // -- the pointer

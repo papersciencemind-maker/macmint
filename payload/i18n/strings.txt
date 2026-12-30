@@ -6498,8 +6498,14 @@ Island in the menu bar
 菜单栏上的小岛
 메뉴 막대의 아일랜드
 
-Liquid Glass where the title is: the title, the music, or a cat's eyes on an empty desktop. Rest the pointer on it for the Dashboard. The music bars are on the Desktop page
-Kính lỏng ở chỗ tiêu đề: hiện tiêu đề, nhạc, hoặc đôi mắt mèo khi màn hình trống. Rê chuột vào để mở Dashboard. Thanh nhạc nằm ở trang Desktop
-タイトルの場所のリキッドグラス：タイトル、音楽、何もないデスクトップでは猫の目。ポインターを置くとダッシュボードが開きます。音楽バーは「デスクトップ」のページにあります
-标题处的液态玻璃：显示标题、音乐，空桌面时是一双猫眼。指针停在上面会打开仪表板。音乐条在“桌面”页
-제목 자리의 리퀴드 글라스: 제목, 음악, 빈 바탕화면에서는 고양이 눈. 포인터를 올리면 대시보드가 열립니다. 음악 막대는 바탕화면 페이지에 있습니다
+Where the title is: the title, the music, or a cat's eyes on an empty desktop. Rest the pointer on it for the Dashboard. The music bars are on the Desktop page
+Nằm ở chỗ tiêu đề: hiện tiêu đề, nhạc, hoặc đôi mắt mèo khi màn hình trống. Rê chuột vào để mở Dashboard. Thanh nhạc nằm ở trang Desktop
+タイトルの場所に表示：タイトル、音楽、何もないデスクトップでは猫の目。ポインターを置くとダッシュボードが開きます。音楽バーは「デスクトップ」のページにあります
+位于标题处：显示标题、音乐，空桌面时是一双猫眼。指针停在上面会打开仪表板。音乐条在“桌面”页
+제목 자리에 표시: 제목, 음악, 빈 바탕화면에서는 고양이 눈. 포인터를 올리면 대시보드가 열립니다. 음악 막대는 바탕화면 페이지에 있습니다
+
+Off: solid, in the color and shape of the menu bar
+Tắt: nền đặc, theo màu và dáng của thanh menu
+オフ：不透明、メニューバーの色と形に合わせます
+关闭：不透明，采用菜单栏的颜色和形状
+끔: 불투명, 메뉴 막대의 색과 모양을 따름
