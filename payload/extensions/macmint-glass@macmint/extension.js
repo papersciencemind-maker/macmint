@@ -6,7 +6,9 @@
 //                    window's top left corner; called again whenever something of it changes. It is drawn together
 //                    with the picture the app paints next, so the two never part while they move.
 //                    enter: [x, y] the window swells out of this point of it (0 to 1) when it comes; leave: sinks back
+//                    gleam, tiles, tile_corner, clip: see glass.js; label: {x, y, w, h, alpha}: a small pane of its own
 //   Hide(xid)
+//   Version          2: knows gleam, tiles and label
 //   Resting          why there is no Liquid Glass now ("battery", "contrast"...), or "": the app then draws Solid
 const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;
@@ -19,9 +21,11 @@ const FACE = `<node><interface name="${NAME}">
 <method name="Show"><arg type="u" direction="in"/><arg type="s" direction="in"/></method>
 <method name="Hide"><arg type="u" direction="in"/></method>
 <property name="Resting" type="s" access="read"/>
+<property name="Version" type="u" access="read"/>
 </interface></node>`;
 
 let service = null;
+let painted = 0;            // when the screen was last drawn
 
 // the glass of one window
 class Window {
@@ -31,7 +35,7 @@ class Window {
         this.signals = [];
         this.around = [];
         this.idle = this.late = 0;
-        this.actor = this.pane = this.next = null;
+        this.actor = this.pane = this.tag = this.next = null;
         this.watch = Gio.bus_watch_name_on_connection(Gio.DBus.session, sender, Gio.BusNameWatcherFlags.NONE, null,
                                                       () => service && service.forget(this.xid));      // the app has gone
     }
@@ -46,7 +50,7 @@ class Window {
         this.pane = new Glass.Pane("mist");
         this.actor.insert_child_at_index(this.pane.actor, 0);
         this.listen(this.signals, this.actor, "destroy", () => {
-            this.actor = this.pane = null;              // the glass went with it
+            this.actor = this.pane = this.tag = null;   // the glass went with it
             this.signals = [];
             this.drop(this.around);
         });
@@ -92,7 +96,9 @@ class Window {
     show(o) {
         let first = !this.actor || !this.o || !this.pane.actor.visible;
         this.next = o;
-        if (first && !this.actor || GLib.get_monotonic_time() - (this.ahead || 0) < 8000) {
+        // its picture is here already, and has not been on the screen yet
+        let here = this.ahead && (this.ahead > painted || GLib.get_monotonic_time() - this.ahead < 8000);
+        if (first && !this.actor || here) {
             this.ahead = 0;
             this.apply();
             return;
@@ -110,8 +116,9 @@ class Window {
     rest() {
         this.o = this.next = null;
         this.drop(this.around);
-        if (this.pane)
-            this.pane.actor.visible = false;
+        for (let pane of [this.pane, this.tag])
+            if (pane)
+                pane.actor.visible = false;
     }
 
     apply() {
@@ -139,6 +146,24 @@ class Window {
         this.pane.actor.visible = o.w > 1 && o.h > 1;
         if (this.pane.actor.visible)
             this.pane.shape(o);
+        this.name(o);
+    }
+
+    // the name over a dock's icon, on a drop of the same glass
+    name(o) {
+        let l = o.label;
+        if (l && !this.tag) {
+            this.tag = new Glass.Pane("mist");
+            this.actor.insert_child_above(this.tag.actor, this.pane.actor);
+            this.fill();
+        }
+        if (!this.tag)
+            return;
+        this.tag.actor.visible = !!l && l.w > 1 && l.alpha > 0.01;
+        if (!this.tag.actor.visible)
+            return;
+        this.tag.actor.opacity = Math.round(255 * Math.min(1, l.alpha));
+        this.tag.shape({w: l.w, h: l.h, corner: l.h / 2, power: 2, unit: o.unit, dark: o.dark, mist: o.mist, gleam: o.gleam});
     }
 
     place() {
@@ -146,6 +171,11 @@ class Window {
             return;
         this.pane.actor.set_position(this.o.x, this.o.y);
         this.pane.place(this.actor.x + this.o.x, this.actor.y + this.o.y);
+        let l = this.o.label;
+        if (this.tag && l) {
+            this.tag.actor.set_position(l.x, l.y);
+            this.tag.place(this.actor.x + l.x, this.actor.y + l.y);
+        }
     }
 
     // the wallpaper and the windows below this one, bottom first
@@ -167,7 +197,9 @@ class Window {
         for (let a of below)
             this.listen(this.around, a, "notify::position", () => this.place());
         let desktops = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
-        this.pane.fill(desktops.filter(a => a).concat(below));
+        for (let pane of [this.pane, this.tag])
+            if (pane)
+                pane.fill(desktops.filter(a => a).concat(below));
         this.place();
     }
 
@@ -192,9 +224,10 @@ class Window {
         this.idle = this.late = 0;
         this.drop(this.signals);
         this.drop(this.around);
-        if (this.pane)
-            this.pane.destroy();
-        this.actor = this.pane = null;
+        for (let pane of [this.pane, this.tag])
+            if (pane)
+                pane.destroy();
+        this.actor = this.pane = this.tag = null;
     }
 }
 
@@ -206,10 +239,11 @@ class Service {
         this.object.export(Gio.DBus.session, PATH);
         this.name = Gio.bus_own_name_on_connection(Gio.DBus.session, NAME, Gio.BusNameOwnerFlags.REPLACE, null, null);
         this.signals = [[global.display, "window-created"], [global.display, "restacked"], [global.window_manager, "map"],
-                        [global.window_manager, "switch-workspace"]].map(([object, signal]) => {
+                        [global.window_manager, "switch-workspace"],
+                        [global.stage, "after-paint", () => painted = GLib.get_monotonic_time()]].map(([object, signal, act]) => {
             let id = 0;
             try {
-                id = object.connect(signal, () => this.changed());
+                id = object.connect(signal, act || (() => this.changed()));
             } catch (e) {           // not in this version
             }
             return [object, id];
@@ -243,6 +277,10 @@ class Service {
 
     get Resting() {
         return this.rest.due;
+    }
+
+    get Version() {
+        return 2;
     }
 
     told() {

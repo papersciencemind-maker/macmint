@@ -30,7 +30,7 @@ vec4 seen(vec2 at, vec2 one) {
     return texture2D(cogl_sampler0, (at + 2.0) * one);
 }
 // how far outside the card's edge (inside: below zero), and which way the edge faces
-float plain(vec2 p, vec2 half_size, out vec2 way) {
+float round_box(vec2 p, vec2 half_size, float corner, float power, out vec2 way) {
     vec2 a = abs(p), q = a - (half_size - corner);
     vec2 side = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
     if (q.x <= 0.0 || q.y <= 0.0) {
@@ -42,6 +42,7 @@ float plain(vec2 p, vec2 half_size, out vec2 way) {
     way = side * normalize(pow(u, vec2(power - 1.0)) + 0.00001);
     return (pow(pow(u.x, power) + pow(u.y, power), 1.0 / power) - 1.0) * corner;
 }
+float plain(vec2 p, vec2 half_size, out vec2 way) { return round_box(p, half_size, corner, power, way); }
 // The glass of a dock swells round the icons that grow under the pointer: where the hump is, the pane is stretched away
 // from the side of the screen it stands on (turn: 0 bottom, 1 left, 2 right). rise is the room kept for that.
 float reach(vec2 p, out vec2 way) {
@@ -65,6 +66,43 @@ float reach(vec2 p, out vec2 way) {
     return f / steep;
 }
 `;
+// gleam: how much the light has a side. 1: it lies on the top left corner and runs out along both edges, and comes back
+// weaker at the bottom right; 0: every edge that faces it is as bright from end to end
+const LIT = `
+uniform float gleam; uniform float misty; uniform float split; uniform float tint; uniform float dark; uniform float light;
+uniform float dim; uniform float unit; uniform float bevel;
+// what is seen through the edge of a piece of glass: a is 0 where the edge begins, 1 at its rim; q the place on it, -1 to 1
+vec3 edge(vec2 at, vec2 one, float d, float a, vec2 way, vec2 q, float bend, float deep, float power) {
+    vec2 o = at - way * bend * 1.25 * a * a;
+    vec2 apart = (o - at) * split;
+    vec3 c = vec3(seen(o + apart, one).r, seen(o, one).g, seen(o - apart, one).b);
+    vec3 soft = vec3(0.0);
+    for (int i = 0; i < 12; i++) {
+        float turn = float(i) * 2.39996, far = sqrt((float(i) + 0.5) / 12.0) * 11.0 * unit;
+        soft += seen(o + vec2(cos(turn), sin(turn)) * far, one).rgb;
+    }
+    soft /= 12.0;
+    float grey = dot(soft, vec3(0.2126, 0.7152, 0.0722)), white = smoothstep(0.72, 0.95, grey);
+    c = mix(c, soft, 0.45 * misty);
+    c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.5, 1.15, gleam));
+    c = mix(c, mix(vec3(0.96, 0.97, 0.98), vec3(0.10, 0.13, 0.12), dark), tint * (1.0 - 0.70 * a * a));
+    c = kept(c, dark, guard * (1.0 - 0.70 * a * a));
+    c += a * a * a * 0.10;
+    // light from the top left, and what the glass throws back at the bottom right
+    float f = dot(way, vec2(-0.552, -0.833)), s = dot(clamp(q, vec2(-1.0), vec2(1.0)), vec2(-0.5));
+    float line = exp(-pow((d + mix(1.2, 1.0, gleam) * unit) / (mix(1.1, 0.8, gleam) * unit), 2.0)), u = clamp(1.0 + d / deep, 0.0, 1.0);
+    float even = 0.14 + 0.80 * pow(max(f, 0.0), 2.0) + 0.45 * pow(max(-f, 0.0), 3.0);
+    float sided = 0.12 + 0.80 * pow(max(f, 0.0), 1.2) * (0.16 + 0.84 * pow(max(s, 0.0), 1.3)) + 0.55 * pow(max(-f, 0.0), 1.6) * (0.10 + 0.90 * pow(max(-s, 0.0), 1.3));
+    vec3 glow = mix(vec3(1.0), clamp(soft / max(grey, 0.12), 0.0, 1.8), 0.12 * gleam * (1.0 - white));     // the rim takes some colour from behind
+    c += light * power * line * mix(even, sided, gleam) * glow;
+    c += light * power * u * u * u * u * mix(1.0, 0.55, gleam) * (0.18 * max(f, 0.0) + 0.04) * glow;
+    c = clamp(c, 0.0, 1.0);
+    // white glass on white would vanish: a grey edge, strongest at the two corners the light runs across
+    float arc = pow(abs(dot(way, vec2(-0.7071))), 5.0);
+    return c * (1.0 - white * (0.05 + dim * (0.025 + 0.11 * arc) * exp(-max(-d, 0.0) / (8.0 * unit))
+                               + (0.035 + 0.24 * arc) * exp(-pow((d + 0.9 * unit) / (1.2 * unit), 2.0))));
+}
+`;
 // Liquid Glass keeps to the side its letters need: dark under white ones, light under dark ones, whatever is behind
 const GUARD = `
 uniform float guard;
@@ -77,7 +115,7 @@ vec3 kept(vec3 c, float dark, float amount) {
 const BLUR = PANE + GUARD + `
 uniform float step_x; uniform float step_y; uniform float last; uniform float tint; uniform float shade;
 uniform float mist; uniform float band; uniform float colour; uniform float morph; uniform float grain;
-uniform float dark; uniform float unit;
+uniform float dark; uniform float unit; uniform float gleam;
 void pane() {
     vec2 one = dot_size(), at = on_card(one), way;
     vec3 sum = vec3(0.0); float all = 0.0;
@@ -97,6 +135,8 @@ void pane() {
             c = kept(c, dark, guard * (1.0 - 0.70 * a * a));
             c = mix(c, vec3(1.0), morph * mix(0.60, 0.28, dark) * exp(-pow((d + 0.8 * unit) / (0.7 * unit), 2.0)));
             c *= 1.0 - 0.05 * smoothstep(0.72, 0.95, light);
+            float high = at.y / card_h;                                     // a little light from above gives it body
+            c += gleam * mix(0.03, 0.055, dark) * (1.0 - smoothstep(0.0, 0.55, high));
             c += speck * 0.012 * grain;
         } else {
             c = mix(c, vec3(shade), tint);
@@ -124,44 +164,63 @@ void pane() {
 `;
 
 // the edge of Liquid Glass, laid over its blurred body and fading into it
-const RIM = PANE + GUARD + `
-uniform float band; uniform float bend; uniform float split; uniform float fade; uniform float misty; uniform float tint;
-uniform float morph; uniform float light; uniform float dark; uniform float dim; uniform float unit;
-uniform float bevel;
+const RIM = PANE + GUARD + LIT + `
+uniform float band; uniform float bend; uniform float fade; uniform float morph;
 void pane() {
-    vec2 one = dot_size(), at = on_card(one), way;
-    float d = reach(at - vec2(card_w, card_h) * 0.5, way);
+    vec2 one = dot_size(), at = on_card(one), way, half_size = vec2(card_w, card_h) * 0.5;
+    float d = reach(at - half_size, way);
     float a = clamp(1.0 + d / band, 0.0, 1.0), cover = clamp(0.5 - d, 0.0, 1.0);
     vec3 c = vec3(0.0); float there = 0.0;
     if (a > 0.0 && cover > 0.0) {
-        vec2 o = at - way * bend * 1.25 * a * a;
-        vec2 apart = (o - at) * split;
-        c = vec3(seen(o + apart, one).r, seen(o, one).g, seen(o - apart, one).b);
-        vec3 soft = vec3(0.0);
-        for (int i = 0; i < 12; i++) {
-            float turn = float(i) * 2.39996, far = sqrt((float(i) + 0.5) / 12.0) * 11.0 * unit;
-            soft += seen(o + vec2(cos(turn), sin(turn)) * far, one).rgb;
-        }
-        soft /= 12.0;
-        float white = smoothstep(0.72, 0.95, dot(soft, vec3(0.2126, 0.7152, 0.0722)));
-        c = mix(c, soft, 0.45 * misty);
-        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.5);
-        c = mix(c, mix(vec3(0.96, 0.97, 0.98), vec3(0.10, 0.13, 0.12), dark), tint * (1.0 - 0.70 * a * a));
-        c = kept(c, dark, guard * (1.0 - 0.70 * a * a));
-        c += a * a * a * 0.10;
-        // light from the top left, and what the glass throws back at the bottom right
-        float f = dot(way, vec2(-0.552, -0.833));
-        float line = exp(-pow((d + 1.2 * unit) / (1.1 * unit), 2.0)), u = clamp(1.0 + d / bevel, 0.0, 1.0);
-        c += light * line * (0.14 + 0.80 * pow(max(f, 0.0), 2.0) + 0.45 * pow(max(-f, 0.0), 3.0));
-        c += light * u * u * u * u * (0.18 * max(f, 0.0) + 0.04);
-        c = clamp(c, 0.0, 1.0);
-        // white glass on white would vanish: a grey edge, strongest at the two corners the light runs across
-        float arc = pow(abs(dot(way, vec2(-0.7071))), 5.0);
-        c *= 1.0 - white * (0.05 + dim * (0.025 + 0.11 * arc) * exp(-max(-d, 0.0) / (8.0 * unit))
-                            + (0.035 + 0.24 * arc) * exp(-pow((d + 0.9 * unit) / (1.2 * unit), 2.0)));
+        c = edge(at, one, d, a, way, at / half_size - 1.0, bend, bevel, 1.0);
         there = smoothstep(0.0, fade, a) * (1.0 - morph);
     }
     cogl_color_out = vec4(clamp(c, 0.0, 1.0), there * cover) * vec4(vec3(1.0), cogl_color_in.a);
+}
+`;
+// Pieces of clearer glass set into a pane: each bends what is behind at its own edge, and casts a little shadow on the pane
+const TILES = 32;
+const INLAY = PANE + GUARD + LIT + `
+uniform vec4 tile[${TILES}]; uniform vec4 clip; uniform float tiles; uniform float tile_corner; uniform float morph;
+void pane() {
+    vec2 one = dot_size(), at = on_card(one), way = vec2(0.0), q = vec2(0.0);
+    float d = 1000.0, low = 1000.0, half_tile = 1.0;
+    for (int i = 0; i < ${TILES}; i++) {
+        if (float(i) >= tiles)
+            break;
+        vec2 half_size = tile[i].zw * 0.5, p = at - tile[i].xy - half_size, n;
+        vec2 far = abs(p) - half_size;
+        if (max(far.x, far.y) > 12.0 * unit)
+            continue;
+        float least = min(half_size.x, half_size.y), curve = min(tile_corner, least);
+        float e = round_box(p, half_size, curve, 3.0, n);
+        low = min(low, round_box(p - vec2(0.0, 2.0 * unit), half_size, curve, 3.0, way));
+        if (e < d) {
+            d = e; q = p / half_size; half_tile = least;
+        }
+    }
+    vec2 inside = min(at - clip.xy, clip.xy + clip.zw - at);
+    float open = clamp(min(inside.x, inside.y) + 0.5, 0.0, 1.0), cover = clamp(0.5 - d, 0.0, 1.0);
+    vec4 all = vec4(0.0);
+    if (cover > 0.0) {
+        for (int i = 0; i < ${TILES}; i++) {            // once more for the way its edge faces here
+            if (float(i) >= tiles)
+                break;
+            vec2 half_size = tile[i].zw * 0.5, p = at - tile[i].xy - half_size, far = abs(p) - half_size;
+            if (max(far.x, far.y) < 0.6)
+                round_box(p, half_size, min(tile_corner, min(half_size.x, half_size.y)), 3.0, way);
+        }
+        float band = min(half_tile * 0.75, bevel * 0.85), a = clamp(1.0 + d / band, 0.0, 1.0);
+        float film = mix(0.30, 0.085, dark) * mix(1.12, 0.88, q.y * 0.5 + 0.5), there = smoothstep(0.0, 0.85, a) * (1.0 - morph);
+        vec3 c = a > 0.0 ? edge(at, one, d, a, way, q, min(half_tile, bevel * 1.5), band * 0.8, 0.85) : vec3(1.0);
+        c = mix(c, vec3(1.0), film * 0.7);
+        float body = film * (1.0 - there);
+        all = vec4((c * there + vec3(1.0) * body) / max(there + body, 0.0001), there + body);
+    }
+    float shade = 0.20 * dim * exp(-pow(max(low, 0.0) / (5.0 * unit), 2.0)) * mix(0.40, 1.0, dark);
+    float solid = all.a * cover, sum = solid + shade * (1.0 - solid);      // the piece over its shadow
+    all = vec4(all.rgb * solid / max(sum, 0.0001), sum);
+    cogl_color_out = vec4(clamp(all.rgb, 0.0, 1.0), all.a * open) * vec4(vec3(1.0), cogl_color_in.a);
 }
 `;
 
@@ -185,8 +244,10 @@ function paneEffect(source) {
 
             vfunc_paint_target(...rest) {
                 if (this.fresh)
-                    for (let name in this.values)
-                        this.set_uniform_float(this.get_uniform_location(name), 1, [this.values[name]]);
+                    for (let name in this.values) {
+                        let v = this.values[name], many = Array.isArray(v);         // a list: of vec4
+                        this.set_uniform_float(this.get_uniform_location(name), many ? 4 : 1, many ? v : [v]);
+                    }
                 this.fresh = false;
                 super.vfunc_paint_target(...rest);
             }
@@ -204,20 +265,23 @@ var Pane = class {
         this.kind = kind;
         this.actor = new Clutter.Actor();
         this.layers = [];
-        for (let shaders of SHADERS[kind]) {
-            let actors = [], effects = shaders.map(paneEffect);
-            if (effects.includes(null))
-                throw new Error("this Cinnamon has no GLSLEffect");
-            for (let effect of effects.slice().reverse()) {     // the last shader on the outermost actor
-                let a = new Clutter.Actor();
-                a.set_clip_to_allocation(true);                 // else the effects work on everything behind
-                a.add_effect(effect);
-                (actors.length ? actors[actors.length - 1] : this.actor).add_child(a);
-                actors.push(a);
-            }
-            this.layers.push({actors, effects, copies: actors[actors.length - 1]});
-        }
+        for (let shaders of SHADERS[kind])
+            this.layer(shaders);
         this.x = this.y = 0;
+    }
+
+    layer(shaders) {
+        let actors = [], effects = shaders.map(paneEffect);
+        if (effects.includes(null))
+            throw new Error("this Cinnamon has no GLSLEffect");
+        for (let effect of effects.slice().reverse()) {     // the last shader on the outermost actor
+            let a = new Clutter.Actor();
+            a.set_clip_to_allocation(true);                 // else the effects work on everything behind
+            a.add_effect(effect);
+            (actors.length ? actors[actors.length - 1] : this.actor).add_child(a);
+            actors.push(a);
+        }
+        this.layers.push({actors, effects, copies: actors[actors.length - 1]});
     }
 
     fill(sources) {
@@ -253,8 +317,14 @@ var Pane = class {
 
     // w, h, corner (as long as it is on a side), squircle (or power: of the corner's curve), unit (pixels to one of the design's), dark (white letters on it),
     // tint, shade; mist: the settings of Liquid Glass; wide: how much wider its edge is on a pane much larger than a card;
-    // hump: {x, h, flat, w, rise, turn}, see reach()
+    // hump: {x, h, flat, w, rise, turn}, see reach(); gleam: see LIT; tiles: [[x, y, w, h]...] pieces of glass set into
+    // this one, with corners of tile_corner, seen only within clip [x, y, w, h]
     shape(o) {
+        if (o.tiles && o.tiles.length && this.kind === "mist" && this.layers.length < 3) {
+            let behind = this.layers[0].copies.get_children().map(copy => copy.from).filter(a => a);
+            this.layer([INLAY]);
+            this.fill(behind);
+        }
         let hump = o.hump || {}, rise = hump.rise || 0, unit = o.unit || 1;
         let half = (hump.turn ? Math.min(o.w - rise, o.h) : Math.min(o.w, o.h - rise)) / 2;
         for (let {actors} of this.layers)
@@ -282,10 +352,19 @@ var Pane = class {
                 bevel: bevel, band: Math.min(half * 0.8, bevel * 1.35), bend: Math.min(half, 110 * v.refraction * wide),
                 fade: Math.max(0.05, Math.min(1.5, 0.9 + 1.2 * (v.softness - 0.48))), split: 0.264 * v.dispersion,
                 guard: Math.min(1, v.strength / 0.3), light: 2 * v.rim, dim: Math.min(1, v.shadow / 0.3), grain: v.grain <= 0.5 ? 2 * v.grain : 1 + 14 * (v.grain - 0.5),
+                gleam: o.gleam || 0,
             });
+            if (this.layers[2]) {
+                let tiles = (o.tiles || []).slice(0, TILES), flat = [].concat(...tiles);
+                while (flat.length < 4 * TILES)
+                    flat.push(0);
+                this.layers[2].actors[0].visible = tiles.length > 0;
+                this.layers[2].effects[0].give(Object.assign({}, all, {tile: flat, tiles: tiles.length,
+                    tile_corner: Math.max(1, o.tile_corner || 24 * unit), clip: o.clip || [0, 0, o.w, o.h]}));
+            }
             this.layers[1].effects[0].give(all);
         } else {
-            Object.assign(all, {mist: 0, guard: 0, colour: 1.2, morph: 0, band: 1, grain: 0, dark: 0});
+            Object.assign(all, {mist: 0, guard: 0, colour: 1.2, morph: 0, band: 1, grain: 0, dark: 0, gleam: 0});
         }
         this.layers[0].effects[0].give(Object.assign({}, all, {step_x: step, step_y: 0, last: 0}));
         this.layers[0].effects[1].give(Object.assign({}, all, {step_x: 0, step_y: step, last: 1}));
