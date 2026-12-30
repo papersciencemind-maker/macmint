@@ -80,33 +80,40 @@ def switch(on):
 def thumbnails(folder):
     import gi
     gi.require_version("GnomeDesktop", "3.0")
+    from concurrent.futures import ThreadPoolExecutor
     from gi.repository import GLib, Gio, GnomeDesktop
     os.nice(10)
     factory = GnomeDesktop.DesktopThumbnailFactory.new(GnomeDesktop.DesktopThumbnailSize.LARGE)
-    made = 0
-    for entry in sorted(os.scandir(folder), key=lambda e: e.name.lower()):
+
+    def wanting(entry):
         try:
             if entry.name.startswith(".") or not entry.is_file():
-                continue
+                return None
             when, uri = int(entry.stat().st_mtime), Gio.File.new_for_path(entry.path).get_uri()
             kind = Gio.content_type_guess(entry.name, None)[0]
-            if factory.lookup(uri, when) or not factory.can_thumbnail(uri, kind, when):
-                continue
+            return None if factory.lookup(uri, when) or not factory.can_thumbnail(uri, kind, when) else (entry.path, uri, kind, when)
+        except (OSError, GLib.Error, TypeError):
+            return None
+
+    def make(one):
+        path, uri, kind, when = one
+        try:
             try:
                 picture = factory.generate_thumbnail(uri, kind, None)
             except GLib.Error:
                 picture = None
             if not picture:
                 factory.create_failed_thumbnail(uri, when, None)
-                continue
+                return
             factory.save_thumbnail(picture, uri, when, None)
-            sys.stdout.buffer.write(os.fsencode(entry.path + "\t" + factory.lookup(uri, when) + "\n"))
+            sys.stdout.buffer.write(os.fsencode(path + "\t" + factory.lookup(uri, when) + "\n"))      # one write, one line
             sys.stdout.buffer.flush()
         except (OSError, GLib.Error, TypeError):
-            continue
-        made += 1
-        if made >= MOST:
-            break
+            pass
+
+    todo = [w for w in map(wanting, sorted(os.scandir(folder), key=lambda e: e.name.lower())) if w][:MOST]
+    with ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2))) as workers:
+        list(workers.map(make, todo))
 
 
 def picture(path):
@@ -326,8 +333,9 @@ def service():
         def __init__(self, bus, call, method, handle, parent, title, options):
             self.bus, self.call, self.method, self.options = bus, call, method, options
             self.maker = self.folder = None
-            self.places = set()
+            self.places, self.known, self.infos, self.waiting = {}, set(), {}, {}      # the picture in each place, the places seen, files by path
             self.view = self.model = self.shown = self.painter = None
+            self.placing = 0
             self.turn = 0           # which file the preview is of: what arrives late for an earlier one is dropped
             self.many = method == "SaveFiles"
             folders = self.many or bool(options.get("directory"))
@@ -415,7 +423,7 @@ def service():
         def keep(self):
             """What was chosen here is what the next one opens with."""
             if not self.dialog.is_maximized() and self.dialog.get_width() > 300:
-                if self.set["preview"] and self.pane_width() > 200:
+                if self.set["preview"] and self.pane_width() > 200 and not self.placing:
                     self.set["pane"] = self.pane_width()
                 self.set["width"] = max(600, self.dialog.get_width() - (self.set["pane"] if self.set["preview"] else 0))
                 self.set["height"] = self.dialog.get_height()
@@ -433,29 +441,40 @@ def service():
                 self.frames = 12
                 self.dialog.add_tick_callback(self.on_frame)
 
+        def set_columns(self):
+            """As many as fit. GTK makes 30 rows of places for the most there may be, so too many cost seconds."""
+            if isinstance(self.view, Gtk.GridView):
+                most = max(2, (self.view.get_width() or self.set["width"] - 212) // (self.set["size"] + 42))
+                if self.view.get_max_columns() != most:
+                    self.view.set_max_columns(most)
+
         def on_frame(self, *_):
             """Smaller pictures leave room for more of them, and those come in the next frames, in the size of before."""
-            for place in self.every(self.view, lambda w: type(w).__name__ == "GtkFileThumbnail") if self.view else ():
-                if place.get_property("icon-size") != self.set["size"]:
+            self.set_columns()
+            self.draw_pictures()
+            for place in [image.get_parent() for image in self.places] if isinstance(self.view, Gtk.GridView) else ():
+                if place and place.get_property("icon-size") != self.set["size"]:
                     place.set_property("icon-size", self.set["size"])
             self.frames -= 1
             return self.frames > 0
 
         def look_at_view(self):
             """The list or the grid, whichever is on show; they come and go."""
-            view = self.find(self.dialog, lambda w: isinstance(w, (Gtk.GridView, Gtk.ColumnView)))
+            view = self.view if self.view and self.view.get_mapped() else \
+                self.find(self.dialog, lambda w: isinstance(w, (Gtk.GridView, Gtk.ColumnView)))
             if view != self.view:
                 self.view = view
+                self.places, self.known = {}, set()
                 self.sizes.set_visible(isinstance(view, Gtk.GridView))
                 if isinstance(view, Gtk.GridView):
-                    view.set_max_columns(30)
                     old = view.get_factory()                # the plan of one place, with the size written in it
                     plan = old.get_bytes().get_data().replace(b'"icon-size">96<', b'"icon-size">%d<' % self.set["size"])
                     if self.set["size"] != USUAL:
                         view.set_factory(Gtk.BuilderListItemFactory.new_from_bytes(old.get_scope(), GLib.Bytes.new(plan)))
+            self.set_columns()
             model = view.get_model() if view else None
             if model != self.model:
-                self.model = model
+                self.model, self.infos = model, {}
                 if model is not None:           # an empty one counts as no in Python
                     model.connect("selection-changed", self.on_select)
                 self.on_select(model, 0, 0)
@@ -486,7 +505,7 @@ def service():
             if on == self.set["preview"]:
                 return
             wide, high = self.dialog.get_width(), self.dialog.get_height()
-            if not on and self.pane_width() > 200:
+            if not on and self.pane_width() > 200 and not self.placing:
                 self.set["pane"] = self.pane_width()
             self.set["preview"] = on
             for other in self.toggles:
@@ -505,15 +524,23 @@ def service():
             return self.halves.get_width() - self.halves.get_position()
 
         def place_pane(self):
-            """The width it had the last time: a pane is placed by the width of what is before it, known once it is drawn."""
-            self.pane.set_size_request(self.set["pane"] - 32, -1)          # less its own margin
-            GLib.timeout_add(300, self.free_pane)
+            """The width it had the last time. A pane is placed by the width of what is before it, so once the window has its size."""
+            self.pane.set_size_request(self.set["pane"], -1)
+            self.placing, self.was = 40, None               # tries
+            GLib.timeout_add(150, self.free_pane)
 
         def free_pane(self):
-            if self in open_now and self.set["preview"]:
+            if self not in open_now or not self.set["preview"] or not self.placing:
+                self.placing = 0
+                return False
+            self.placing -= 1
+            now = (self.halves.get_width(), self.pane_width())
+            if now[0] > 0 and now == self.was:              # nothing moved since the last look
                 self.halves.set_position(self.halves.get_width() - self.set["pane"])
                 self.pane.set_size_request(220, -1)
-            return False
+                self.placing = 0
+            self.was = now
+            return self.placing > 0
 
         def on_select(self, model, first, count):
             if not self.set["preview"]:
@@ -654,7 +681,7 @@ def service():
         def look(self):
             self.look_at_view()
             if self.view:
-                self.draw_pictures(self.view)
+                self.draw_pictures()
             if self.model is not None and self.model.get_selection().get_size() < 2:
                 self.on_select(self.model, 0, 0)        # a search, another folder: what was chosen is gone, and nothing tells
             where = self.dialog.get_current_folder()
@@ -670,32 +697,58 @@ def service():
                                                      GLib.IOCondition.IN | GLib.IOCondition.HUP, self.on_made, self.maker)
             return True
 
-        def draw_pictures(self, widget):
+        def draw_pictures(self):
             """Thumbnails with round corners. GTK 4.22 makes an empty picture of one on its way to its place, so it is read again there."""
-            if type(widget).__name__ == "GtkFileThumbnail":
-                image, name = widget.get_first_child(), widget.get_next_sibling()
-                if isinstance(image, Gtk.Image) and image not in self.places:
-                    self.places.add(image)
-                    if isinstance(name, Gtk.Label):
-                        name.set_halign(Gtk.Align.CENTER)        # only as wide as the name: its ground is the accent color
-                        name.set_natural_wrap_mode(Gtk.NaturalWrapMode.NONE)
-                    image.connect("notify::gicon", self.as_picture)
-                    self.as_picture(image)
-                return
-            child = widget.get_first_child()
-            while child:
-                self.draw_pictures(child)
-                child = child.get_next_sibling()
+            rows = self.view if isinstance(self.view, Gtk.GridView) else self.find(self.view, lambda w: isinstance(w, Gtk.ListView))
+            row = rows.get_first_child() if rows else None
+            while row:
+                if row not in self.known:
+                    place = self.find(row, lambda w: type(w).__name__ == "GtkFileThumbnail")
+                    image = place.get_first_child() if place else None
+                    if isinstance(image, Gtk.Image):
+                        self.known.add(row)
+                        self.places[image] = (None, None)
+                        name = place.get_next_sibling()
+                        if isinstance(name, Gtk.Label):
+                            name.set_halign(Gtk.Align.CENTER)        # only as wide as the name: its ground is the accent color
+                            name.set_natural_wrap_mode(Gtk.NaturalWrapMode.NONE)
+                        image.connect("notify::gicon", self.on_icon)
+                        self.on_icon(image)
+                row = row.get_next_sibling()
+
+        def on_icon(self, image, *_):
+            """A few at a time, between the frames: all at once, a full folder stands still for half a second."""
+            if image.get_storage_type() == Gtk.ImageType.GICON and not isinstance(image.get_gicon(), Gio.ThemedIcon):
+                if self.places.get(image, (None,))[0]:
+                    self.as_picture(image)          # most often the same one again: that costs nothing
+                    return
+                if not self.waiting:
+                    GLib.idle_add(self.on_idle)
+                self.waiting[image] = True
+
+        def on_idle(self):
+            until = GLib.get_monotonic_time() + 6000
+            while self.waiting and GLib.get_monotonic_time() < until:
+                image = next(iter(self.waiting))
+                del self.waiting[image]
+                self.as_picture(image)
+            return bool(self.waiting)
 
         def as_picture(self, image, *_):
             icon = image.get_gicon() if image.get_storage_type() == Gtk.ImageType.GICON else None
+            if not isinstance(icon, (Gdk.Texture, GdkPixbuf.Pixbuf)) or image not in self.places:
+                return
             place = image.get_parent()
             info = place.get_property("file-info") if place else None
-            path = info.get_attribute_byte_string("thumbnail::path") if info and isinstance(icon, (Gdk.Texture, GdkPixbuf.Pixbuf)) else None
+            path = info.get_attribute_byte_string("thumbnail::path") if info else None
             if not path:
                 return
+            had, picture = self.places[image]
             try:
-                image.set_from_paintable(rounded(Gdk.Texture.new_from_filename(path)))
+                if had != path:             # GTK sets the same one several times over
+                    picture = rounded(Gdk.Texture.new_from_filename(path))
+                    self.places[image] = (path, picture)
+                image.set_from_paintable(picture)
             except GLib.Error:
                 pass
 
@@ -716,25 +769,33 @@ def service():
                 self.maker = None
                 return False
             *lines, self.rest = (self.rest + data).split(b"\n")        # what it has printed so far, whole lines only
+            shown = {}
+            for image in self.places:
+                info = image.get_parent().get_property("file-info") if image.get_parent() else None
+                file = info.get_attribute_object("standard::file") if info else None
+                if file:
+                    shown[file.get_path()] = image.get_parent()
             for line in lines:
                 path, _, picture = os.fsdecode(line).partition("\t")
-                self.show_picture(path, picture)
+                self.show_picture(path, picture, shown.get(path))
             return True
 
-        def show_picture(self, path, picture):
-            view = self.find(self.dialog, lambda w: isinstance(w, (Gtk.GridView, Gtk.ColumnView)) and w.get_mapped())
-            model = view.get_model() if view else None
-            for i in range(model.get_n_items() if model else 0):
-                info = model.get_item(i)
-                file = info.get_attribute_object("standard::file") if isinstance(info, Gio.FileInfo) else None
-                if file and file.get_path() == path:
-                    info.set_attribute_byte_string("thumbnail::path", picture)
-                    # the place where it is on show, if it is; elsewhere the picture is taken from `info` once it gets there
-                    spot = self.find(view, lambda w: type(w).__name__ == "GtkFileThumbnail" and w.get_property("file-info") == info)
-                    if spot:
-                        spot.set_property("file-info", None)
-                        spot.set_property("file-info", info)
-                    return
+        def show_picture(self, path, picture, place):
+            if self.model is None:
+                return
+            if len(self.infos) != self.model.get_n_items():
+                self.infos = {}
+                for i in range(self.model.get_n_items()):
+                    info = self.model.get_item(i)
+                    file = info.get_attribute_object("standard::file") if isinstance(info, Gio.FileInfo) else None
+                    self.infos[file.get_path() if file else i] = info
+            info = self.infos.get(path)
+            if info:
+                info.set_attribute_byte_string("thumbnail::path", picture)
+                # the place where it is on show, if it is; elsewhere the picture is taken from `info` once it gets there
+                if place:
+                    place.set_property("file-info", None)
+                    place.set_property("file-info", info)
 
         def find(self, widget, wanted):
             if wanted(widget):
@@ -789,6 +850,7 @@ def service():
             open_now.discard(self)
             GLib.source_remove(self.watcher)
             self.stop()
+            self.waiting.clear()
             self.turn += 1
             if self.painter:
                 self.painter.terminate()
