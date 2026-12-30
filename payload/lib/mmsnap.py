@@ -30,6 +30,7 @@ MARK = "macmint-black"
 MARKED = {"gtk4.css": ".config/gtk-4.0/gtk.css", "kdeglobals": ".config/kdeglobals"}
 QT = re.compile(r"# >>> macmint-qt.*?# <<< macmint-qt\n?", re.S)
 BUTTONS = re.compile(r"/\* >>> macmint window buttons >>> \*/.*?/\* <<< macmint window buttons <<< \*/\n?", re.S)
+ADDED = ["macmint-glass@macmint"]
 REPLACED = {"cinnamon-maximus@fmete": "macmint-titlebar@macmint"}     # extensions MacMint came with, and what does their work now
 OUTDATED = os.path.join(STATE, "replaced")
 DUMPS = (("cinnamon.ini", "/org/cinnamon/"), ("gnome-interface.ini", "/org/gnome/desktop/interface/"),
@@ -295,6 +296,14 @@ def replace_extensions():
     enabled = cinnamon.get_strv("enabled-extensions")
     if "macmint-tilegap@macmint" not in enabled:        # not MacMint's desktop (any more)
         return
+    for new in ADDED:                                   # came with an update: there from now on, unless it is switched off
+        to = home(f".local/share/cinnamon/extensions/{new}")
+        if new not in enabled and not os.path.isdir(to):
+            shutil.copytree(os.path.join(PAYLOAD, "extensions", new), to)
+            enabled = enabled + [new]
+            cinnamon.set_strv("enabled-extensions", enabled)
+            Gio.Settings.sync()
+            print("added", new)
     for old, new in REPLACED.items():
         if old in enabled:
             shutil.copytree(os.path.join(PAYLOAD, "extensions", new), home(f".local/share/cinnamon/extensions/{new}"),

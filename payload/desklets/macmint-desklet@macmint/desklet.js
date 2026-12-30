@@ -7,7 +7,6 @@ const Gdk = imports.gi.Gdk;
 const GdkPixbuf = imports.gi.GdkPixbuf;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
-const GObject = imports.gi.GObject;
 const Pango = imports.gi.Pango;
 const PangoCairo = imports.gi.PangoCairo;
 const St = imports.gi.St;
@@ -16,6 +15,8 @@ const PopupMenu = imports.ui.popupMenu;
 const Util = imports.misc.util;
 const DeskletManager = imports.ui.deskletManager;
 const Main = imports.ui.main;
+const {getCurrentExtension} = imports.ui.extension;
+const Glass = getCurrentExtension ? getCurrentExtension().imports.glass : require("./glass");       // Cinnamon 6.8, 6.6
 
 const ALL = new Set();              // every MacMint desklet on the desktop, for lining them up
 
@@ -26,7 +27,7 @@ const MARGIN = 26;                  // room round a card for its shadow: the sam
 const GAP = 16, NEAR = 22;          // between cards set side by side; how close counts as meant
 // The materials, by the names every app of the family uses. The keys in desklets.json are older than the names:
 // card = Solid, glass = Frosted (what is behind is blurred), liquid = Glass (clear, bent at the edge), clear = Clear
-const LOOKS = ["card", "glass", "liquid", "clear"];
+const LOOKS = ["card", "glass", "liquid", "mist", "clear"];     // Solid, Frosted, Glass, Liquid Glass, Clear
 const TINTS = {glass: 58, liquid: 0};       // % of the theme's own white or black over it, until it is set
 const WORDS = {
     en: {lumi: "Open with Lumi", folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
@@ -65,94 +66,6 @@ function readFile(path) {
 
 // ---- Glass and Frosted: a live copy of the wallpaper (a video one too) under the card, and what a pane does to it.
 // Cinnamon.GLSLEffect, not Clutter.ShaderEffect: that one never frees its pictures.
-const PANE = `
-uniform float card_w; uniform float card_h; uniform float corner; uniform float power;
-// The picture an effect is given is up to three pixels larger than the actor, two of them before it
-vec2 dot_size() { return vec2(abs(dFdx(cogl_tex_coord_in[0].x)), abs(dFdy(cogl_tex_coord_in[0].y))); }
-vec2 on_card(vec2 one) { return cogl_tex_coord_in[0].xy / one - vec2(2.0); }
-vec4 seen(vec2 at, vec2 one) {
-    at = clamp(at, vec2(1.0), vec2(card_w, card_h) - 1.0);
-    return texture2D(cogl_sampler0, (at + 2.0) * one);
-}
-// how far outside the card's edge (inside: below zero), and which way the edge faces
-float reach(vec2 p, out vec2 way) {
-    vec2 a = abs(p), half_size = vec2(card_w, card_h) * 0.5, q = a - (half_size - corner);
-    vec2 side = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
-    if (q.x <= 0.0 || q.y <= 0.0) {
-        vec2 d = a - half_size;
-        way = d.x > d.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
-        return max(d.x, d.y);
-    }
-    vec2 u = q / corner;
-    way = side * normalize(pow(u, vec2(power - 1.0)) + 0.00001);
-    return (pow(pow(u.x, power) + pow(u.y, power), 1.0 / power) - 1.0) * corner;
-}
-`;
-const BLUR = PANE + `
-uniform float step_x; uniform float step_y; uniform float last; uniform float tint; uniform float shade;
-void pane() {
-    vec2 one = dot_size(), at = on_card(one), way;
-    vec3 sum = vec3(0.0); float all = 0.0;
-    for (int i = -12; i <= 12; i++) {
-        float w = exp(-float(i * i) / 60.0);
-        sum += seen(at + vec2(step_x, step_y) * float(i), one).rgb * w; all += w;
-    }
-    vec3 c = sum / all; float cover = 1.0;
-    if (last > 0.5) {
-        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.2);
-        c = mix(c, vec3(shade), tint);
-        c += (fract(52.9829189 * fract(dot(floor(at), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;     // no bands
-        cover = clamp(0.5 - reach(at - vec2(card_w, card_h) * 0.5, way), 0.0, 1.0);
-    }
-    cogl_color_out = vec4(clamp(c, 0.0, 1.0), cover) * vec4(vec3(1.0), cogl_color_in.a);
-}
-`;
-const LENS = PANE + `
-uniform float band; uniform float tint; uniform float shade; uniform float white;
-void pane() {
-    vec2 one = dot_size(), at = on_card(one), way;
-    float d = reach(at - vec2(card_w, card_h) * 0.5, way);
-    float t = clamp(1.0 + d / band, 0.0, 0.985);                        // 0 in the flat middle, 1 at the very edge
-    vec2 bend = -way * band * 1.15 * (1.0 - sqrt(1.0 - t * t));         // the rounded edge looks further in
-    vec3 c = vec3(seen(at + bend * 0.95, one).r, seen(at + bend, one).g, seen(at + bend * 1.05, one).b);
-    c = mix(c, vec3(shade), tint);
-    c = white > 0.5 ? c * 0.80 : mix(c, vec3(1.0), 0.18);               // a touch of body, so the letters stand
-    c += 0.10 * t * t * t * abs(way.y);                                 // light gathers under the top and bottom edge
-    c *= 1.0 - 0.10 * t * t * abs(way.x);
-    cogl_color_out = vec4(clamp(c, 0.0, 1.0), clamp(0.5 - d, 0.0, 1.0)) * vec4(vec3(1.0), cogl_color_in.a);
-}
-`;
-
-const PaneEffects = {};
-function paneEffect(source) {
-    if (!Cinnamon.GLSLEffect)               // before Cinnamon 6.2: the card is painted without it
-        return null;
-    if (!PaneEffects[source]) {
-        PaneEffects[source] = GObject.registerClass({
-            GTypeName: "MacMintPane_" + GLib.uuid_string_random().replace(/-/g, ""),
-        }, class extends Cinnamon.GLSLEffect {
-            vfunc_build_pipeline() {
-                this.add_glsl_snippet(Cinnamon.SnippetHook.FRAGMENT, source, "pane();", true);
-            }
-
-            give(values) {
-                this.values = Object.assign(this.values || {}, values);
-                this.fresh = true;
-                this.queue_repaint();
-            }
-
-            vfunc_paint_target(...rest) {
-                if (this.fresh)
-                    for (let name in this.values)
-                        this.set_uniform_float(this.get_uniform_location(name), 1, [this.values[name]]);
-                this.fresh = false;
-                super.vfunc_paint_target(...rest);
-            }
-        });
-    }
-    return new PaneEffects[source]();
-}
-
 // the wallpaper, and MacMint's video wallpaper, which is a window
 function wallpapers() {
     let still = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
@@ -166,6 +79,12 @@ function isFilm(actor) {
 
 function rgb(hex) {
     return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+}
+
+// the accent as letters on dark glass: as bright as it takes to read there
+function lighter(colour) {
+    let v = rgb(colour), light = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2], k = Math.max(0, (0.66 - light) / (1 - light));
+    return "#" + v.map(p => Math.round((p + (1 - p) * k) * 255).toString(16).padStart(2, "0")).join("");
 }
 
 function rgba(colour, alpha) {
@@ -447,9 +366,11 @@ function noteVersion(folder) {
         return;
     noted = true;
     try {
-        let [, code] = GLib.file_get_contents(folder + "/desklet.js");
+        let sum = GLib.Checksum.new(GLib.ChecksumType.MD5);
+        for (let name of ["desklet.js", "glass.js"])
+            sum.update(GLib.file_get_contents(folder + "/" + name)[1]);
         GLib.file_set_contents(GLib.get_user_runtime_dir() + "/macmint-desklet-running",
-                               GLib.compute_checksum_for_data(GLib.ChecksumType.MD5, code));
+                               sum.get_string());
     } catch (e) {
         global.logError(e);
     }
@@ -526,6 +447,10 @@ class MacMintDesklet extends Desklet.Desklet {
                 first.actor.visible = this.type === "photo";
         });
         ALL.add(this);
+        this.rest = new Glass.Rest(() => {
+            if (!this.gone && this.o.look === "mist")
+                this.build();
+        });
         this.build();
         if (this._draggable)
             this.watch(this._draggable, "drag-end", () => GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
@@ -601,6 +526,7 @@ class MacMintDesklet extends Desklet.Desklet {
         this.signals = [];
         for (let monitor of this.monitors)
             monitor.cancel();
+        this.rest.end();
         this.dropPane();
     }
 
@@ -619,6 +545,15 @@ class MacMintDesklet extends Desklet.Desklet {
     // A picture frame whose corners or frame changed only needs painting again: building it anew
     // would drop the picture and load it once more, which jumps at every step of a slider.
     restyle() {
+        let next = this.options();
+        if (this.pane && this.look === "mist" && JSON.stringify([Object.assign({}, next, {mist: 0}), theme()]) ===
+                JSON.stringify([Object.assign({}, this.o, {mist: 0}), this.c])) {       // a slider of Liquid Glass
+            this.o = next;
+            this.built = JSON.stringify([next, theme()]);
+            this.sizePane(this.corner());
+            this.back.queue_repaint();
+            return true;
+        }
         if (this.type !== "photo" || !this.art || !this.shot)
             return false;
         let o = this.options(), c = theme();
@@ -647,65 +582,31 @@ class MacMintDesklet extends Desklet.Desklet {
         });
     }
 
-    // ---- the pane of Glass and Frosted
+    // ---- the pane of Frosted, Glass and Liquid Glass
     dropPane() {
         if (this.pane)
             this.pane.destroy();
-        this.pane = this.copies = null;
+        this.pane = null;
     }
 
     makePane() {
         this.dropPane();
-        this.effects = [];
-        if (this.type === "photo" || (this.look !== "glass" && this.look !== "liquid"))
+        if (this.type === "photo" || !["glass", "liquid", "mist"].includes(this.look))
             return;
         try {
-            let layer = () => {
-                let a = new Clutter.Actor();
-                a.set_clip_to_allocation(true);         // else the effects work on the whole wallpaper
-                return a;
-            };
-            let sources = this.look === "liquid" ? [LENS] : [BLUR, BLUR];
-            let effects = sources.map(paneEffect);
-            if (effects.includes(null))
-                return;
-            let outer = layer(), inner = sources.length > 1 ? layer() : outer;
-            if (inner !== outer)
-                outer.add_child(inner);
-            inner.add_effect(effects[0]);
-            if (inner !== outer)
-                outer.add_effect(effects[1]);
-            this.pane = outer;
-            this.copies = inner;
-            this.effects = effects;
-            this.root.insert_child_at_index(outer, 0);
+            this.pane = new Glass.Pane(this.look);
+            this.root.insert_child_at_index(this.pane.actor, 0);
             this.fillPane();
-        } catch (e) {
+        } catch (e) {               // the card is painted without it
             global.logError(e);
-            this.pane = this.copies = null;
+            this.dropPane();
         }
     }
 
     fillPane() {
         if (!this.pane || this.gone)
             return;
-        for (let child of this.copies.get_children())
-            if (child.from)
-                child.destroy();
-        for (let source of wallpapers()) {
-            let copy = new Clutter.Clone({source: source});
-            copy.from = source;
-            let id = source.connect("destroy", () => {      // a video wallpaper that is stopped
-                copy.from = null;
-                copy.destroy();
-            });
-            copy.connect("destroy", () => {
-                if (copy.from)
-                    copy.from.disconnect(id);
-                copy.from = null;
-            });
-            this.copies.add_child(copy);
-        }
+        this.pane.fill(wallpapers());
         this.placePane();
     }
 
@@ -713,33 +614,20 @@ class MacMintDesklet extends Desklet.Desklet {
         if (!this.pane || this.gone)
             return;
         let [x, y] = this.actor.get_position(), m = this.edge();
-        for (let copy of this.copies.get_children())
-            if (copy.from)
-                copy.set_position(copy.from.x - x - m, copy.from.y - y - m);
+        this.pane.place(x + m, y + m);
     }
 
     sizePane(r) {
         if (!this.pane)
             return;
-        let w = this.px(this.w), h = this.px(this.h), m = this.edge();
-        for (let a of new Set([this.pane, this.copies]))
-            a.set_size(w, h);
-        this.pane.set_position(m, m);
-        let half = Math.min(w, h) / 2;
-        let all = {card_w: w, card_h: h, corner: Math.max(1, Math.min(half, r * (this.c.squircle ? 1.5 : 1))),
-                   power: this.c.squircle ? 3 : 2, tint: this.tint, shade: this.shadeOf()};
-        if (this.look === "liquid") {
-            this.effects[0].give(Object.assign(all, {band: Math.min(half * 0.5, this.px(20)), white: this.onDark ? 1 : 0}));
-        } else {
-            let step = 1.9 * this.k * this.s;
-            this.effects[0].give(Object.assign({}, all, {step_x: step, step_y: 0, last: 0}));
-            this.effects[1].give(Object.assign({}, all, {step_x: 0, step_y: step, last: 1}));
-        }
+        this.pane.actor.set_position(this.edge(), this.edge());
+        this.pane.shape({w: this.px(this.w), h: this.px(this.h), corner: r * (this.c.squircle ? 1.5 : 1), squircle: this.c.squircle,
+                         unit: this.k * this.s, tint: this.tint, shade: this.shadeOf(), dark: this.onDark, mist: this.o.mist});
     }
 
     // the tint of Frosted is the theme's own; the one of Glass deepens what the letters need
     shadeOf() {
-        return this.look === "liquid" ? (this.onDark ? 0.08 : 0.98) : this.c.dark ? 0.11 : 0.96;
+        return this.look !== "glass" ? (this.onDark ? 0.08 : 0.98) : this.c.dark ? 0.11 : 0.96;
     }
 
     corner() {
@@ -757,6 +645,8 @@ class MacMintDesklet extends Desklet.Desklet {
         let behind = brightness(x + this.edge(), y + this.edge(), this.px(this.w), this.px(this.h));
         if (behind === null)
             return c.dark;
+        if (this.look === "mist")
+            return behind < 0.45;
         let tint = this.look === "glass" ? this.tint : 0;
         return behind * (1 - tint) + (c.dark ? 0.11 : 0.96) * tint < (this.look === "glass" ? 0.48 : 0.58);     // on an even grey black reads better
     }
@@ -799,6 +689,8 @@ class MacMintDesklet extends Desklet.Desklet {
         this.w = w;
         this.h = h;
         this.look = LOOKS.indexOf(o.look) >= 0 ? o.look : "card";
+        if (this.look === "mist" && this.rest.due)
+            this.look = "card";
         this.tint = Math.max(0, Math.min(100, Number.isFinite(o.tint) ? o.tint : TINTS[this.look] || 0)) / 100;
         this.art = null;
 
@@ -806,7 +698,8 @@ class MacMintDesklet extends Desklet.Desklet {
         this.onDark = look;
         this.ink = look === null ? c.text : look ? "#ffffff" : "#1c1c1e";
         this.faint = look === null ? c.dim : this.ink;
-        this.faintness = look === null ? 1 : this.look === "liquid" ? 0.88 : 0.72;
+        this.accent = look && this.look !== "glass" ? lighter(c.accent) : c.accent;
+        this.faintness = look === null ? 1 : this.look === "glass" ? 0.72 : this.look === "clear" ? 0.72 : 0.88;
         this.shade = look === null ? "" : look ? " text-shadow: 0px 1px 3px rgba(0,0,0,0.6);"
                                                : " text-shadow: 0px 1px 2px rgba(255,255,255,0.7);";
 
@@ -856,10 +749,13 @@ class MacMintDesklet extends Desklet.Desklet {
             cr.rectangle(0, 0, W, H);
             outline(0);
             cr.clip();
+            let strong = this.look === "card" || this.type === "photo" ? 0.02 : 0.014;
+            if (this.look === "mist")
+                strong *= Glass.mistOf(this.o.mist).shadow / 30;
             for (let i = 1; i < 19; i++) {
                 let grow = this.px(i);
                 shapePath(cr, m - grow, m - grow + this.px(6), w + 2 * grow, h + 2 * grow, r + grow, c.squircle);
-                cr.setSourceRGBA(0, 0, 0, (this.look === "card" || this.type === "photo" ? 0.02 : 0.014) * (1 - i / 19));
+                cr.setSourceRGBA(0, 0, 0, strong * (1 - i / 19));
                 cr.fill();
             }
             cr.restore();
@@ -913,7 +809,7 @@ class MacMintDesklet extends Desklet.Desklet {
             if (this.look === "liquid") {
                 line(-0.5, 1, [0, 0, 0], this.onDark ? [0.10, 0.20, 0.28] : [0.14, 0.20, 0.24]);
                 line(1, 1.6, [1, 1, 1], [0.92, 0.40, 0.16]);
-            } else {
+            } else if (this.look !== "mist" || !this.pane) {        // Liquid Glass draws its own
                 line(0.5, 1, this.onDark ? [1, 1, 1] : [0, 0, 0], this.onDark ? [0.30, 0.20, 0.14] : [0.10, 0.10, 0.10]);
             }
         }
@@ -1055,7 +951,7 @@ class MacMintDesklet extends Desklet.Desklet {
     }
 
     clockFace() {
-        let day = this.text("", 15, this.c.accent, "bold", " letter-spacing: 2px;");
+        let day = this.text("", 15, this.accent, "bold", " letter-spacing: 2px;");
         let time = this.text("", 94, this.ink, "200");
         let date = this.text("", 17, this.faint);
         for (let label of [day, time, date])
@@ -1139,7 +1035,7 @@ class MacMintDesklet extends Desklet.Desklet {
             let cell = this.px(36);
             let head = new St.BoxLayout({style: `padding: 0 ${this.css(28)}px ${this.css(10)}px ${this.css(28)}px;`});
             let month = now.format("%B");
-            head.add_child(this.text(month.charAt(0).toUpperCase() + month.slice(1), 20, c.accent, "bold"));
+            head.add_child(this.text(month.charAt(0).toUpperCase() + month.slice(1), 20, this.accent, "bold"));
             head.add_child(new St.Widget({x_expand: true}));
             head.add_child(this.text(now.format("%Y"), 16, this.faint));
             this.box.add_child(head);
@@ -1180,7 +1076,7 @@ class MacMintDesklet extends Desklet.Desklet {
         let c = this.c, last = null, parts = {};
         let row = this.row(20);
         this.box.add_child(row);
-        for (let [key, name, colour] of [["cpu", "CPU", c.accent], ["ram", "RAM", "#30d158"], ["disk", "DISK", "#ff9f0a"]]) {
+        for (let [key, name, colour] of [["cpu", "CPU", this.accent], ["ram", "RAM", "#30d158"], ["disk", "DISK", "#ff9f0a"]]) {
             let part = parts[key] = {value: 0};
             let column = new St.BoxLayout({vertical: true, style: `spacing: ${this.css(3)}px;`});
             let ring = new St.Widget({width: this.px(86), height: this.px(86), layout_manager: new Clutter.BinLayout()});

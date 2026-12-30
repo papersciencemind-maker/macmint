@@ -452,7 +452,7 @@ AC="$SELF_DIR/macmint-appcss"; [ -x "$AC" ] || AC="$(command -v macmint-appcss |
 
 say "extensions: blur=$F_blur rounded-corners=$F_rounded transparent-panel=$F_transparent"
 cur=$(gsettings get org.cinnamon enabled-extensions)
-new=$(python3 - "$cur" "cinnamon-maximus@fmete=0" "macmint-titlebar@macmint=1" "macmint-tilegap@macmint=1" "macmint-keys@macmint=1" "BlurCinnamon@klangman=$F_blur" "RoundedCorners@klangman=$F_rounded" "transparent-panels@germanfr=$F_transparent" <<'PY'
+new=$(python3 - "$cur" "cinnamon-maximus@fmete=0" "macmint-titlebar@macmint=1" "macmint-tilegap@macmint=1" "macmint-keys@macmint=1" "macmint-glass@macmint=1" "BlurCinnamon@klangman=$F_blur" "RoundedCorners@klangman=$F_rounded" "transparent-panels@germanfr=$F_transparent" <<'PY'
 import ast,sys
 cur=ast.literal_eval(sys.argv[1].replace("@as ",""))
 for a in sys.argv[2:]:

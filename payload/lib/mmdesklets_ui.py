@@ -5,7 +5,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib
 
-import mmalbum
+import mmalbum, mmglass_ui
 
 _addresses = socket.getaddrinfo
 
@@ -71,10 +71,12 @@ def outdated():
     if not placed():
         return False
     try:
-        with open(os.path.join(SOURCE, "desklet.js"), "rb") as f:
-            newest = hashlib.md5(f.read()).hexdigest()
+        newest = hashlib.md5()
+        for name in ("desklet.js", "glass.js"):
+            with open(os.path.join(SOURCE, name), "rb") as f:
+                newest.update(f.read())
         with open(running_note()) as f:
-            return f.read().strip() != newest
+            return f.read().strip() != newest.hexdigest()
     except OSError:
         return True                 # before 1.129.1 the desklet wrote nothing
 
@@ -230,6 +232,15 @@ class DeskletsPage:
         if rebuild:
             GLib.idle_add(lambda: self.desklet_fill() and False)
 
+    def desklet_share(self, mist):
+        """One desklet's Liquid Glass for all of them that have it."""
+        items = read_store()
+        for item in items.values():
+            if item.get("look") == "mist":
+                item["mist"] = dict(mist)
+        write_store(items)
+        GLib.idle_add(lambda: self.desklet_fill() and False)
+
     def desklet_fill(self):
         holder = self.desklet_list
         for child in holder.get_children():
@@ -261,7 +272,7 @@ class DeskletsPage:
         remove.connect("clicked", lambda *_: (remove_desklet(ident), self.desklet_fill()))
         controls = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         if kind != "photo":
-            look = self.desklet_choice(ident, "look", [("card", "Solid"), ("glass", "Frosted"), ("liquid", "Glass"), ("clear", "Clear")],
+            look = self.desklet_choice(ident, "look", [("card", "Solid"), ("glass", "Frosted"), ("liquid", "Glass"), ("mist", "Liquid Glass"), ("clear", "Clear")],
                                        item.get("look", "card"))
             look.connect("changed", lambda *_: GLib.idle_add(lambda: self.desklet_fill() and False))
             controls.pack_start(look, False, False, 0)
@@ -281,6 +292,11 @@ class DeskletsPage:
             usual = 58 if item["look"] == "glass" else 0             # TINTS in desklet.js
             rows.append(self.row("Tint", slider("tint", 0, 100, item.get("tint", usual), lambda v: v),
                                  "How solid the background is"))
+        more = []
+        if kind != "photo" and item.get("look") == "mist":
+            first, more = mmglass_ui.mist_rows(self, item.get("mist"), lambda v: self.desklet_set(ident, mist=v),
+                                               ("Use on every desklet", lambda v: self.desklet_share(v)))
+            rows += first
         if kind == "clock":
             rows.append(self.row("Hours", self.desklet_choice(ident, "hours", [("24", "24-hour"), ("12", "12-hour")],
                                                              item.get("hours", "24"))))
@@ -365,7 +381,7 @@ class DeskletsPage:
             entry.set_text(item.get("text", ""))
             entry.connect("changed", lambda w: self.desklet_set(ident, text=w.get_text()))
             rows.append(self.row("Words", entry))
-        self.card(holder, rows)
+        self.card(holder, rows, advanced=more)
 
     # ---- where the weather is for
     def place_search(self, ident, now):

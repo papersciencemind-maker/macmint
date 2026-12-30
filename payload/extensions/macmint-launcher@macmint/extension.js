@@ -16,12 +16,14 @@ const AppFavorites = imports.ui.appFavorites
 const FileUtils = imports.misc.fileUtils
 const Util = imports.misc.util
 const Mainloop = imports.mainloop
+const { getCurrentExtension } = imports.ui.extension
+const Glass = getCurrentExtension ? getCurrentExtension().imports.glass : require("./glass")       // Cinnamon 6.8, 6.6
 
 const DIR = GLib.get_user_config_dir() + "/macmint"
 const DEFAULT = { layout: "default", mode: "grid", width: 60, height: 72, theme: "auto", style: "matte", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false, animation: true, ink: "auto", auto_tint: true }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
 // portal: a way through the windows - the wallpaper itself, sharp, and live if it ever moves
-const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0] }
+const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0], mist: [0, 0, 1.0, 0] }      // mist: Liquid Glass, drawn by glass.js
 // the rim of Clear: light catching the edge - bright at the top left and bottom right corners, faint between
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]]
 const NEW_DAYS = 7
@@ -266,6 +268,17 @@ void main() {
     return outer
 }
 
+// the same for Liquid Glass
+function liquidBehind(monitor, box, c, scale, round, full, mist) {
+    let pane = new Glass.Pane("mist")
+    let desktops = global.get_background_actors ? global.get_background_actors() : [global.background_actor]
+    pane.fill([...desktops, ...global.get_window_actors()].filter(a => a && a.visible && a.width > 1 && a.height > 1))
+    pane.place(monitor.x + box.x, monitor.y + box.y)
+    pane.shape({ w: box.width, h: box.height, corner: full ? 1 : round.r * scale * (round.squircle ? 1.5 : 1), squircle: round.squircle,
+                 unit: scale, dark: c.dark, mist: mist })
+    return pane.actor
+}
+
 // the colours of FrameDeck's screen frame while it is on, else null
 function framePalette() {
     if (global.settings.get_strv("enabled-extensions").indexOf("framedeck@macmint") < 0) return null
@@ -445,6 +458,7 @@ class Launcher {
             dark = inkFor(this.cfg.ink, light) === "white"
         }
         if (dark && this.cfg.clear_dark && style === "matte" && !framed) style = "clear"
+        if (style === "mist" && this.rest && this.rest.due) style = "matte"     // a low battery, high contrast
         let look = LOOKS[style]
         let tint = style !== "matte" && this.cfg.tint >= 0 ? this.cfg.tint : look[dark ? 1 : 0]
         let c = dark
@@ -462,6 +476,7 @@ class Launcher {
                 return Object.assign(c, { style: style, alpha: 1, saturation: look[2], step: look[3] })
         }
         Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
+        if (style === "mist") return Object.assign(c, { alpha: 0, dark: dark, dim: dark ? "rgba(242,242,244,0.78)" : "rgba(28,28,30,0.78)" })
         // Clear of a dark frame over a bright wallpaper (or the other way) needs the same care as Portal
         if (framed && style === "clear") light = lightBehind(1, 1)
         else if (style !== "portal") return c
@@ -470,6 +485,7 @@ class Launcher {
     }
 
     paint(area, c, radius, squircle) {
+        if (c.style === "mist") return      // the glass draws its own edge
         let cr = area.get_context(), [w, h] = area.get_surface_size()
         let path = inset => {
             outline(w, h, radius, squircle, inset).forEach((p, i) => i ? cr.lineTo(p[0], p[1]) : cr.moveTo(p[0], p[1]))
@@ -536,7 +552,7 @@ class Launcher {
         let c = this.colours(), t = words()
         // Over a playing video the letters get no shadow: working out a shadow for every label held the desktop for
         // half a second at each opening
-        c.shadow = readJson(DIR + "/livewall.json", {}).video || c.style === "matte" || (c.style === "clear" && c.base[0] > 0.5) ? "" : c.base[0] < 0.5 ? " text-shadow: 0 1px 3px rgba(0,0,0,0.85);" : " text-shadow: 0 1px 3px rgba(255,255,255,0.9);"
+        c.shadow = readJson(DIR + "/livewall.json", {}).video || c.style === "matte" || ((c.style === "clear" || c.style === "mist") && c.base[0] > 0.5) ? "" : c.base[0] < 0.5 ? " text-shadow: 0 1px 3px rgba(0,0,0,0.85);" : " text-shadow: 0 1px 3px rgba(255,255,255,0.9);"
         let pct = v => Math.min(96, Math.max(30, v)) / 100
         let box = full ? { x: 0, y: 0, width: monitor.width, height: monitor.height }
             : { width: Math.round(monitor.width * pct(this.cfg.width)), height: Math.round(monitor.height * pct(this.cfg.height)) }
@@ -558,7 +574,7 @@ class Launcher {
         panel.set_position(box.x, box.y)
         panel.set_size(box.width, box.height)
         // the see-through background shows the windows as they are now: made again at every showing
-        this.makeGlass = c.style === "matte" ? null
+        this.makeGlass = c.style === "matte" ? null : c.style === "mist" ? () => liquidBehind(monitor, box, c, scale, round, full, this.cfg.mist)
             : () => glassBehind(monitor, box, c.step * scale, c.saturation, radius, round.squircle, c.style !== "portal")
         this.glass = null
         let back = new St.DrawingArea()
@@ -1361,6 +1377,7 @@ class Controller {
         this.apps = Cinnamon.AppSystem.get_default()
         this.installed = this.apps.connect("installed-changed", () => this.launcher.forget())
         this.tick = Mainloop.timeout_add_seconds(2, () => { this.hook(); return true })   // the menu applet may load later, or again
+        this.launcher.rest = new Glass.Rest(() => this.launcher.forget())
         if (this.launcher.cfg.style === "portal") lightBehind(1, 1)     // measured ahead, for the first opening
         this.hook()
     }
@@ -1406,6 +1423,7 @@ class Controller {
     destroy() {
         this.launcher.close()
         this.launcher.forget()
+        this.launcher.rest.end()
         this.apps.disconnect(this.installed)
         this.unhook()
         this.mon.cancel(); this.showMon.cancel()

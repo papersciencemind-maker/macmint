@@ -1,0 +1,14 @@
+"""glass.js is one file kept in several places, and Settings starts its sliders where glass.js does."""
+import glob, os, re, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "payload", "lib"))
+import mmglass_ui
+
+copies = sorted(glob.glob(os.path.join(HERE, "..", "payload", "*", "*", "glass.js")))
+assert copies, "no glass.js"
+texts = {open(p, encoding="utf-8").read() for p in copies}
+assert len(texts) == 1, "the copies of glass.js differ: " + ", ".join(copies)
+line = re.search(r"var MIST = \{(.*?)\}", texts.pop()).group(1)
+assert {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", line)} == mmglass_ui.MIST
+assert mmglass_ui.clean({"blur": 300, "rim": "x", "other": 1}) == {**mmglass_ui.MIST, "blur": 100}
+print("ok")

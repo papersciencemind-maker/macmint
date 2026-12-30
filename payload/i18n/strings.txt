@@ -6198,11 +6198,11 @@ Kính: viền sáng, mờ lỏng · Mờ: mờ nhẹ · Đặc: không nhìn xuy
 玻璃：亮边、流动模糊 · 磨砂：柔和模糊 · 不透明：看不穿 · 通透：可看穿
 유리: 밝은 테두리와 액체 같은 흐림 · 반투명: 부드러운 흐림 · 불투명: 비치지 않음 · 투명: 비쳐 보임
 
-Solid: not see-through · Clear: see-through, with light on the edges · Portal: shows your wallpaper
-Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên, viền bắt sáng · Portal: hiện hình nền của bạn
-不透明：透けない · 透明：透けて縁が光る · Portal：壁紙を映す
-不透明：看不穿 · 通透：可看穿，边缘带光 · Portal：显示壁纸
-불투명: 비치지 않음 · 투명: 비치며 가장자리가 빛남 · Portal: 배경화면 표시
+Solid: not see-through · Liquid Glass: soft blur, and an edge that bends what is behind · Clear: see-through, with light on the edges · Portal: shows your wallpaper
+Đặc: không nhìn xuyên · Kính lỏng: nhòe mềm, mép bẻ cong hình phía sau · Trong suốt: nhìn xuyên, viền bắt sáng · Portal: hiện hình nền của bạn
+不透明：透けない · リキッドグラス：やわらかいぼかしと、背後を曲げる縁 · 透明：透けて縁が光る · Portal：壁紙を映す
+不透明：看不穿 · 液态玻璃：柔和模糊，边缘弯折背后画面 · 通透：可看穿，边缘带光 · Portal：显示壁纸
+불투명: 비치지 않음 · 리퀴드 글라스: 부드러운 흐림과 뒤를 휘게 하는 가장자리 · 투명: 비치며 가장자리가 빛남 · Portal: 배경화면 표시
 
 Undo
 Hoàn tác
@@ -6305,3 +6305,111 @@ Cỡ ảnh
 画像の大きさ
 图片大小
 그림 크기
+
+Liquid Glass
+Kính lỏng
+リキッドグラス
+液态玻璃
+리퀴드 글라스
+
+Layer strength
+Độ dày lớp kính
+ガラスの濃さ
+玻璃浓度
+유리 농도
+
+How much of its own color the glass has · past 60 it turns into plain frosted glass
+Kính tự có bao nhiêu màu · quá 60 thì chuyển dần thành kính mờ thường
+ガラス自体の色の強さ · 60 を超えると普通のすりガラスになります
+玻璃自身颜色的多少 · 超过 60 会逐渐变成普通磨砂玻璃
+유리 자체의 색 정도 · 60을 넘으면 일반 반투명 유리로 바뀝니다
+
+Blur
+Độ nhòe
+ぼかし
+模糊
+흐림
+
+0 is clear glass
+0 là kính trong
+0 で透明なガラス
+0 为透明玻璃
+0이면 투명한 유리
+
+Refraction
+Bẻ cong
+屈折
+折射
+굴절
+
+How far the edge bends what is behind
+Mép kính bẻ cong hình phía sau nhiều hay ít
+縁が背後の像を曲げる強さ
+边缘弯折背后画面的程度
+가장자리가 뒤의 화면을 휘게 하는 정도
+
+Edge width
+Độ rộng mép
+縁の幅
+边缘宽度
+가장자리 너비
+
+Edge softness
+Độ mềm của mép
+縁のやわらかさ
+边缘柔和度
+가장자리 부드러움
+
+How gently the edge passes into the middle
+Mép chuyển vào lòng kính êm tới mức nào
+縁から中央への移り変わりのなめらかさ
+边缘过渡到中间的柔和程度
+가장자리에서 가운데로 넘어가는 부드러움
+
+Dispersion
+Tách màu
+分散
+色散
+분산
+
+Rainbow fringes along the edge
+Viền cầu vồng dọc theo mép
+縁に沿った虹色のにじみ
+沿边缘的彩虹色边
+가장자리를 따라 생기는 무지개 빛
+
+Rim light
+Viền sáng
+縁の光
+边缘高光
+가장자리 빛
+
+Grain
+Độ hạt
+粒子
+颗粒
+입자
+
+A fine texture, as in real frosted glass
+Vân hạt mịn như kính mờ thật
+本物のすりガラスのような細かい質感
+像真正磨砂玻璃一样的细腻质感
+실제 반투명 유리 같은 고운 질감
+
+Liquid Glass settings
+Cài đặt kính lỏng
+リキッドグラスの設定
+液态玻璃设置
+리퀴드 글라스 설정
+
+Reset brings back the look of Mist
+Đặt lại sẽ đưa về kiểu Mist
+リセットすると Mist の見た目に戻ります
+重置会恢复 Mist 的外观
+재설정하면 Mist 모양으로 돌아갑니다
+
+Use on every desklet
+Dùng cho mọi desklet
+すべてのデスクレットに使う
+用于所有小部件
+모든 데스크릿에 사용
