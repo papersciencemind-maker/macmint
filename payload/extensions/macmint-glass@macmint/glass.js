@@ -5,6 +5,7 @@
 const Cinnamon = imports.gi.Cinnamon;
 const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;
+const GdkPixbuf = imports.gi.GdkPixbuf;
 const GLib = imports.gi.GLib;
 const GObject = imports.gi.GObject;
 const Main = imports.ui.main;
@@ -12,22 +13,54 @@ const Main = imports.ui.main;
 // the settings of Liquid Glass, all 0 to 100, and where they start
 var MIST = {strength: 60, blur: 45, refraction: 60, edge: 24, softness: 48, dispersion: 30, rim: 60, shadow: 30, grain: 50};
 
-function mistOf(own) {
+function clean(own) {
     let all = {};
     for (let key in MIST)
         all[key] = own && Number.isFinite(own[key]) ? Math.max(0, Math.min(100, own[key])) : MIST[key];
     return all;
 }
 
+// The look set in MacMint Settings, Liquid Glass, for everything that follows it. Whoever has settings of its own keeps
+// beside them "follow" (is MacMint's look used?) and "seen": the "applied" of MacMint's file when that was chosen.
+// "Apply to all" raises applied, and whoever has not seen it yet follows again. The same rules are in the apps' liquid.py.
+const COMMON = GLib.get_user_config_dir() + "/macmint/glass.json";
+let common = null;
+
+function readCommon() {
+    let saved = {};
+    try {
+        saved = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(COMMON)[1])) || {};
+    } catch (e) {               // not saved yet
+    }
+    return common = {look: clean(saved), applied: Number.isInteger(saved.applied) ? saved.applied : 0};
+}
+
+function follows(own) {
+    if (!common)
+        readCommon();
+    own = own || {};
+    if (common.applied > (Number.isInteger(own.seen) ? own.seen : 0))
+        return true;
+    if (typeof own.follow === "boolean")
+        return own.follow;
+    return JSON.stringify(clean(own)) === JSON.stringify(MIST);         // never touched
+}
+
+// the settings in force
+function mistOf(own) {
+    return follows(own) ? common.look : clean(own);
+}
+
 const PANE = `
 uniform float card_w; uniform float card_h; uniform float corner; uniform float power;
 uniform float hump_x; uniform float hump_h; uniform float hump_flat; uniform float hump_w; uniform float rise; uniform float turn;
+uniform float zoom;         // the actor is drawn larger or smaller now: so many pixels of the picture to one of the card
 // The picture an effect is given is up to three pixels larger than the actor, two of them before it
 vec2 dot_size() { return vec2(abs(dFdx(cogl_tex_coord_in[0].x)), abs(dFdy(cogl_tex_coord_in[0].y))); }
-vec2 on_card(vec2 one) { return cogl_tex_coord_in[0].xy / one - vec2(2.0); }
+vec2 on_card(vec2 one) { return (cogl_tex_coord_in[0].xy / one - vec2(2.0)) / zoom; }
 vec4 seen(vec2 at, vec2 one) {
     at = clamp(at, vec2(1.0), vec2(card_w, card_h) - 1.0);
-    return texture2D(cogl_sampler0, (at + 2.0) * one);
+    return texture2D(cogl_sampler0, (at * zoom + 2.0) * one);
 }
 // how far outside the card's edge (inside: below zero), and which way the edge faces
 float round_box(vec2 p, vec2 half_size, float corner, float power, out vec2 way) {
@@ -243,6 +276,12 @@ function paneEffect(source) {
             }
 
             vfunc_paint_target(...rest) {
+                let actor = this.get_actor(), size = actor ? actor.get_transformed_size()[0] : 0;
+                let zoom = size > 0 && actor.width > 0 ? size / actor.width : 1;
+                if (Math.abs(zoom - 1) < 0.0005)
+                    zoom = 1;
+                if (zoom !== this.zoom)
+                    this.set_uniform_float(this.get_uniform_location("zoom"), 1, [this.zoom = zoom]);
                 if (this.fresh)
                     for (let name in this.values) {
                         let v = this.values[name], many = Array.isArray(v);         // a list: of vec4
@@ -376,8 +415,54 @@ var Pane = class {
     }
 };
 
+// how bright is the wallpaper under a rectangle of the screen (0..1), or null when it cannot be told
+let picture = null;         // [path, time written, pixbuf]
+function brightness(x, y, w, h) {
+    try {
+        let source = Gio.SettingsSchemaSource.get_default().lookup("org.cinnamon.desktop.background", true);
+        if (!source)
+            return null;
+        let settings = new Gio.Settings({schema_id: "org.cinnamon.desktop.background"});
+        let option = settings.get_string("picture-options"), uri = "";
+        if (source.has_key("picture-uri-list")) {          // Cinnamon 6.8
+            let listed = settings.get_value("picture-uri-list").recursiveUnpack();
+            uri = listed.length ? String(listed[0]["picture-uri"] || listed[0].uri || "") : "";
+        }
+        uri = uri || settings.get_string("picture-uri");
+        if (option === "none" || !uri.startsWith("file://"))
+            return null;
+        let path = decodeURIComponent(uri.slice(7));
+        let info = Gio.File.new_for_path(path).query_info("time::modified", Gio.FileQueryInfoFlags.NONE, null);
+        let written = info.get_attribute_uint64("time::modified");
+        if (!picture || picture[0] !== path || picture[1] !== written)
+            picture = [path, written, GdkPixbuf.Pixbuf.new_from_file_at_size(path, 640, 640)];
+        let pb = picture[2], pw = pb.get_width(), ph = pb.get_height();
+        let monitor = global.display.get_monitor_geometry(global.display.get_primary_monitor());
+        let k = option === "centered" ? 1 : option === "scaled" ? Math.min(monitor.width / pw, monitor.height / ph)
+                                                                : Math.max(monitor.width / pw, monitor.height / ph);
+        let left = (monitor.width - pw * k) / 2, top = (monitor.height - ph * k) / 2;
+        let data = pb.get_pixels(), stride = pb.get_rowstride(), n = pb.get_n_channels(), total = 0, count = 0;
+        for (let j = 0; j < 8; j++) {
+            for (let i = 0; i < 16; i++) {
+                let u = Math.floor((x - monitor.x + w * (i + 0.5) / 16 - left) / k);
+                let v = Math.floor((y - monitor.y + h * (j + 0.5) / 8 - top) / k);
+                if (u >= 0 && u < pw && v >= 0 && v < ph) {
+                    let o = v * stride + u * n;
+                    total += 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2];
+                    count++;
+                }
+            }
+        }
+        return count ? total / count / 255 : null;
+    } catch (e) {
+        global.logError(e);
+        return null;
+    }
+}
+
 // ---- Liquid Glass is decoration: it gives way to Solid on a battery that is low or saved, where the graphics card does
-// not do the drawing, and for whoever asked for more contrast. changed() is called when that turns.
+// not do the drawing, and for whoever asked for more contrast. changed() is called when that turns, and with true when
+// the look set in MacMint Settings is another.
 var Rest = class {
     constructor(changed) {
         this.changed = changed;
@@ -409,6 +494,14 @@ var Rest = class {
         this.contrast = settings("org.gnome.desktop.a11y.interface", "high-contrast");
         this.theme = settings("org.cinnamon.desktop.interface", "gtk-theme");
         this.due = this.reason();
+        this.file = Gio.File.new_for_path(COMMON).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+        this.file.connect("changed", () => {
+            let before = JSON.stringify(common);
+            if (JSON.stringify(readCommon()) !== before || before !== this.known)
+                this.changed(true);
+            this.known = JSON.stringify(common);
+        });
+        this.known = JSON.stringify(common || readCommon());
     }
 
     listen(object, signal) {
@@ -441,6 +534,7 @@ var Rest = class {
 
     end() {
         this.stop.cancel();
+        this.file.cancel();
         for (let [object, id] of this.signals)
             object.disconnect(id);
         this.signals = [];
@@ -448,4 +542,4 @@ var Rest = class {
 };
 
 if (typeof module !== "undefined" && module)        // Cinnamon 6.6 reads this, 6.8 the names above
-    module.exports = {MIST, mistOf, Pane, Rest};
+    module.exports = {MIST, clean, follows, mistOf, brightness, Pane, Rest};

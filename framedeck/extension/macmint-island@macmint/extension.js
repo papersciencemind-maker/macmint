@@ -1,0 +1,898 @@
+// The Dashboard without the frame: a small island of Liquid Glass in the middle of the menu bar, where Halo has the
+// window's title. It shows that title; the music as bars while something plays; and on an empty desktop two cat's eyes
+// that blink. Resting the pointer on it lets the glass grow into the Dashboard. The music bars on the desktop are there too.
+// The pages, the bars and the sound are FrameDeck's: shell.js is its extension.js, put here by build-deb.sh with glass.js.
+const AppletManager = imports.ui.appletManager;
+const Clutter = imports.gi.Clutter;
+const Gio = imports.gi.Gio;
+const GLib = imports.gi.GLib;
+const Main = imports.ui.main;
+const Meta = imports.gi.Meta;
+const Pango = imports.gi.Pango;
+const St = imports.gi.St;
+const {getCurrentExtension} = imports.ui.extension;
+const Glass = getCurrentExtension ? getCurrentExtension().imports.glass : require("./glass");       // Cinnamon 6.8, 6.6
+const {Shell, rgb, readText} = (getCurrentExtension ? getCurrentExtension().imports.shell : require("./shell")).parts;
+
+const CONF = GLib.get_user_config_dir() + "/macmint/";
+const TITLE_APPLET = "macmint-menubar@macmint", PLAYER = "org.mpris.MediaPlayer2";
+const BARS = 13, FEW = 4;           // bars of music alone, and beside a title
+const TABS = 46, CARD = 18, ROUND = 30, SHADE = 26;     // the Dashboard: its row of tabs, corners, the room for the shadow
+
+let island = null, watching = 0;
+
+function readJson(path) {
+    try {
+        return JSON.parse(readText(path)) || {};
+    } catch (e) {
+        return {};
+    }
+}
+
+// follows its target, runs a little past it and settles, as a drop of water does
+class Spring {
+    constructor(v) {
+        this.v = this.goal = v;
+        this.speed = 0;
+    }
+
+    step(dt, pull, damp) {
+        for (; dt > 0; dt -= 0.004) {
+            let h = Math.min(dt, 0.004);
+            this.speed += (pull * pull * (this.goal - this.v) - 2 * damp * pull * this.speed) * h;
+            this.v += this.speed * h;
+        }
+        if (Math.abs(this.goal - this.v) < 0.3 && Math.abs(this.speed) < 6) {
+            this.v = this.goal;
+            this.speed = 0;
+            return false;
+        }
+        return true;
+    }
+
+    jump(v) {
+        this.v = this.goal = v;
+        this.speed = 0;
+    }
+}
+
+class Island extends Shell {
+    enable() {
+        this.looks = [];
+        this.dressed = new Map();
+        this.tabs = {};
+        this.chrome = [];
+        this.viz = [];
+        this.scale = global.ui_scale || 1;
+        this.run = GLib.build_filenamev([GLib.get_user_runtime_dir(), "framedeck"]);
+        this.area = Main.layoutManager.primaryMonitor;
+        this.corners = this.readCorners();
+        this.board = this.readBoard();
+        this.playing = this.music = false;
+        this.dark = true;
+        this.wide = new Spring(80);
+        this.high = new Spring(30);
+        this.monitors = [];
+        this.around = [];
+        this.pieces = [];
+        this.readColors();
+        this.rest = new Glass.Rest(() => {
+            this.makePane();
+            this.shape_();
+        });
+        this.make();
+        this.hideTitle();
+
+        let soon = (name, ms, action) => () => this.later(name, ms, action);
+        let mood = soon("mood", 40, () => this.mood());
+        this.watch(global.display, "notify::focus-window", mood);
+        this.watch(global.window_manager, "switch-workspace", soon("mood", 60, () => this.mood()));
+        for (let signal of ["minimize", "unminimize", "size-change", "destroy", "map"])
+            this.watch(global.window_manager, signal, soon("mood", 60, () => this.mood()));
+        this.watch(global.display, "restacked", () => {
+            this.later("viz-place", 20, () => this.placeVisualizer());
+            this.later("fill", 30, () => this.fill());
+        });
+        this.watch(global.display, "in-fullscreen-changed", () => {
+            this.close(true);
+            this.fill();
+            this.later("mood", 40, () => this.mood());
+        });
+        this.watch(Main.layoutManager, "monitors-changed", soon("monitors", 300, () => this.rebuild()));
+        for (let view of [Main.overview, Main.expo])
+            for (let signal of ["showing", "hidden"])
+                this.watch(view, signal, mood);
+        this.watch(global.settings, "changed::panel-edit-mode", soon("edit", 50, () => this.hideTitle()));
+
+        this.file(this.dir + "/dashboard.json", "board", 150, () => this.boardChanged());
+        this.file(CONF + "config.json", "config", 300, () => {
+            this.corners = this.readCorners();
+            this.readColors();
+            this.dressFace();
+        });
+        this.file(CONF + "menubar.json", "menubar", 200, () => this.mood());
+        this.file(CONF + "livewall-frame.jpg", "wall", 500, () => this.behind());
+        let back = new Gio.Settings({schema_id: "org.cinnamon.desktop.background"});
+        this.looks.push(back);
+        for (let key of ["picture-uri", "picture-uri-list", "picture-options"])
+            if (back.list_keys().includes(key)) {
+                this.watch(back, "changed::" + key, soon("wall", 500, () => {
+                    this.behind();
+                    this.fill();
+                }));
+                back.get_value(key);        // changes are only told for keys that have been read
+            }
+
+        let bus = Gio.DBus.session, look = soon("players", 120, () => this.askPlayers());
+        this.told = [bus.signal_subscribe(null, "org.freedesktop.DBus.Properties", "PropertiesChanged", "/org/mpris/MediaPlayer2",
+                                          null, Gio.DBusSignalFlags.NONE, look),
+                     bus.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", "/org/freedesktop/DBus",
+                                          PLAYER, Gio.DBusSignalFlags.MATCH_ARG0_NAMESPACE, look)];
+        this.askPlayers();
+
+        this.every("viz", 700, () => this.watchVisualizer());
+        this.every("panels", 1000, () => {      // the bar was moved, resized or hidden; the title's applet loaded again
+            this.hideTitle();
+            this.mood();
+        });
+        this.dwell = 0;
+        this.zoneLoop();
+        this.blinkSoon();
+    }
+
+    disable() {
+        for (let [object, id] of this.signals.splice(0))
+            object.disconnect(id);
+        for (let name in this.timers)
+            GLib.source_remove(this.timers[name]);
+        this.timers = {};
+        for (let monitor of this.monitors)
+            monitor.cancel();
+        for (let id of this.told)
+            Gio.DBus.session.signal_unsubscribe(id);
+        this.gone = true;
+        this.stopSound();
+        this.dropVisualizer();
+        this.unmake();
+        this.rest.end();
+        this.hideTitle(true);
+    }
+
+    file(path, name, ms, action) {
+        let monitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+        monitor.connect("changed", () => this.later(name, ms, action));
+        this.monitors.push(monitor);
+    }
+
+    // -- what FrameDeck asks, answered for a desktop without the frame
+
+    edge() {
+        return 0;
+    }
+
+    thickness() {
+        return [true, false].map(top => {
+            let panel = this.panelAt(top);
+            return panel ? Math.round(panel.actor.height) : 0;
+        });
+    }
+
+    readColors() {
+        let own = readJson(CONF + "config.json"), dark = this.dark !== false;
+        this.colors = Object.assign(dark ?
+            {surface: "#1c1c1e", raised: "#2c2c2e", soft: "rgba(255,255,255,0.17)", text: "#f5f5f7", dim: "rgba(245,245,247,0.74)"} :
+            {surface: "#f5f5f7", raised: "#ffffff", soft: "rgba(0,0,0,0.12)", text: "#1c1c1e", dim: "rgba(28,28,30,0.72)"},
+            {accent: /^#[0-9a-f]{6}$/i.test(own.accent) ? own.accent : "#0a84ff", mode: dark ? "dark" : "light"});
+        let [r, g, b] = rgb(this.colors.accent);
+        this.colors.on_accent = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 ? "#1c1c1e" : "#ffffff";
+    }
+
+    showTitle() {
+    }
+
+    // cards are pieces of glass set into the pane: shape_() says where they are
+    onCard(box) {
+        if (!this.pane)
+            return super.onCard(box);
+        let holder = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: box.x_expand, y_expand: box.y_expand});
+        holder.add_child(box);
+        holder.connect("destroy", () => this.pieces = this.pieces.filter(p => p !== holder));
+        this.pieces.push(holder);
+        return holder;
+    }
+
+    rebuild() {
+        this.unmake();
+        this.area = Main.layoutManager.primaryMonitor;
+        this.scale = global.ui_scale || 1;
+        this.make();
+    }
+
+    // -- the island
+
+    make() {
+        let s = this.scale;
+        this.root = new St.Widget({reactive: true, track_hover: true, visible: false});
+        this.shade = new St.DrawingArea({reactive: false});
+        this.shade.connect("repaint", () => this.paintShade());
+        this.root.add_child(this.shade);
+        this.face = new St.Widget({reactive: false, layout_manager: new Clutter.BinLayout()});
+        this.root.add_child(this.face);
+        this.makeEyes();
+        this.bars_ = this.makeBars(BARS);
+        this.line = new St.BoxLayout({style: "spacing: 9px;", x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
+                                      x_expand: true, y_expand: true});
+        this.few = this.makeBars(FEW);
+        this.words = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+        this.words.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this.line.add_child(this.few);
+        this.line.add_child(this.words);
+        for (let part of [this.eyes, this.bars_, this.line]) {
+            part.opacity = 0;
+            this.face.add_child(part);
+        }
+        this.shown_ = null;
+        this.root.connect("button-press-event", () => {
+            if (this.panel)
+                return Clutter.EVENT_PROPAGATE;
+            this.open();
+            return Clutter.EVENT_STOP;
+        });
+        this.root.connect("scroll-event", (actor, event) => this.panel ? this.onSwipe(event) : Clutter.EVENT_PROPAGATE);
+        Main.layoutManager.addChrome(this.root, {affectsStruts: false, visibleInFullscreen: false});
+        this.clock = Clutter.Timeline.new_for_actor ? Clutter.Timeline.new_for_actor(this.root, 60000) : new Clutter.Timeline({duration: 60000});     // 6.8, 6.6
+        this.clock.set_repeat_count(-1);
+        this.clock.connect("new-frame", () => this.frame());
+        this.makePane();
+        this.behind();
+        this.mood(true);
+        this.buildVisualizer();
+    }
+
+    unmake() {
+        this.close(true);
+        this.drop(this.around);
+        this.clock.stop();
+        if (this.pane)
+            this.pane.destroy();
+        this.pane = null;
+        Main.layoutManager.removeChrome(this.root);
+        this.root.destroy();
+        this.root = null;
+    }
+
+    makePane() {
+        if (this.pane)
+            this.pane.destroy();
+        this.pane = null;
+        if (this.rest.due || !this.root)
+            return;
+        try {
+            this.pane = new Glass.Pane("mist");
+            this.root.insert_child_above(this.pane.actor, this.shade);
+            this.fill();
+        } catch (e) {               // before Cinnamon 6.2: a plain island
+            this.pane = null;
+        }
+    }
+
+    drop(list) {
+        for (let [object, id] of list.splice(0))
+            object.disconnect(id);
+    }
+
+    // what is behind: the wallpaper, and the windows below it while it is open
+    fill() {
+        this.drop(this.around);
+        if (!this.pane)
+            return;
+        if (this.covered()) {           // a copy of a full-screen window would keep Cinnamon busy drawing it
+            this.pane.fill([]);
+            return;
+        }
+        let still = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
+        let desk = a => a.meta_window && a.meta_window.get_window_type() === Meta.WindowType.DESKTOP;
+        let windows = global.get_window_actors().filter(a => a.visible && a.width > 1 && (this.panel || desk(a) || this.over(a)));
+        this.pane.fill(still.filter(a => a).concat(windows));
+        for (let a of windows) {
+            this.around.push([a, a.connect("notify::position", () => this.pane && this.pane.place(this.pane.x, this.pane.y))]);
+            this.around.push([a, a.connect("destroy", () => {
+                this.around = this.around.filter(([object]) => object !== a);
+                this.later("fill", 10, () => this.fill());
+            })]);
+        }
+    }
+
+    covered() {
+        return global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex);
+    }
+
+    over(a) {
+        let r = this.place_ || {x: 0, y: 0, w: 0, h: 0};
+        return a.x < r.x + r.w && a.x + a.width > r.x && a.y < r.y + r.h && a.y + a.height > r.y;
+    }
+
+    // light letters or dark ones: what the wallpaper is like there
+    behind() {
+        let m = this.area, light = Glass.brightness(m.x + m.width / 2 - 200, m.y, 400, 120 * this.scale);
+        this.dark = light === null ? readJson(CONF + "config.json").mode !== "light" : light < 0.45;
+        this.readColors();
+        this.dressFace();
+    }
+
+    dressFace() {
+        if (!this.root)
+            return;
+        let bar = readJson(CONF + "config.json").panel || {}, size = Number(bar.title_size) || 13;
+        // on the bar itself (a maximized window made it one): the bar's own ink
+        let ink = this.bare ? this.panelInk() : this.colors.text;
+        this.words.set_style(`color: ${ink}; font-size: ${size}px; font-weight: 600;`);
+        for (let set of [this.bars_, this.few])
+            for (let one of set.each)
+                one.set_style(`background-color: ${ink}; border-radius: 2px;`);
+        this.shape_();
+    }
+
+    // the ink of the bar's own title
+    panelInk() {
+        let panel = this.panelAt(true), of = this.applet ? this.applet.actor : panel && panel._centerBox;
+        if (!of || !of.get_stage())
+            return this.colors.text;
+        let c = of.get_theme_node().get_foreground_color();
+        return `rgb(${c.red},${c.green},${c.blue})`;
+    }
+
+    // -- what it shows
+
+    window_() {
+        let w = global.display.focus_window, here = Main.layoutManager.primaryIndex;
+        let real = m => m && !m.minimized && m.get_monitor() === here && m.get_window_type() !== Meta.WindowType.DESKTOP &&
+            m.get_window_type() !== Meta.WindowType.DOCK && m.get_window_type() <= 10;
+        if (w && w.get_monitor() !== here)
+            w = global.get_window_actors().map(a => a.meta_window).reverse().find(m => real(m) && m.showing_on_its_workspace());
+        return real(w) ? w : null;
+    }
+
+    titleOf(w) {
+        let applet = this.applet, words = w.get_title() || "";
+        let opt = readJson(CONF + "menubar.json"), long = parseInt(opt.title_len) || 60;
+        if (applet && applet.regex && opt.strip_urls !== false)
+            words = words.replace(applet.regex, "");
+        words = words.trim();
+        return words.length > long ? words.slice(0, long).trimEnd() + "…" : words;
+    }
+
+    mood(at_once) {
+        if (!this.root)
+            return;
+        let m = this.area, s = this.scale, panel = this.panelAt(true), w = this.window_();
+        if (w !== this.titled) {
+            if (this.titled)
+                this.drop(this.titles);
+            this.titled = w;
+            this.titles = w ? [[w, w.connect("notify::title", () => this.later("mood", 40, () => this.mood()))]] : [];
+        }
+        let hidden = !!panel && (panel._hidden || !panel.actor.visible);
+        let reach = m.y + (panel && !hidden ? panel.actor.height : 0);
+        let windows = global.workspace_manager.get_active_workspace().list_windows().filter(
+            one => !one.minimized && one.get_monitor() === Main.layoutManager.primaryIndex && [0, 3, 4].includes(one.get_window_type()));
+        let touched = windows.some(one => one.get_frame_rect().y <= reach + 1);
+        // with the bar there it is part of it; without one it goes out of the way of a window, and comes when the pointer asks
+        let bare = !!panel && !hidden && touched, tucked = (!panel || hidden) && windows.some(one => {
+            let r = one.get_frame_rect();
+            return r.y < m.y + 44 * s && r.x < m.x + m.width / 2 + 120 * s && r.x + r.width > m.x + m.width / 2 - 120 * s;
+        });
+        let high = Math.round(panel && !hidden ? Math.max(24 * s, Math.min(34 * s, panel.actor.height - 8 * s)) : 32 * s);
+        this.pillY = Math.round(panel && !hidden ? panel.actor.y + (panel.actor.height - high) / 2 : m.y + 6 * s);
+        this.pillH = high;
+        if (this.crowded(panel, hidden))            // something else stands in the middle of the bar
+            this.pillY = m.y + Math.round(panel.actor.height) + 6 * s;
+
+        let words = w ? this.titleOf(w) : "";
+        let kind = words ? "line" : this.music ? "bars_" : "eyes";
+        this.few.visible = this.music;
+        if (words && this.words.get_text() !== words)
+            this.words.set_text(words);
+        let wide = {eyes: 78 * s, bars_: this.bars_.wide + 34 * s, line: 0}[kind];
+        if (kind === "line") {
+            this.words.set_width(-1);
+            let own = this.words.get_preferred_width(-1)[1], extra = 32 * s + (this.music ? this.few.wide + 9 * s : 0);
+            let most = Math.max(80 * s, this.roomFor(panel) - extra);
+            if (own > most)
+                this.words.set_width(own = most);
+            wide = own + extra;
+        }
+        this.pillW = Math.round(Math.max(wide, high * 1.6));
+        if (bare !== this.bare) {
+            this.bare = bare;
+            this.dressFace();
+        }
+        this.tucked = tucked;
+        let busy = Main.overview.visible || Main.expo.visible;
+        this.root.visible = !busy && !this.covered();
+        if (kind !== this.shown_) {
+            let was = this.shown_ && this[this.shown_];
+            this.shown_ = kind;
+            if (was)
+                was.ease({opacity: 0, duration: at_once ? 0 : 90, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            this[kind].ease({opacity: 255, delay: at_once ? 0 : 110, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        }
+        if (!this.panel)
+            this.aim(this.pillW, this.pillH, at_once);
+        this.syncSound();
+    }
+
+    // how much there is between what stands left and right in the bar
+    roomFor(panel) {
+        let m = this.area, middle = m.x + m.width / 2, half = m.width * 0.22;
+        if (panel)
+            for (let [box, side] of [[panel._leftBox, 1], [panel._rightBox, -1]])
+                for (let child of box.get_children())
+                    if (child.visible && child.width > 0) {
+                        let x = child.get_transformed_position()[0];
+                        half = Math.min(half, side > 0 ? middle - x - child.width : x - middle);
+                    }
+        return Math.max(0, 2 * half - 40 * this.scale);
+    }
+
+    crowded(panel, hidden) {
+        return !!panel && !hidden && panel._centerBox.get_children().some(
+            child => child.visible && child.width > 1 && !(this.applet && child === this.applet.actor));
+    }
+
+    // the applet that shows the title makes way; everything else of the bar stays
+    hideTitle(back) {
+        let found = null;
+        try {
+            found = AppletManager.getRunningInstancesForUuid(TITLE_APPLET).find(a => a && a.role === "title") || null;
+        } catch (e) {
+        }
+        this.applet = found;
+        if (found)
+            found.actor.visible = !!back || global.settings.get_boolean("panel-edit-mode");
+    }
+
+    askPlayers() {
+        let bus = Gio.DBus.session, turn = this.turn = (this.turn || 0) + 1;
+        bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", null, null, Gio.DBusCallFlags.NONE, 2000, null,
+            (source, result) => {
+                let names = [];
+                try {
+                    names = bus.call_finish(result).deepUnpack()[0].filter(n => n.startsWith(PLAYER + "."));
+                } catch (e) {
+                }
+                let left = names.length, playing = false;
+                let done = () => {
+                    if (this.gone || turn !== this.turn || playing === this.music)
+                        return;
+                    this.music = playing;
+                    this.mood();
+                };
+                if (!left)
+                    done();
+                for (let name of names)
+                    bus.call(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
+                        new GLib.Variant("(ss)", [PLAYER + ".Player", "PlaybackStatus"]), null, Gio.DBusCallFlags.NO_AUTO_START, 1500, null,
+                        (o, answer) => {
+                            try {
+                                playing = bus.call_finish(answer).deepUnpack()[0].deepUnpack() === "Playing" || playing;
+                            } catch (e) {
+                            }
+                            if (!--left)
+                                done();
+                        });
+            });
+    }
+
+    // -- the cat
+
+    makeEyes() {
+        let s = this.scale, w = 19 * s, h = 15 * s;
+        this.eyes = new St.BoxLayout({style: `spacing: ${8}px;`, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
+                                      x_expand: true, y_expand: true});
+        this.lids = [-1, 1].map(side => {
+            let eye = new St.Widget({width: w, height: h});
+            eye.set_pivot_point(0.5, 0.55);
+            let ball = new St.DrawingArea({width: w, height: h});
+            ball.connect("repaint", () => {
+                let cr = ball.get_context(), [bw, bh] = ball.get_surface_size();
+                cr.translate(bw / 2, bh / 2);
+                cr.scale(bw / 19 * side, bh / 15);          // drawn for the right eye: its outer corner goes up
+                cr.moveTo(-8.6, 3.4);
+                cr.curveTo(-6.5, -4.6, 2.5, -8.2, 8.8, -4.4);
+                cr.curveTo(8.6, 3.2, 1.5, 8.2, -8.6, 3.4);
+                cr.closePath();
+                cr.setSourceRGBA(0.80, 0.93, 0.36, 1);
+                cr.fillPreserve();
+                cr.clip();
+                for (let i = 6; i > 0; i--) {               // greener towards the rim
+                    cr.setSourceRGBA(0.98, 0.93, 0.45, 0.16);
+                    cr.arc(0, 0, i * 1.15, 0, 2 * Math.PI);
+                    cr.fill();
+                }
+                cr.setLineWidth(2.4);
+                cr.moveTo(-8.6, 3.4);
+                cr.curveTo(-6.5, -4.6, 2.5, -8.2, 8.8, -4.4);
+                cr.curveTo(8.6, 3.2, 1.5, 8.2, -8.6, 3.4);
+                cr.setSourceRGBA(0.20, 0.38, 0.10, 0.75);
+                cr.stroke();
+                cr.$dispose();
+            });
+            eye.add_child(ball);
+            let slit = new St.DrawingArea({width: 9 * s, height: h});
+            slit.connect("repaint", () => {
+                let cr = slit.get_context(), [bw, bh] = slit.get_surface_size();
+                cr.scale(bw / 9, bh / 15);
+                cr.moveTo(4.5, 1.8);
+                cr.curveTo(7.2, 5, 7.2, 10, 4.5, 13.2);
+                cr.curveTo(1.8, 10, 1.8, 5, 4.5, 1.8);
+                cr.setSourceRGBA(0.05, 0.06, 0.04, 1);
+                cr.fill();
+                cr.setSourceRGBA(1, 1, 1, 0.92);
+                cr.arc(5.4, 4.9, 1.05, 0, 2 * Math.PI);
+                cr.fill();
+                cr.$dispose();
+            });
+            slit.set_position(5 * s, 0);
+            eye.add_child(slit);
+            eye.slit = slit;
+            this.eyes.add_child(eye);
+            return eye;
+        });
+    }
+
+    blinkSoon() {
+        this.later("blink", 2200 + Math.random() * 4200, () => {
+            if (this.shown_ === "eyes" && !this.panel && this.root.visible) {
+                let slow = Math.random() < 0.15, shut = slow ? 260 : 80;        // the slow one is how a cat says it likes you
+                let wink = again => {
+                    for (let eye of this.lids)
+                        eye.ease({scale_y: 0.07, duration: shut, mode: Clutter.AnimationMode.EASE_IN_QUAD, onComplete: () =>
+                            eye.ease({scale_y: 1, delay: slow ? 240 : 20, duration: shut * 1.5, mode: Clutter.AnimationMode.EASE_OUT_QUAD})});
+                    if (again)
+                        this.later("wink", 330, () => wink(false));
+                };
+                wink(!slow && Math.random() < 0.3);
+            }
+            this.blinkSoon();
+        });
+    }
+
+    // the pupils go to where the pointer is
+    glance(x, y) {
+        if (this.shown_ !== "eyes" || this.panel)
+            return;
+        let s = this.scale, m = this.area, dx = x - (m.x + m.width / 2), dy = y - (this.pillY + this.pillH / 2);
+        let far = Math.max(1, Math.hypot(dx, dy)), pull = Math.min(1, far / (260 * s));
+        let to = [Math.round(dx / far * pull * 3.4 * s * 2) / 2, Math.round(dy / far * pull * 1.6 * s * 2) / 2];
+        if (this.looks_ && to[0] === this.looks_[0] && to[1] === this.looks_[1])
+            return;
+        this.looks_ = to;
+        for (let eye of this.lids)
+            eye.slit.ease({translation_x: to[0], translation_y: to[1], duration: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
+
+    // -- the music in it
+
+    makeBars(n) {
+        let s = this.scale, thick = Math.round(3 * s), gap = Math.round(3 * s), high = Math.round(18 * s);
+        let row = new St.Widget({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER, x_expand: n > FEW, y_expand: true});
+        row.wide = n * thick + (n - 1) * gap;
+        row.set_size(row.wide, high);
+        row.each = [];
+        for (let i = 0; i < n; i++) {
+            let bar = new St.Widget();
+            bar.set_position(i * (thick + gap), Math.round(high / 2 - thick / 2));
+            bar.set_size(thick, thick);
+            row.add_child(bar);
+            row.each.push(bar);
+        }
+        row.dance = () => {
+            row.each.forEach((bar, i) => {
+                let level = this.levels ? this.loudness(this.levels, (i + 0.5) / n) : 0;
+                let tall = Math.max(thick, Math.round(level * high / 2) * 2);
+                if (tall === bar.tall)
+                    return;
+                bar.tall = tall;
+                bar.set_position(bar.x, Math.round((high - tall) / 2));
+                bar.set_size(thick, tall);
+            });
+        };
+        return row;
+    }
+
+    // the bars that can be seen now
+    dancing() {
+        return !this.music || this.panel || !this.root || !this.root.visible || this.tucked ? null :
+            this.shown_ === "bars_" ? this.bars_ : this.shown_ === "line" ? this.few : null;
+    }
+
+    syncSound() {
+        if (this.gone)
+            return;
+        if (this.dancing())
+            this.startSound(true);
+        else
+            super.syncSound();
+    }
+
+    hear(samples) {
+        super.hear(samples);
+        let row = this.dancing();
+        if (row)
+            row.dance();
+    }
+
+    stopSound() {
+        super.stopSound();
+        for (let row of [this.bars_, this.few])
+            if (row && this.root)
+                row.dance();
+    }
+
+    // -- the glass, from the small island to the Dashboard and back
+
+    aim(w, h, at_once) {
+        this.wide.goal = w;
+        this.high.goal = h;
+        if (at_once) {
+            this.wide.jump(w);
+            this.high.jump(h);
+        }
+        this.lastFrame = 0;
+        if (!this.clock.is_playing())
+            this.clock.start();
+        this.shape_();
+    }
+
+    frame() {
+        let now = GLib.get_monotonic_time() / 1e6, dt = this.lastFrame ? Math.min(0.05, now - this.lastFrame) : 1 / 60;
+        this.lastFrame = now;
+        let [pull, damp] = this.panel ? [20, 0.74] : this.leaving_ ? [24, 0.92] : [21, 0.8];
+        let moving = this.wide.step(dt, pull, damp);
+        moving = this.high.step(dt, pull, damp) || moving;
+        this.shape_();
+        if (moving || this.panel && GLib.get_monotonic_time() < this.steadyAt)      // a page slides in: its cards are glass
+            return;
+        this.clock.stop();
+        if (this.leaving_)
+            this.dropSheet();
+    }
+
+    shape_() {
+        if (!this.root)
+            return;
+        let m = this.area, s = this.scale, w = Math.max(20, this.wide.v), h = Math.max(16, this.high.v);
+        let sheet = this.panel || this.leaving_;
+        let x = Math.round(m.x + (m.width - w) / 2), y = this.pillY - (this.tucked && !sheet ? this.pillH + this.pillY - m.y + 8 * s : 0);
+        w = Math.round(w);
+        h = Math.round(h);
+        this.place_ = {x: x, y: y, w: w, h: h};
+        this.root.set_position(x, y);
+        this.root.set_size(w, h);
+        this.face.set_size(w, Math.min(h, this.pillH));
+        let corner = Math.min(h / 2, ROUND * 1.5 * s), round = h / 2 <= ROUND * 1.5 * s;
+        // on a bar of its own (a maximized window) the title stands on the bar, without glass
+        let glass = this.bare && !sheet ? 0 : 255;
+        if (this.shade.opacity !== glass && this.fading !== glass) {
+            this.fading = glass;
+            for (let actor of [this.shade, this.pane && this.pane.actor])
+                if (actor)
+                    actor.ease({opacity: glass, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        }
+        let open = 0;
+        if (sheet) {                // it is as large as the glass, and comes out of it
+            let kx = w / this.full.w, ky = h / this.full.h;
+            open = Math.max(0, Math.min(1, (Math.min(kx, ky) - 0.55) / 0.4));
+            sheet.set_scale(kx, ky);
+            sheet.opacity = Math.round(255 * open);
+            this.face.opacity = Math.round(255 * Math.max(0, 1 - Math.min(1, (h - this.pillH) / (60 * s))));
+        } else {
+            this.face.opacity = 255;
+        }
+        let room = SHADE * s;
+        this.shade.set_position(-room, -room);
+        this.shade.set_size(w + 2 * room, h + 2 * room);
+        this.outline_ = {w: w, h: h, corner: corner, power: round ? 2 : 3};
+        this.shade.queue_repaint();
+        if (!this.pane)
+            return;
+        this.pane.place(x, y);
+        this.pane.shape({w: w, h: h, corner: corner, power: round ? 2.2 : 3, unit: s, dark: this.dark, gleam: 1,
+                         wide: sheet && !this.leaving_ ? 1.15 : 1, tiles: open > 0 ? this.tiles_(sheet, w / this.full.w, h / this.full.h) : [], tile_corner: CARD * 1.5 * s,
+                         clip: [0, 0, w, h]});
+    }
+
+    // where the cards are in the sheet, at the size it has now: on the screen they are a frame behind
+    tiles_(sheet, kx, ky) {
+        return this.pieces.map(p => {
+            let x = 0, y = 0;
+            for (let a = p; a && a !== sheet; a = a.get_parent()) {
+                x += a.x + a.translation_x;
+                y += a.y + a.translation_y;
+            }
+            return [x * kx, y * ky, p.width * kx, p.height * ky];
+        }).filter(t => t.every(v => Number.isFinite(v)) && t[2] > 1);
+    }
+
+    // the shadow round the glass; and the island itself where there is no glass
+    paintShade() {
+        let o = this.outline_, cr = this.shade.get_context(), [aw, ah] = this.shade.get_surface_size();
+        if (o) {
+            let room = SHADE * this.scale, strong = Glass.mistOf(null).shadow / 30 * (o.h > 60 * this.scale ? 1.5 : 1);
+            let path = down => {
+                let r = Math.min(o.corner, o.w / 2, o.h / 2), e = 2 / o.power;
+                cr.newSubPath();
+                for (let [cx, cy, sx, sy, back] of [[o.w - r, r, 1, -1, true], [o.w - r, o.h - r, 1, 1, false], [r, o.h - r, -1, 1, true], [r, r, -1, -1, false]])
+                    for (let i = 0; i <= 12; i++) {
+                        let t = Math.PI / 2 * (back ? 1 - i / 12 : i / 12);
+                        cr.lineTo(room + cx + sx * r * Math.pow(Math.max(0, Math.cos(t)), e), room + down + cy + sy * r * Math.pow(Math.max(0, Math.sin(t)), e));
+                    }
+                cr.closePath();
+            };
+            cr.setFillRule(1);
+            cr.rectangle(0, 0, aw, ah);
+            path(0);
+            cr.save();
+            cr.clip();
+            let reach = Math.round((o.h > 60 * this.scale ? 20 : 9) * this.scale);
+            for (let i = reach; i > 0; i -= 2) {
+                path(reach * 0.2);
+                cr.setLineWidth(2 * i);
+                cr.setSourceRGBA(0, 0, 0, 0.030 * (1 - i / (reach + 1)) * strong);
+                cr.stroke();
+            }
+            cr.restore();
+            if (!this.pane) {
+                path(0);
+                cr.setSourceRGBA(...rgb(this.colors.surface), 1);
+                cr.fill();
+            }
+        }
+        cr.$dispose();
+    }
+
+    // -- the pointer
+
+    zone() {
+        let p = this.place_ || {x: 0, y: 0, w: 0, h: 0}, m = this.area;
+        return this.tucked ? {x: p.x, width: p.w, y: m.y, height: 2} : {x: p.x, width: p.w, y: p.y, height: p.h};
+    }
+
+    watchZone() {
+        let [x, y] = global.get_pointer();
+        this.glance(x, y);
+        if (this.root && this.root.visible && !this.covered())
+            super.watchZone();
+    }
+
+    // -- the Dashboard
+
+    open() {
+        if (this.panel || !this.root)
+            return;
+        this.dropSheet();
+        let s = this.scale, bar = TABS * s, sheet = new St.Widget({reactive: false});
+        this.swipe = {sum: 0, at: 0, done: false};
+        this.opens++;
+        this.pictures = 0;
+        this.pieces = [];
+        this.width = this.panelWidth();
+        sheet.set_pivot_point(0, 0);
+        sheet.opacity = 0;
+        let row = new St.Widget({layout_manager: new Clutter.BinLayout()});
+        let tabs = this.tabRow(34 * s);
+        row.add_child(tabs);
+        sheet.add_child(row);
+        this.body = new St.Bin({x_fill: true, y_fill: true});
+        this.body.set_position(18 * s, bar + 2 * s);
+        sheet.add_child(this.body);
+        this.root.add_child(sheet);
+        this.panel = sheet;
+        this.parts = {bar: row, tabs: tabs, barH: bar, width: 0, height: 0, narrowest: tabs.get_preferred_width(-1)[1] + 40 * s};
+        this.showTab(this.tab);
+        this.fill();
+        this.away = 0;
+        this.every("watch", 50, () => {
+            let [x, y] = global.get_pointer(), r = this.place_, near = 6 * s;
+            let within = r => r && x >= r.x - near && x <= r.x + r.w + near && y >= this.area.y && y <= r.y + r.h + near;
+            if (within(r))
+                this.held = null;
+            this.away = within(r) || within(this.held) ? 0 : this.away + 1;
+            if (this.away > 2 || global.menuStackLength > 0)
+                this.close(false);
+        });
+        this.every("live", 1000, () => {        // only what has changed is drawn again
+            if (this.stamp() !== this.shown)
+                this.showTab(this.tab);
+            else
+                for (let tick of this.ticks)
+                    tick();
+        });
+    }
+
+    showTab(key, way) {
+        this.steadyAt = GLib.get_monotonic_time() + 260000;
+        super.showTab(key, way);
+        if (this.clock && !this.clock.is_playing())
+            this.clock.start();
+    }
+
+    resize(width, height) {
+        let parts = this.parts, s = this.scale;
+        width = Math.round(width);
+        height = Math.round(height);
+        if (!parts || parts.width === width && parts.height === height)
+            return;
+        if (parts.width)            // a smaller page: the pointer may be where the larger one was
+            this.held = Object.assign({}, this.place_);
+        parts.width = width;
+        parts.height = height;
+        this.full = {w: width, h: height + parts.barH};
+        this.panel.set_size(this.full.w, this.full.h);
+        parts.bar.set_size(width, parts.barH);
+        this.body.set_size(width - 36 * s, height - 20 * s);
+        this.aim(this.full.w, this.full.h);
+    }
+
+    close(at_once) {
+        for (let name of ["watch", "live", "tab"])
+            this.stop(name);
+        this.bars = null;
+        this.ticks = [];
+        if (!this.panel) {
+            if (at_once)
+                this.dropSheet();
+            return;
+        }
+        this.leaving_ = this.panel;
+        this.panel = this.body = this.parts = this.held = null;
+        this.dwell = 0;
+        if (at_once)
+            this.dropSheet();
+        if (this.gone || !this.root)
+            return;
+        this.syncSound();
+        this.aim(this.pillW, this.pillH, at_once);
+    }
+
+    dropSheet() {
+        let sheet = this.leaving_;
+        this.leaving_ = null;
+        if (!sheet)
+            return;
+        sheet.destroy();
+        this.pieces = [];
+        if (this.gone || !this.root)
+            return;
+        this.fill();
+        this.mood();
+    }
+}
+
+function init() {
+}
+
+// Halo has the Dashboard in its frame: the island waits until that is gone
+function look() {
+    let framed = global.settings.get_strv("enabled-extensions").includes("framedeck@macmint");
+    if (framed && island) {
+        island.disable();
+        island = null;
+    } else if (!framed && !island) {
+        island = new Island();
+        island.enable();
+    }
+}
+
+function enable() {
+    watching = global.settings.connect("changed::enabled-extensions", look);
+    look();
+}
+
+function disable() {
+    global.settings.disconnect(watching);
+    if (island)
+        island.disable();
+    island = null;
+}

@@ -5,7 +5,7 @@ import os, shutil, urllib.parse
 PRESETS = [("custom", "Horizon", "The menu bar runs across the top and the dock floats below", None),
            ("frame", "Halo", "One frame all round the screen, with the menu bar in it and a drop-down Dashboard", "framedeck")]
 # the Settings pages that mean nothing under a preset
-HIDDEN_PAGES = {"custom": ("dashboard",)}      # only Halo has a Dashboard
+HIDDEN_PAGES = {}
 
 
 def available(preset):

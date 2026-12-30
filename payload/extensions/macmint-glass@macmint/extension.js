@@ -7,12 +7,17 @@
 //                    with the picture the app paints next, so the two never part while they move.
 //                    enter: [x, y] the window swells out of this point of it (0 to 1) when it comes; leave: sinks back
 //                    gleam, tiles, tile_corner, clip: see glass.js; label: {x, y, w, h, alpha}: a small pane of its own
+//                    whole: with enter and leave, the window is faded as one with its glass
+//                    scene: {x, y, w, h, panes: [{x, y, w, h, corner, power}...]}: a small copy of the wallpaper with
+//                    glass on it, for MacMint Settings; clip then says which part of the window it may show in
 //   Hide(xid)
-//   Version          2: knows gleam, tiles and label
+//   Version          2: knows gleam, tiles and label; 3: whole and scene
 //   Resting          why there is no Liquid Glass now ("battery", "contrast"...), or "": the app then draws Solid
 const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
+const Main = imports.ui.main;
+const Meta = imports.gi.Meta;
 const {getCurrentExtension} = imports.ui.extension;
 const Glass = getCurrentExtension ? getCurrentExtension().imports.glass : require("./glass");       // Cinnamon 6.8, 6.6
 
@@ -35,7 +40,8 @@ class Window {
         this.signals = [];
         this.around = [];
         this.idle = this.late = 0;
-        this.actor = this.pane = this.tag = this.next = null;
+        this.actor = this.pane = this.tag = this.next = this.stand = null;
+        this.bits = [];
         this.watch = Gio.bus_watch_name_on_connection(Gio.DBus.session, sender, Gio.BusNameWatcherFlags.NONE, null,
                                                       () => service && service.forget(this.xid));      // the app has gone
     }
@@ -50,7 +56,8 @@ class Window {
         this.pane = new Glass.Pane("mist");
         this.actor.insert_child_at_index(this.pane.actor, 0);
         this.listen(this.signals, this.actor, "destroy", () => {
-            this.actor = this.pane = this.tag = null;   // the glass went with it
+            this.actor = this.pane = this.tag = this.stand = null;      // the glass went with it
+            this.bits = [];
             this.signals = [];
             this.drop(this.around);
         });
@@ -64,11 +71,14 @@ class Window {
         this.listen(this.signals, this.actor, "notify::visible", () => this.soon());
         this.fill();
         if (this.o && this.o.enter && this.actor.ease) {
-            this.pane.actor.opacity = 0;
+            this.entered = false;
+            this.pane.actor.opacity = this.o.whole ? 255 : 0;
+            if (this.o.whole)
+                this.actor.opacity = 0;
             if (this.actor.mapped)
                 this.enter();
             else            // what is not on the screen yet would jump to the end at once
-                this.listen(this.signals, this.actor, "notify::mapped", () => this.pane && this.pane.actor.opacity === 0 && this.enter());
+                this.listen(this.signals, this.actor, "notify::mapped", () => this.pane && !this.entered && this.enter());
         }
         return true;
     }
@@ -76,7 +86,15 @@ class Window {
     enter() {
         if (!this.o || !this.o.enter || !this.actor.mapped)
             return;
+        this.entered = true;
         this.actor.set_pivot_point(...this.o.enter);
+        if (this.o.whole) {         // it comes out of its corner in one piece, a touch past its size, and settles
+            this.actor.set_scale(0.84, 0.84);
+            this.actor.opacity = 0;
+            this.actor.ease({opacity: 255, delay: 30, duration: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            this.actor.ease({scale_x: 1, scale_y: 1, delay: 30, duration: 360, mode: Clutter.AnimationMode.EASE_OUT_BACK});
+            return;
+        }
         this.actor.set_scale(0.9, 0.9);
         this.actor.ease({scale_x: 1, scale_y: 1, duration: 300, mode: Clutter.AnimationMode.EASE_OUT_BACK});
         // the app fades its own picture, which the glass is not part of
@@ -116,9 +134,9 @@ class Window {
     rest() {
         this.o = this.next = null;
         this.drop(this.around);
-        for (let pane of [this.pane, this.tag])
-            if (pane)
-                pane.actor.visible = false;
+        for (let actor of [this.pane && this.pane.actor, this.tag && this.tag.actor, this.stand])
+            if (actor)
+                actor.visible = false;
     }
 
     apply() {
@@ -132,7 +150,11 @@ class Window {
             return;
         if (known && fresh)
             this.fill();
-        if (o.leave && !this.leaving && this.actor.ease) {
+        if (o.whole && !!o.leave !== !!this.leaving && this.actor.ease) {
+            let out = !!o.leave;
+            this.actor.ease({scale_x: out ? 0.9 : 1, scale_y: out ? 0.9 : 1, opacity: out ? 0 : 255, duration: 160,
+                             mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        } else if (o.leave && !this.leaving && this.actor.ease) {
             this.actor.ease({scale_x: 0.94, scale_y: 0.94, duration: 130, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
             this.pane.actor.ease({opacity: 0, duration: 120, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
         } else if (this.leaving && !o.leave && this.actor.ease) {        // opened again on its way out
@@ -147,6 +169,76 @@ class Window {
         if (this.pane.actor.visible)
             this.pane.shape(o);
         this.name(o);
+        this.scenery();
+    }
+
+    // where what the app paints begins in the window's actor: a title bar comes before it
+    offset() {
+        let w = this.actor.meta_window, frame = w.get_frame_rect();
+        try {
+            let client = w.frame_rect_to_client_rect(frame), buffer = w.get_buffer_rect();
+            return [client.x - buffer.x, client.y - buffer.y];
+        } catch (e) {
+            return [0, 0];
+        }
+    }
+
+    // a stand with a piece of the wallpaper, made small, and panes of glass over it
+    scenery() {
+        let s = this.o && this.o.scene;
+        if (this.stand)
+            this.stand.visible = !!s;
+        if (!s || !this.actor)
+            return;
+        if (!this.stand) {
+            this.stand = new Clutter.Actor();
+            this.wall = new Clutter.Actor({clip_to_allocation: true});
+            this.stand.add_child(this.wall);
+            this.actor.insert_child_at_index(this.stand, 0);
+            this.papers = null;
+        }
+        this.stand.set_position(...this.offset());
+        this.stand.set_clip(...(this.o.clip || [0, 0, this.actor.width, this.actor.height]));
+        this.wall.set_position(s.x, s.y);
+        this.wall.set_size(s.w, s.h);
+        // the wallpaper: Cinnamon's, and that of a program that puts a video there; not the icons on it
+        let papers = (global.get_background_actors ? global.get_background_actors() : [global.background_actor]).filter(a => a)
+            .concat(global.get_window_actors().filter(a => a.visible && a.meta_window && !/nemo/i.test(a.meta_window.get_wm_class() || "") &&
+                                                           a.meta_window.get_window_type() === Meta.WindowType.DESKTOP));
+        if (!this.papers || papers.length !== this.papers.length || papers.some((a, i) => a !== this.papers[i])) {
+            this.papers = papers;
+            this.wall.destroy_all_children();
+            for (let paper of papers) {
+                let copy = new Clutter.Clone({source: paper}), id = paper.connect("destroy", () => {
+                    copy.from = null;
+                    copy.destroy();
+                    this.papers = null;
+                });
+                copy.from = paper;
+                copy.connect("destroy", () => copy.from && copy.from.disconnect(id));
+                this.wall.add_child(copy);
+            }
+        }
+        let m = Main.layoutManager.primaryMonitor, k = Math.max(s.w / m.width, s.h / m.height);
+        for (let copy of this.wall.get_children()) {
+            copy.set_scale(k, k);
+            copy.set_position((copy.from.x - m.x) * k - (m.width * k - s.w) / 2, (copy.from.y - m.y) * k - (m.height * k - s.h) / 2);
+        }
+        while (this.bits.length < s.panes.length) {
+            let pane = new Glass.Pane("mist");
+            this.stand.add_child(pane.actor);
+            pane.fill([this.wall]);
+            this.bits.push(pane);
+        }
+        this.bits.forEach((pane, i) => {
+            let p = s.panes[i];
+            pane.actor.visible = !!p;
+            if (!p)
+                return;
+            pane.actor.set_position(p.x, p.y);
+            pane.place(p.x, p.y);
+            pane.shape({w: p.w, h: p.h, corner: p.corner, power: p.power, unit: this.o.unit, dark: this.o.dark, mist: this.o.mist, gleam: 1});
+        });
     }
 
     // the name over a dock's icon, on a drop of the same glass
@@ -201,6 +293,7 @@ class Window {
             if (pane)
                 pane.fill(desktops.filter(a => a).concat(below));
         this.place();
+        this.scenery();
     }
 
     soon() {
@@ -227,7 +320,10 @@ class Window {
         for (let pane of [this.pane, this.tag])
             if (pane)
                 pane.destroy();
-        this.actor = this.pane = this.tag = null;
+        if (this.stand)
+            this.stand.destroy();
+        this.bits = [];
+        this.actor = this.pane = this.tag = this.stand = null;
     }
 }
 
@@ -280,7 +376,7 @@ class Service {
     }
 
     get Version() {
-        return 2;
+        return 3;
     }
 
     told() {

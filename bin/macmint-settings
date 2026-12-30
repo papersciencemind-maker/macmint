@@ -583,10 +583,13 @@ def draw_preset(key):
     return draw
 
 
-class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_ui.DeskletsPage, Gtk.Window):
+class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_ui.DeskletsPage, mmglass_ui.GlassPage, Gtk.Window):
     def __init__(self):
         super().__init__(title="MacMint Settings")
         self.get_style_context().add_class("mm-win")
+        see_through = Gdk.Screen.get_default().get_rgba_visual()
+        if see_through is not None and Gdk.Screen.get_default().is_composited():
+            self.set_visual(see_through)            # for the preview on the Liquid Glass page
         w0, h0 = 900, 720
         try:
             ws = json.load(open(WINCFG)); w0, h0 = int(ws["w"]), int(ws["h"])
@@ -635,6 +638,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                  ("windows", "Windows", "focus-windows-symbolic", 4, lambda: self.box_windows, "Appearance"),
                  ("icons", "Icons and fonts", "preferences-desktop-font-symbolic", 3, self.page_fonts, "Appearance"),
                  ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", 2, self.page_wallpaper, "Appearance"),
+                 ("glass", "Liquid Glass", "weather-fog-symbolic", 2, self.page_glass, "Appearance"),
                  ("login", "Lock screen", "system-lock-screen-symbolic", 4, self.page_login, "Appearance"),
                  ("menubar", "Menu bar", "view-list-symbolic", 1, self.page_menubar, "Bars and menus"),
                  ("menus", "Menus", "open-menu-symbolic", 5, self.page_menus, "Bars and menus"),
@@ -723,7 +727,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.side.select_row(row or self.side.get_row_at_index(0))
 
     INSTANT = ("login", "dashboard", "desktop", "shortcuts", "touchpad")      # nothing there waits for Apply
-    NO_APPLY = INSTANT + ("restore", "updates")
+    NO_APPLY = INSTANT + ("glass", "restore", "updates")
 
     def foot_sync(self, *_):
         """Apply is there where it does something: also on the other pages while a change waits for it."""
@@ -1022,7 +1026,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 sep = Gtk.Separator(); sep.set_no_show_all(True)
                 into.pack_start(sep, False, False, 0)
             into.pack_start(r, False, False, 0)
-            r._card, r._shown = c, True
+            r._card, r._shown = c, getattr(r, "_shown", True)
             c._items.append((sep, r))
         if keep < len(rows):
             rev = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=200)
@@ -1952,7 +1956,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             pass
 
     def bars_section(self, box):
-        """The music bars on the desktop: FrameDeck draws them, so they belong to Halo."""
+        """The music bars on the desktop: FrameDeck draws them, in Halo's frame or with the island."""
         now = self.board_read()
         self.board_switch = Gtk.Switch(active=now["visualizer"])
         self.board_switch.connect("notify::active", lambda sw, _p: sw.get_active() != self.board_read()["visualizer"]
@@ -2020,14 +2024,31 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.board_monitor = Gio.File.new_for_path(self.board_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.board_monitor.connect("changed", lambda *_: self.board_switch.set_active(self.board_read()["visualizer"]))
 
-    # ------------------------------------------------------------------ Dashboard (Halo only)
+    # ------------------------------------------------------------------ Dashboard (in Halo's frame, or an island without it)
     def page_dashboard(self):
         box = self.page("Dashboard")
+        switch = Gtk.Switch(active=mmglass_ui.island(), valign=Gtk.Align.CENTER)
+        switch.connect("notify::active", lambda w, _p: w.get_active() != mmglass_ui.island() and mmglass_ui.set_island(w.get_active()))
+        alone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(alone, False, False, 0)
+        self.card(alone, [self.row("Island in the menu bar", switch,
+                                   "Liquid Glass where the title is: the title, the music, or a cat's eyes on an empty desktop. "
+                                   "Rest the pointer on it for the Dashboard. The music bars are on the Desktop page")])
         what = Gtk.Label(label="Name your own tabs and put on them what you like: pictures, calendar, music, notes", xalign=0, wrap=True)
         what.get_style_context().add_class("mm-sub"); box.pack_start(what, False, False, 0)
         self.board_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         box.pack_start(self.board_list, False, False, 0)
         self.board_fill()
+
+        def with_dashboard():
+            on = mmglass_ui.island()
+            switch.set_active(on)
+            self.vis(alone, not self.framed())
+            for part in (what, self.board_list):
+                self.vis(part, on or self.framed())
+        self.resyncs.append(with_dashboard)
+        self.island_watch = Gio.Settings.new("org.cinnamon")
+        self.island_watch.connect("changed::enabled-extensions", lambda *_: [sync() for sync in self.resyncs])
+        self.island_watch.get_strv("enabled-extensions")        # changes are only told for keys that have been read
         return box
 
     def board_change(self, edit, rebuild=True, undo=False):
@@ -2963,7 +2984,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.row("Opening animation", self.l_anim, "The menu fades and grows in, and apps further down follow · off: everything is there at once"),
                 self.row("Try it", show, "Right-click an app in it to pin or unpin")]
         self.unframed_rows += [rows[3], rows[5]]
-        self.l_mist = mmglass_ui.clean(now["mist"])
+        self.l_mist = {**mmglass_ui.clean(now["mist"]), **{k: v for k, v in now["mist"].items() if k in ("follow", "seen")}}
 
         def mist_changed(values):
             self.l_mist = values
@@ -2982,7 +3003,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             self.vis(rows[5], own and self.get_llook() == "matte")
             self.vis(rows[6], own and self.get_llook() not in ("matte", "mist"))
             for r in mist_first + mist_more:
-                self.vis(r, own and self.get_llook() == "mist")
+                self.vis(r, own and self.get_llook() == "mist" and mmglass_ui.wanted(r))
             for r in rows[7:9]:
                 self.vis(r, own and self.get_llook() == "portal")
             for r in rows[9:11]:

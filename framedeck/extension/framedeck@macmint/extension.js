@@ -109,8 +109,15 @@ function say(words, ...values) {
 
 let shell = null;
 
+// a colour is "#rrggbb"; without the frame (macmint-island) some let the glass through: "rgba(r,g,b,a)"
 function rgb(hex) {
+    if (hex.startsWith("rgba"))
+        return hex.slice(5, -1).split(",").slice(0, 3).map(v => Number(v) / 255);
     return [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255);
+}
+
+function ink(cr, color, strength) {
+    cr.setSourceRGBA(...rgb(color), strength * (color.startsWith("rgba") ? Number(color.slice(5, -1).split(",")[3]) : 1));
 }
 
 // Corners as everywhere in MacMint: a squircle (superellipse) reaching 1.5 times the radius, or a plain circle.
@@ -175,7 +182,7 @@ function backed(child, colorOf, shapeOf) {
         let [w, h] = area.get_surface_size();
         let color = colorOf();
         if (color) {
-            cr.setSourceRGBA(...rgb(color), 1);
+            ink(cr, color, 1);
             roundedPath(cr, w, h, shapeOf());
             cr.fill();
         }
@@ -554,9 +561,9 @@ class Shell {
         this.dropVisualizer();
         if (this.board.visualizer && have("parec")) {
             let m = this.area, s = this.scale, board = this.board;
-            let [top, bottomSide] = this.thickness();
+            let [top, bottomSide] = this.thickness(), edge = this.edge();
             let round = Math.min(this.corners.radius, 25) * s, depth = board.visualizer_height * s;
-            let x0 = m.x + EDGE * s, x1 = m.x + m.width - EDGE * s, y0 = m.y + top, y1 = m.y + m.height - bottomSide;
+            let x0 = m.x + edge, x1 = m.x + m.width - edge, y0 = m.y + top, y1 = m.y + m.height - bottomSide;
             let across = x1 - x0 - 2 * round, down = y1 - y0 - 2 * round;
             let ring = Math.min(board.visualizer_size * s + 2 * depth, y1 - y0, x1 - x0);
             let places = {bottom: [x0 + round, y1 - depth, across, depth], top: [x0 + round, y0, across, depth],
@@ -582,6 +589,11 @@ class Shell {
             this.placeVisualizer();
         }
         this.watchVisualizer();
+    }
+
+    // how thick the frame's sides are
+    edge() {
+        return EDGE * this.scale;
     }
 
     dropVisualizer() {
@@ -696,7 +708,7 @@ class Shell {
                 let level = this.loudness(levels, (i / n + 0.5) % 1);       // low notes at the bottom
                 let dx = Math.cos(angle), dy = Math.sin(angle), tall = Math.max(thick, level * reach);
                 let end = Math.max(cap + 0.1, tall - cap);
-                cr.setSourceRGBA(...rgb(this.barColour()), 1);      // how see-through is the slider's business
+                ink(cr, this.barColour(), 1);      // how see-through is the slider's business
                 cr.moveTo(w / 2 + dx * (inner + cap), h / 2 + dy * (inner + cap));
                 cr.lineTo(w / 2 + dx * (inner + end), h / 2 + dy * (inner + end));
                 cr.stroke();
@@ -1480,13 +1492,13 @@ class Shell {
                 cr.translate(flipX < 0 ? w : 0, flipY < 0 ? h : 0);
                 cr.scale(flipX, flipY);
                 let curve = inset => quarter(shape.p).map(([c, s]) => [w - (w - inset) * c, h - (h - inset) * s]);
-                cr.setSourceRGBA(...rgb(c.surface), 1);
+                ink(cr, c.surface, 1);
                 cr.moveTo(0, 0);
                 for (let [px, py] of curve(0))
                     cr.lineTo(px, py);
                 cr.closePath();
                 cr.fill();
-                cr.setSourceRGBA(...rgb(c.soft), 1);
+                ink(cr, c.soft, 1);
                 cr.setLineWidth(1);
                 let line = curve(0.5);
                 cr.moveTo(...line[0]);
@@ -1614,9 +1626,9 @@ class Shell {
             let [w, h] = shape.get_surface_size(), out = Math.min(h, h + slide.translation_y);
             if (out > 1) {
                 hangingEdge(cr, edgeShape, fillet, 0, w - 2 * fillet, out);
-                cr.setSourceRGBA(...rgb(c.surface), 1);
+                ink(cr, c.surface, 1);
                 cr.fillPreserve();
-                cr.setSourceRGBA(...rgb(c.soft), 1);
+                ink(cr, c.soft, 1);
                 cr.setLineWidth(1);
                 cr.stroke();
             }
@@ -1635,45 +1647,7 @@ class Shell {
         let bar = new St.Widget({style: "background-color: " + c.surface + ";", layout_manager: new Clutter.BinLayout()});
         bar.set_position(fillet, 0);
         bar.set_size(width, barH);
-        let tabs = new St.BoxLayout({style: "spacing: 6px;", x_align: Clutter.ActorAlign.CENTER, x_expand: true,
-                                     y_align: Clutter.ActorAlign.CENTER, y_expand: true});
-        this.tabButtons = [];
-        pickLanguage();
-        if (this.tab >= this.board.pages.length)
-            this.tab = 0;
-        let born = GLib.get_monotonic_time();
-        let pad = Math.max(1, Math.min(6, Math.floor((barH / s - 24) / 2)));
-        this.board.pages.forEach((page, key) => {
-            let inner = new St.BoxLayout({style: "spacing: 6px;"});
-            let ink = () => this.tab === key ? c.on_accent : c.text;
-            let symbol = MARKS[page.cards[0].type] || "view-app-grid-symbolic";
-            let name = STANDARD.indexOf(page.name) < 0 ? page.name : say(page.name);      // one the user typed stays as it is
-            let mark = icon(symbol, 14, ink()), words = text(name, ink(), 9.5, true);
-            mark.y_align = words.y_align = Clutter.ActorAlign.CENTER;
-            inner.add_child(mark);
-            inner.add_child(words);
-            let b = button(inner, `padding: ${pad}px 18px;`, () => this.showTab(key));
-            // resting on a tab picks it; one that appears under a resting pointer does not
-            b.connect("enter-event", () => {
-                if (GLib.get_monotonic_time() - born > 450000)
-                    this.later("tab", 130, () => b.hover && this.showTab(key));
-                return Clutter.EVENT_PROPAGATE;
-            });
-            let holder = backed(b, () => this.tab === key ? c.accent : null, () => this.shape(14));
-            holder.ink = () => {
-                mark.set_style("color: " + ink() + ";");
-                words.set_style(`color: ${ink()}; font-size: 9.5pt; font-weight: bold;`);
-            };
-            tabs.add_child(holder);
-            this.tabButtons.push(holder);
-        });
-        if (have("macmint-settings")) {
-            let gear = button(icon("emblem-system-symbolic", 14, c.dim), `padding: ${pad}px 8px;`, () => {
-                this.close(true);
-                spawn("macmint-settings --dashboard");
-            });
-            tabs.add_child(gear);
-        }
+        let tabs = this.tabRow(barH);
         bar.add_child(tabs);
         panel.add_child(bar);
         this.parts.bar = bar;
@@ -1720,6 +1694,52 @@ class Shell {
                 for (let tick of this.ticks)
                     tick();
         });
+    }
+
+    // the names of the pages, and the way to their settings
+    tabRow(barH) {
+        let c = this.colors, s = this.scale;
+        let tabs = new St.BoxLayout({style: "spacing: 6px;", x_align: Clutter.ActorAlign.CENTER, x_expand: true,
+                                     y_align: Clutter.ActorAlign.CENTER, y_expand: true});
+        this.tabButtons = [];
+        pickLanguage();
+        if (this.tab >= this.board.pages.length)
+            this.tab = 0;
+        let born = GLib.get_monotonic_time(), at = global.get_pointer();
+        let pad = Math.max(1, Math.min(6, Math.floor((barH / s - 24) / 2)));
+        this.board.pages.forEach((page, key) => {
+            let inner = new St.BoxLayout({style: "spacing: 6px;"});
+            let ink = () => this.tab === key ? c.on_accent : c.text;
+            let symbol = MARKS[page.cards[0].type] || "view-app-grid-symbolic";
+            let name = STANDARD.indexOf(page.name) < 0 ? page.name : say(page.name);      // one the user typed stays as it is
+            let mark = icon(symbol, 14, ink()), words = text(name, ink(), 9.5, true);
+            mark.y_align = words.y_align = Clutter.ActorAlign.CENTER;
+            inner.add_child(mark);
+            inner.add_child(words);
+            let b = button(inner, `padding: ${pad}px 18px;`, () => this.showTab(key));
+            // resting on a tab picks it; one that appears under a resting pointer does not
+            b.connect("enter-event", () => {
+                let [x, y] = global.get_pointer();
+                if (GLib.get_monotonic_time() - born > 450000 && Math.hypot(x - at[0], y - at[1]) > 4)
+                    this.later("tab", 130, () => b.hover && this.showTab(key));
+                return Clutter.EVENT_PROPAGATE;
+            });
+            let holder = backed(b, () => this.tab === key ? c.accent : null, () => this.shape(14));
+            holder.ink = () => {
+                mark.set_style("color: " + ink() + ";");
+                words.set_style(`color: ${ink()}; font-size: 9.5pt; font-weight: bold;`);
+            };
+            tabs.add_child(holder);
+            this.tabButtons.push(holder);
+        });
+        if (have("macmint-settings")) {
+            let gear = button(icon("emblem-system-symbolic", 14, c.dim), `padding: ${pad}px 8px;`, () => {
+                this.close(true);
+                spawn("macmint-settings --dashboard");
+            });
+            tabs.add_child(gear);
+        }
+        return tabs;
     }
 
     close(at_once) {
@@ -2207,7 +2227,7 @@ class Shell {
                 Gdk.cairo_set_source_pixbuf(cr, shot, (w - shot.get_width()) / 2, (h - shot.get_height()) / 2);
                 cr.paintWithAlpha(strength);
             } else {
-                cr.setSourceRGBA(...rgb(colorOf()), 1);
+                ink(cr, colorOf(), 1);
                 cr.fill();
             }
             cr.$dispose();
@@ -2296,14 +2316,14 @@ class Shell {
             let [w, h] = area.get_surface_size();
             let x = w / 2, y = h / 2, r = w / 2 - 1;
             let disc = (radius, color, alpha) => {
-                cr.setSourceRGBA(...rgb(color), alpha);
+                ink(cr, color, alpha);
                 cr.arc(x, y, radius, 0, 2 * Math.PI);
                 cr.fill();
             };
             disc(r, c.soft, 1);
             cr.setLineWidth(1);
             for (let k = 0.9; k > 0.45; k -= 0.09) {
-                cr.setSourceRGBA(...rgb(c.text), 0.08);
+                ink(cr, c.text, 0.08);
                 cr.arc(x, y, r * k, 0, 2 * Math.PI);
                 cr.stroke();
             }
@@ -2440,7 +2460,7 @@ class Shell {
             for (let i = 0; i < n; i++) {
                 let level = this.levels[i < BANDS ? BANDS - 1 - i : i - BANDS];     // low notes in the middle
                 let tall = Math.max(0.5, level * (h - thick));
-                cr.setSourceRGBA(...rgb(c.accent), 0.45 + 0.55 * level);
+                ink(cr, c.accent, 0.45 + 0.55 * level);
                 cr.moveTo(gap * (i + 0.5), (h - tall) / 2);
                 cr.lineTo(gap * (i + 0.5), (h + tall) / 2);
                 cr.stroke();
@@ -2461,7 +2481,7 @@ class Shell {
                 for (let [share, color] of [[1, c.soft], [at, c.accent]]) {
                     if (!share)
                         continue;
-                    cr.setSourceRGBA(...rgb(color), 1);
+                    ink(cr, color, 1);
                     cr.moveTo(h / 2, h / 2);
                     cr.lineTo(h / 2 + (w - h) * share, h / 2);
                     cr.stroke();
@@ -2695,10 +2715,10 @@ class Shell {
             let from = 0.75 * Math.PI, sweep = 1.5 * Math.PI;
             cr.setLineWidth(10 * this.scale);
             cr.setLineCap(1);
-            cr.setSourceRGBA(...rgb(c.soft), 1);
+            ink(cr, c.soft, 1);
             cr.arc(w / 2, w / 2, w / 2 - 10 * this.scale, from, from + sweep);
             cr.stroke();
-            cr.setSourceRGBA(...rgb(c.accent), 1);
+            ink(cr, c.accent, 1);
             cr.arc(w / 2, w / 2, w / 2 - 10 * this.scale, from, from + sweep * Math.min(1, Math.max(0.01, share)));
             cr.stroke();
             cr.$dispose();
@@ -2769,7 +2789,7 @@ class Shell {
             cr.setLineWidth(h);
             cr.setLineCap(1);
             for (let [part, color] of [[1, c.soft], [Math.max(0.02, Math.min(1, area.share)), c.accent]]) {
-                cr.setSourceRGBA(...rgb(color), 1);
+                ink(cr, color, 1);
                 cr.moveTo(h / 2, h / 2);
                 cr.lineTo(h / 2 + (w - h) * part, h / 2);
                 cr.stroke();
@@ -3074,7 +3094,7 @@ class Toasts {
                 hangingEdge(cr, shape, fillet, 0, width, out, fillet + width);
                 cr.lineTo(fillet + width, 0);
                 cr.closePath();
-                cr.setSourceRGBA(...rgb(c.surface), 1);
+                ink(cr, c.surface, 1);
                 cr.fill();
             }
             cr.$dispose();
@@ -3275,3 +3295,6 @@ function disable() {
     }
     shell = null;
 }
+
+// for macmint-island, which shows the same dashboard without the frame: this file is its shell.js
+var parts = {Shell, say, icon, text, button, rgb, ink, readText, have, spawn, pickLanguage: () => pickLanguage()};

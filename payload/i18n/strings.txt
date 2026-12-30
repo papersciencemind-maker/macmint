@@ -6413,3 +6413,93 @@ Dùng cho mọi desklet
 すべてのデスクレットに使う
 用于所有小部件
 모든 데스크릿에 사용
+
+Follow MacMint
+Theo MacMint
+MacMint に合わせる
+跟随 MacMint
+MacMint 따르기
+
+The look set on the Liquid Glass page · off: settings of its own
+Kiểu đặt ở trang Kính lỏng · tắt: có thông số riêng
+リキッドグラスのページで決めた見た目 · オフ：独自の設定
+使用液态玻璃页的外观 · 关闭：使用自己的设置
+리퀴드 글라스 페이지에서 정한 모양 · 끔: 따로 설정
+
+One look for everything of Liquid Glass: the desklets, the app menu, WaveDock, GlassDeck and Media Deck
+Một kiểu chung cho mọi thứ dùng kính lỏng: desklet, menu ứng dụng, WaveDock, GlassDeck và Media Deck
+リキッドグラス全体の見た目：デスクレット、アプリメニュー、WaveDock、GlassDeck、Media Deck
+液态玻璃的统一外观：小部件、应用菜单、WaveDock、GlassDeck 和 Media Deck
+모든 리퀴드 글라스의 공통 모양: 데스크릿, 앱 메뉴, WaveDock, GlassDeck, Media Deck
+
+Sunny
+Trời nắng
+晴れ
+晴
+맑음
+
+Apply to all
+Áp dụng cho tất cả
+すべてに適用
+应用到全部
+모두에 적용
+
+For what follows MacMint
+Cho những gì đang theo MacMint
+MacMint に合わせているものに
+用于跟随 MacMint 的项目
+MacMint를 따르는 항목에
+
+What has settings of its own follows MacMint again
+Những gì có thông số riêng sẽ theo lại MacMint
+独自の設定を持つものも再び MacMint に合わせます
+有自己设置的项目也重新跟随 MacMint
+따로 설정한 항목도 다시 MacMint를 따릅니다
+
+Not saved yet
+Chưa lưu
+まだ保存していません
+尚未保存
+아직 저장 안 됨
+
+follows
+đang theo
+合わせている
+跟随
+따름
+
+own settings
+thông số riêng
+独自の設定
+独立设置
+따로 설정
+
+Nothing uses Liquid Glass now
+Hiện chưa có gì dùng kính lỏng
+リキッドグラスを使うものはありません
+目前没有使用液态玻璃的项目
+지금 리퀴드 글라스를 쓰는 항목이 없습니다
+
+Desklet
+Desklet
+デスクレット
+小部件
+데스크릿
+
+Island
+Đảo nhỏ
+アイランド
+灵动岛
+아일랜드
+
+Island in the menu bar
+Đảo nhỏ trên thanh menu
+メニューバーのアイランド
+菜单栏上的小岛
+메뉴 막대의 아일랜드
+
+Liquid Glass where the title is: the title, the music, or a cat's eyes on an empty desktop. Rest the pointer on it for the Dashboard. The music bars are on the Desktop page
+Kính lỏng ở chỗ tiêu đề: hiện tiêu đề, nhạc, hoặc đôi mắt mèo khi màn hình trống. Rê chuột vào để mở Dashboard. Thanh nhạc nằm ở trang Desktop
+タイトルの場所のリキッドグラス：タイトル、音楽、何もないデスクトップでは猫の目。ポインターを置くとダッシュボードが開きます。音楽バーは「デスクトップ」のページにあります
+标题处的液态玻璃：显示标题、音乐，空桌面时是一双猫眼。指针停在上面会打开仪表板。音乐条在“桌面”页
+제목 자리의 리퀴드 글라스: 제목, 음악, 빈 바탕화면에서는 고양이 눈. 포인터를 올리면 대시보드가 열립니다. 음악 막대는 바탕화면 페이지에 있습니다

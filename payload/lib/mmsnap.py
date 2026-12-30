@@ -21,7 +21,7 @@ SHELF = AUTOSTART % "macmint-shelf"
 OWN = [".config/macmint/" + f for f in (
     "config.json", "panelbg.json", "panel-buttons", "menubar.json", "tilegap.json", "popups.json", "launcher.json",
     "window-buttons.json", "window-buttons.css", "desklets.json", "edges.json", "lockscreen.json", "livewall.json",
-    "shelf.json", "rc-extra.json")] + [".config/framedeck/dashboard.json", SHELF]
+    "shelf.json", "rc-extra.json", "glass.json")] + [".config/framedeck/dashboard.json", SHELF]
 KEPT = OWN + [".config/wavedock", ".config/glassdeck/config.json", SPICES, ".config/media-deck/config.json",
               ".config/gtk-3.0/gtk.css", ".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini"] + \
     [AUTOSTART % a for a in APPS]

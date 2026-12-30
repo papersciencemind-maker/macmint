@@ -1,0 +1,7 @@
+{
+    "uuid": "macmint-island@macmint",
+    "name": "MacMint Island",
+    "description": "A small island of Liquid Glass in the middle of the menu bar: the window's title, the music, or a cat's eyes. Resting the pointer on it opens the Dashboard.",
+    "version": "1.0.0",
+    "cinnamon-version": ["6.4", "6.6", "6.8"]
+}

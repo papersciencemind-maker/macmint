@@ -244,7 +244,12 @@ MyExtension.prototype = {
 			bar.foot = new St.DrawingArea({ reactive: false });
 			panel.actor.get_parent().insert_child_below(bar.foot, panel.actor);
 			bar.foot.connect("repaint", () => this._mm_islands_foot(bar));
-			bar.vis = panel.actor.connect("notify::visible", () => { area.visible = bar.foot.visible = panel.actor.visible; this._mm_islands_sides(bar); });
+			bar.see = () => {   // out of the way of a full-screen window, as the bar is
+				area.visible = bar.foot.visible = panel.actor.visible && !global.display.get_monitor_in_fullscreen(panel.monitorIndex);
+				this._mm_islands_sides(bar);
+			};
+			bar.vis = panel.actor.connect("notify::visible", bar.see);
+			bar.see();
 			area.connect("repaint", () => this._mm_islands_paint(bar));
 			bar.slide = panel.actor.connect("notify::y", () => this._mm_islands_place(bar));   // auto-hide: move with the bar
 			s.bars.push(bar);
@@ -256,6 +261,7 @@ MyExtension.prototype = {
 		s.ids = [[global.display, "notify::focus-window"], [global.window_manager, "minimize"], [global.window_manager, "unminimize"],
 		         [global.window_manager, "size-change"], [global.window_manager, "destroy"], [global.window_manager, "switch-workspace"]]
 			.map(([o, sig]) => [o, o.connect(sig, soon)]);
+		s.ids.push([global.display, global.display.connect("in-fullscreen-changed", () => s.bars.forEach(bar => bar.see()))]);
 		s.poll = Mainloop.timeout_add(120, () => { this._mm_islands_measure(); return true; });
 		this._mm_islands_measure();
 	},

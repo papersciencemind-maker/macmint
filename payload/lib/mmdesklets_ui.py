@@ -132,11 +132,12 @@ class DeskletsPage:
         self.bars_section(parts["bars"])
         bar.show_all(); bar.set_no_show_all(True)
 
-        def only_halo():                     # FrameDeck draws the bars, so another theme has the desklets alone
-            bar.set_visible(self.framed())
-            if not self.framed():
+        def with_dashboard():                # what has the Dashboard draws the bars: Halo, or the island
+            on = self.framed() or mmglass_ui.island()
+            bar.set_visible(on)
+            if not on:
                 buttons["desklets"].set_active(True)
-        self.resyncs.append(only_halo)
+        self.resyncs.append(with_dashboard)
         box = parts["desklets"]
         install_desklet()
         restart = Gtk.Button(label="Restart Cinnamon"); restart.get_style_context().add_class("suggested-action")

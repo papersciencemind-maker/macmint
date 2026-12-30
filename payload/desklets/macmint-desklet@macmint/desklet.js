@@ -123,51 +123,6 @@ function shapePath(cr, x, y, w, h, radius, squircle) {
     cr.closePath();
 }
 
-// how bright is the wallpaper under a rectangle of the screen (0..1), or null when it cannot be told
-let picture = null;         // [path, time written, pixbuf]
-function brightness(x, y, w, h) {
-    try {
-        let source = Gio.SettingsSchemaSource.get_default().lookup("org.cinnamon.desktop.background", true);
-        if (!source)
-            return null;
-        let settings = new Gio.Settings({schema_id: "org.cinnamon.desktop.background"});
-        let option = settings.get_string("picture-options"), uri = "";
-        if (source.has_key("picture-uri-list")) {          // Cinnamon 6.8
-            let listed = settings.get_value("picture-uri-list").recursiveUnpack();
-            uri = listed.length ? String(listed[0]["picture-uri"] || listed[0].uri || "") : "";
-        }
-        uri = uri || settings.get_string("picture-uri");
-        if (option === "none" || !uri.startsWith("file://"))
-            return null;
-        let path = decodeURIComponent(uri.slice(7));
-        let info = Gio.File.new_for_path(path).query_info("time::modified", Gio.FileQueryInfoFlags.NONE, null);
-        let written = info.get_attribute_uint64("time::modified");
-        if (!picture || picture[0] !== path || picture[1] !== written)
-            picture = [path, written, GdkPixbuf.Pixbuf.new_from_file_at_size(path, 640, 640)];
-        let pb = picture[2], pw = pb.get_width(), ph = pb.get_height();
-        let monitor = global.display.get_monitor_geometry(global.display.get_primary_monitor());
-        let k = option === "centered" ? 1 : option === "scaled" ? Math.min(monitor.width / pw, monitor.height / ph)
-                                                                : Math.max(monitor.width / pw, monitor.height / ph);
-        let left = (monitor.width - pw * k) / 2, top = (monitor.height - ph * k) / 2;
-        let data = pb.get_pixels(), stride = pb.get_rowstride(), n = pb.get_n_channels(), total = 0, count = 0;
-        for (let j = 0; j < 8; j++) {
-            for (let i = 0; i < 16; i++) {
-                let u = Math.floor((x - monitor.x + w * (i + 0.5) / 16 - left) / k);
-                let v = Math.floor((y - monitor.y + h * (j + 0.5) / 8 - top) / k);
-                if (u >= 0 && u < pw && v >= 0 && v < ph) {
-                    let o = v * stride + u * n;
-                    total += 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2];
-                    count++;
-                }
-            }
-        }
-        return count ? total / count / 255 : null;
-    } catch (e) {
-        global.logError(e);
-        return null;
-    }
-}
-
 // EXIF orientation 5 to 8: a camera held upright writes the picture lying down
 function turnedSideways(path) {
     if (!/\.jpe?g$/i.test(path))
@@ -448,9 +403,15 @@ class MacMintDesklet extends Desklet.Desklet {
                 first.actor.visible = this.type === "photo";
         });
         ALL.add(this);
-        this.rest = new Glass.Rest(() => {
-            if (!this.gone && this.o.look === "mist")
+        this.rest = new Glass.Rest(another => {
+            if (this.gone || this.o.look !== "mist")
+                return;
+            if (another && this.pane && this.look === "mist") {     // MacMint's own look of Liquid Glass, saved in Settings
+                this.sizePane(this.corner());
+                this.back.queue_repaint();
+            } else {
                 this.build();
+            }
         });
         this.build();
         if (this._draggable)
@@ -648,7 +609,7 @@ class MacMintDesklet extends Desklet.Desklet {
     darkBehind() {
         let c = this.c;
         let [x, y] = this.actor.get_position();
-        let behind = brightness(x + this.edge(), y + this.edge(), this.px(this.w), this.px(this.h));
+        let behind = Glass.brightness(x + this.edge(), y + this.edge(), this.px(this.w), this.px(this.h));
         if (behind === null)
             return c.dark;
         if (this.look === "mist")

@@ -95,7 +95,10 @@ D
 # the Halo theme's shell, FrameDeck
 FRAMEDECK="$HERE/framedeck"
 mkdir -p "$P/usr/share/cinnamon/extensions" "$P/usr/bin"
-cp -r "$FRAMEDECK/extension/framedeck@macmint" "$P/usr/share/cinnamon/extensions/"
+cp -r "$FRAMEDECK/extension/"*@macmint "$P/usr/share/cinnamon/extensions/"
+# the island is the same Dashboard without the frame: it brings FrameDeck's code and the glass along
+cp "$FRAMEDECK/extension/framedeck@macmint/extension.js" "$P/usr/share/cinnamon/extensions/macmint-island@macmint/shell.js"
+cp "$HERE/payload/desklets/macmint-desklet@macmint/glass.js" "$P/usr/share/cinnamon/extensions/macmint-island@macmint/glass.js"
 install -m755 "$FRAMEDECK/bin/framedeck" "$P/usr/bin/framedeck"
 cat > "$P/DEBIAN/control" <<D
 Package: macmint
@@ -125,5 +128,6 @@ cat > "$P/usr/share/doc/macmint/copyright" <<D
 MacMint is free software: GNU General Public License, version 3 (/usr/share/common-licenses/GPL-3).
 The work of others it carries, and the license of each: NOTICE.md in this folder.
 D
+find "$P" -name __pycache__ -prune -exec rm -r {} +
 fakeroot dpkg-deb --build "$P" "$HERE/dist/macmint_${VER}_all.deb" >/dev/null
 echo "built $HERE/dist/macmint_${VER}_all.deb"
