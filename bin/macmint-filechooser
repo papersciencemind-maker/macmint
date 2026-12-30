@@ -4,12 +4,13 @@
   macmint-filechooser on|off|status     use it for programs that ask the desktop for a file, or go back to the system's
   macmint-filechooser --service         answer those programs (started by D-Bus, ends by itself)
   macmint-filechooser --thumbnails DIR  make the missing thumbnails of a folder; prints "PATH<tab>THUMBNAIL"
+  macmint-filechooser --picture FILE    make a big picture of a document or a video; prints where it is
 
 Programs such as Chrome do not draw a file chooser of their own; they ask the desktop's portal, and that asks a backend.
 This is one, for files only. The chooser itself is GTK 4's, which can lay files out as pictures, but shows only
 thumbnails that exist already: the missing ones are made here while the folder is open.
 """
-import gettext, os, re, subprocess, sys
+import gettext, json, os, re, subprocess, sys
 
 CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 CHOICE = os.path.join(CONFIG, "xdg-desktop-portal", "x-cinnamon-portals.conf")
@@ -17,6 +18,8 @@ SYSTEM = "/usr/share/xdg-desktop-portal/x-cinnamon-portals.conf"
 KEY, MARK = "org.freedesktop.impl.portal.FileChooser", "# written by MacMint: macmint-filechooser off takes it away"
 NAME, PATH = "org.freedesktop.impl.portal.desktop.macmint", "/org/freedesktop/portal/desktop"
 LOOK = "org.gtk.gtk4.Settings.FileChooser"
+OPTIONS = os.path.join(CONFIG, "macmint", "filechooser.json")
+SMALLEST, USUAL, BIGGEST = 64, 96, 256          # pictures in the grid
 MOST, IDLE = 600, 60            # thumbnails made per visit to a folder; seconds without a question before the service ends
 
 
@@ -106,6 +109,22 @@ def thumbnails(folder):
             break
 
 
+def picture(path):
+    """A page of a document, a frame of a video: big, for the preview."""
+    import gi
+    gi.require_version("GnomeDesktop", "3.0")
+    from gi.repository import GLib, Gio, GnomeDesktop
+    factory = GnomeDesktop.DesktopThumbnailFactory.new(GnomeDesktop.DesktopThumbnailSize.XXLARGE)
+    when, uri = int(os.stat(path).st_mtime), Gio.File.new_for_path(path).get_uri()
+    kind = Gio.content_type_guess(path, None)[0]
+    try:
+        if not factory.lookup(uri, when) and factory.can_thumbnail(uri, kind, when):
+            factory.save_thumbnail(factory.generate_thumbnail(uri, kind, None), uri, when, None)
+    except (GLib.Error, TypeError):
+        pass
+    sys.stdout.buffer.write(os.fsencode(factory.lookup(uri, when) or ""))
+
+
 # ---------------------------------------------------------------- the service
 INTERFACE = """<node>
 <interface name="org.freedesktop.impl.portal.FileChooser">
@@ -169,6 +188,16 @@ filechooser gridview.view > child:selected { background: alpha(@theme_fg_color, 
 filechooser gridview.view > child filelistcell label { margin: 0 -8px; padding: 2px 7px; border-radius: 6px; color: @theme_fg_color; }
 filechooser gridview.view > child:selected filelistcell label { background: @theme_selected_bg_color; color: @theme_selected_fg_color; }
 
+/* the file that is chosen, big */
+filechooser .mm-preview { background: @theme_base_color; padding: 16px; }
+filechooser .mm-preview .mm-name { font-weight: bold; }
+filechooser .mm-preview .mm-facts { color: alpha(@theme_fg_color, 0.62); font-size: 0.9em; }
+filechooser .mm-preview .mm-text { font-family: monospace; font-size: 0.85em; }
+filechooser .mm-preview scrolledwindow { padding: 10px; border-radius: 10px; background: alpha(@theme_fg_color, 0.04); }
+filechooser paned > box > revealer button.mm-toggle:checked { background: alpha(@theme_selected_bg_color, 0.16); color: @theme_selected_bg_color; }
+window.filechooser .mm-size { margin: 10px 0 12px 18px; color: alpha(@theme_fg_color, 0.62); }
+window.filechooser .mm-size scale { min-width: 130px; padding: 0 4px; }
+
 /* below: room round the buttons, the window's corners are round */
 filechooser actionbar, filechooser actionbar > revealer > box { background: none; border: none; box-shadow: none; }
 filechooser paned { border-bottom: 1px solid alpha(@theme_fg_color, 0.10); }
@@ -201,6 +230,31 @@ filechooser .search-bar entry:focus-within { border-color: @theme_selected_bg_co
 """
 
 
+def options_read():
+    """Size of the pictures, the preview, and the window's own size: as they were left."""
+    found = {"size": USUAL, "preview": False, "pane": 340, "width": 960, "height": 640}
+    least = {"size": (SMALLEST, BIGGEST), "pane": (240, 1200), "width": (600, 8000), "height": (400, 8000)}
+    try:
+        given = json.loads(read(OPTIONS) or "{}")
+        for key, (low, high) in least.items():
+            if isinstance(given.get(key), int):
+                found[key] = max(low, min(high, given[key]))
+        found["preview"] = given.get("preview") is True
+    except (ValueError, AttributeError):
+        pass
+    return found
+
+
+def options_write(given):
+    try:
+        os.makedirs(os.path.dirname(OPTIONS), exist_ok=True)
+        with open(OPTIONS + ".new", "w", encoding="utf-8") as f:
+            json.dump(given, f)
+        os.replace(OPTIONS + ".new", OPTIONS)
+    except OSError:
+        pass
+
+
 def text(path):
     return bytes(path).rstrip(b"\0").decode("utf-8", "surrogateescape")
 
@@ -226,17 +280,26 @@ def service():
     loop, open_now = GLib.MainLoop(), set()
     resting = [0]
     word = lambda s: gettext.dgettext("gtk40", s)
+    tr = lambda s: s
+    for d in (os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "payload", "i18n"), "/usr/share/macmint/payload/i18n"):
+        if os.path.isdir(d):
+            sys.path.insert(0, d)
+            sys.dont_write_bytecode = True
+            import i18n
+            i18n.load(i18n.current())
+            tr = i18n.tr
+            break
 
     def rest():
         if resting[0]:
             GLib.source_remove(resting[0])
         resting[0] = 0 if open_now else GLib.timeout_add_seconds(IDLE, loop.quit)
 
-    def rounded(picture, size):
-        """The picture with round corners, as it will look `size` pixels wide."""
+    def rounded(picture, part=0.07):
+        """The picture with round corners, `part` of its longer side."""
         w, h = picture.get_width(), picture.get_height()
         area, shape = Graphene.Rect().init(0, 0, w, h), Gsk.RoundedRect()
-        shape.init_from_rect(area, min(7 * max(w, h) / max(size, 32), min(w, h) / 4))
+        shape.init_from_rect(area, min(part * max(w, h), min(w, h) / 4))
         drawing = Gtk.Snapshot()
         drawing.push_rounded_clip(shape)
         drawing.append_texture(picture, area)
@@ -264,6 +327,8 @@ def service():
             self.bus, self.call, self.method, self.options = bus, call, method, options
             self.maker = self.folder = None
             self.places = set()
+            self.view = self.model = self.shown = self.painter = None
+            self.turn = 0           # which file the preview is of: what arrives late for an earlier one is dropped
             self.many = method == "SaveFiles"
             folders = self.many or bool(options.get("directory"))
             action = Gtk.FileChooserAction.SELECT_FOLDER if folders else \
@@ -294,9 +359,269 @@ def service():
             d.connect("response", self.on_response)
             d.realize()
             belong(d, parent)
+            self.extend()
             d.present()
-            d.set_default_size(960, 640)        # after that: the chooser has just put in a size of its own
+            self.fit()                          # after that: the chooser has just put in a size of its own
             self.watcher = GLib.timeout_add(250, self.look)
+
+        # ---- what GTK's chooser does not have: the size of the pictures, and a preview
+        def extend(self):
+            d, self.set = self.dialog, options_read()
+            columns = self.find(d, lambda w: isinstance(w, Gtk.Paned))
+            files = columns.get_end_child().get_last_child()            # the box round the list of files
+            stack = files.get_first_child()
+            files.remove(stack)
+            self.halves = Gtk.Paned(start_child=stack, resize_start_child=True, shrink_start_child=False,
+                                    resize_end_child=False, shrink_end_child=False, hexpand=True)
+            files.append(self.halves)
+            self.halves.set_end_child(self.make_preview())
+            theme = Gtk.IconTheme.get_for_display(d.get_display())
+            icon = next((i for i in ("sidebar-show-right-symbolic", "view-sidebar-end-symbolic", "view-dual-symbolic",
+                                     "image-x-generic-symbolic") if theme.has_icon(i)), "view-reveal-symbolic")
+            self.toggles = []
+            for button in self.every(d, lambda w: isinstance(w, Gtk.Button) and w.get_action_name() == "item.toggle-view"):
+                toggle = Gtk.ToggleButton(icon_name=icon, tooltip_text=tr("Preview"), active=self.set["preview"], focus_on_click=False)
+                toggle.add_css_class("mm-toggle")
+                button.get_parent().insert_child_after(toggle, button)     # one in the usual bar, one in the bar of a search
+                toggle.connect("toggled", self.on_toggle)
+                self.toggles.append(toggle)
+            low = self.find(d, lambda w: w.has_css_class("dialog-action-box"))
+            self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, SMALLEST, BIGGEST, 16)
+            self.scale.set_draw_value(False)
+            self.scale.set_focus_on_click(False)
+            self.scale.set_value(self.set["size"])
+            self.scale.connect("value-changed", lambda s: self.resize(int(s.get_value())))
+            self.sizes = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER, tooltip_text=tr("Picture size"))
+            self.sizes.add_css_class("mm-size")
+            for part in (Gtk.Image(icon_name="image-x-generic-symbolic", pixel_size=12), self.scale,
+                         Gtk.Image(icon_name="image-x-generic-symbolic", pixel_size=20)):
+                self.sizes.append(part)
+            low.prepend(self.sizes)
+            if self.set["preview"]:
+                self.place_pane()
+            wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+            wheel.connect("scroll", self.on_wheel)
+            stack.add_controller(wheel)
+            self.look_at_view()
+
+        def fit(self):
+            area = self.dialog.get_display().get_monitors().get_item(0).get_geometry()
+            for m in self.dialog.get_display().get_monitors():          # the smallest screen: it may open on any of them
+                g = m.get_geometry()
+                area = g if g.width < area.width else area
+            wide = self.set["width"] + (self.set["pane"] if self.set["preview"] else 0)
+            self.dialog.set_default_size(min(wide, area.width - 80), min(self.set["height"], area.height - 80))
+
+        def keep(self):
+            """What was chosen here is what the next one opens with."""
+            if not self.dialog.is_maximized() and self.dialog.get_width() > 300:
+                if self.set["preview"] and self.pane_width() > 200:
+                    self.set["pane"] = self.pane_width()
+                self.set["width"] = max(600, self.dialog.get_width() - (self.set["pane"] if self.set["preview"] else 0))
+                self.set["height"] = self.dialog.get_height()
+            options_write(self.set)
+
+        def on_wheel(self, wheel, _dx, dy):
+            if not wheel.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK or not isinstance(self.view, Gtk.GridView):
+                return False
+            self.scale.set_value(self.scale.get_value() - (16 if dy > 0 else -16))
+            return True
+
+        def resize(self, size):
+            self.set["size"] = size
+            if isinstance(self.view, Gtk.GridView):
+                self.frames = 12
+                self.dialog.add_tick_callback(self.on_frame)
+
+        def on_frame(self, *_):
+            """Smaller pictures leave room for more of them, and those come in the next frames, in the size of before."""
+            for place in self.every(self.view, lambda w: type(w).__name__ == "GtkFileThumbnail") if self.view else ():
+                if place.get_property("icon-size") != self.set["size"]:
+                    place.set_property("icon-size", self.set["size"])
+            self.frames -= 1
+            return self.frames > 0
+
+        def look_at_view(self):
+            """The list or the grid, whichever is on show; they come and go."""
+            view = self.find(self.dialog, lambda w: isinstance(w, (Gtk.GridView, Gtk.ColumnView)))
+            if view != self.view:
+                self.view = view
+                self.sizes.set_visible(isinstance(view, Gtk.GridView))
+                if isinstance(view, Gtk.GridView):
+                    view.set_max_columns(30)
+                    old = view.get_factory()                # the plan of one place, with the size written in it
+                    plan = old.get_bytes().get_data().replace(b'"icon-size">96<', b'"icon-size">%d<' % self.set["size"])
+                    if self.set["size"] != USUAL:
+                        view.set_factory(Gtk.BuilderListItemFactory.new_from_bytes(old.get_scope(), GLib.Bytes.new(plan)))
+            model = view.get_model() if view else None
+            if model != self.model:
+                self.model = model
+                if model is not None:           # an empty one counts as no in Python
+                    model.connect("selection-changed", self.on_select)
+                self.on_select(model, 0, 0)
+
+        # ---- the preview
+        def make_preview(self):
+            self.pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, width_request=220, visible=self.set["preview"])
+            self.pane.add_css_class("mm-preview")
+            self.picture = Gtk.Picture(content_fit=Gtk.ContentFit.SCALE_DOWN, can_shrink=True)
+            self.icon = Gtk.Image(pixel_size=128)
+            self.text = Gtk.Label(xalign=0, yalign=0, wrap=True, wrap_mode=2, valign=Gtk.Align.START)
+            self.text.add_css_class("mm-text")
+            self.sheet = Gtk.Stack(vexpand=True, hexpand=True)
+            self.sheet.add_named(self.picture, "picture")
+            self.sheet.add_named(self.icon, "icon")
+            self.sheet.add_named(Gtk.ScrolledWindow(child=self.text), "text")
+            self.sheet.add_named(Gtk.Box(), "nothing")
+            self.name = Gtk.Label(wrap=True, wrap_mode=2, justify=Gtk.Justification.CENTER, lines=3, ellipsize=2)
+            self.name.add_css_class("mm-name")
+            self.facts = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+            self.facts.add_css_class("mm-facts")
+            for part in (self.sheet, self.name, self.facts):
+                self.pane.append(part)
+            return self.pane
+
+        def on_toggle(self, toggle):
+            on = toggle.get_active()
+            if on == self.set["preview"]:
+                return
+            wide, high = self.dialog.get_width(), self.dialog.get_height()
+            if not on and self.pane_width() > 200:
+                self.set["pane"] = self.pane_width()
+            self.set["preview"] = on
+            for other in self.toggles:
+                other.set_active(on)
+            self.pane.set_visible(on)
+            if not self.dialog.is_maximized():          # beside the files, not over them, as far as the screen goes
+                self.set["width"], self.set["height"] = max(600, wide - (0 if on else self.set["pane"])), high
+                self.fit()
+            self.shown = None
+            if on:
+                self.place_pane()
+                self.on_select(self.model, 0, 0)
+            options_write(self.set)
+
+        def pane_width(self):
+            return self.halves.get_width() - self.halves.get_position()
+
+        def place_pane(self):
+            """The width it had the last time: a pane is placed by the width of what is before it, known once it is drawn."""
+            self.pane.set_size_request(self.set["pane"] - 32, -1)          # less its own margin
+            GLib.timeout_add(300, self.free_pane)
+
+        def free_pane(self):
+            if self in open_now and self.set["preview"]:
+                self.halves.set_position(self.halves.get_width() - self.set["pane"])
+                self.pane.set_size_request(220, -1)
+            return False
+
+        def on_select(self, model, first, count):
+            if not self.set["preview"]:
+                return
+            chosen = model.get_selection() if model is not None else None
+            info = None
+            if chosen and not chosen.is_empty():
+                last = next((i for i in range(first + count - 1, first - 1, -1) if chosen.contains(i)), None) if 0 < count < 5000 else None
+                info = model.get_item(chosen.get_nth(0) if last is None else last)       # of several, the one just added
+            if not isinstance(info, Gio.FileInfo):
+                info = None
+            file = info.get_attribute_object("standard::file") if info else None
+            if self.shown is not None and self.shown == (file.get_uri() if file else ""):
+                return
+            self.shown = file.get_uri() if file else ""
+            self.preview(file, info)
+
+        def preview(self, file, info):
+            self.turn += 1
+            turn = self.turn
+            if self.painter:
+                self.painter.terminate()
+                self.painter = None
+            if not file:
+                self.sheet.set_visible_child_name("nothing")
+                self.name.set_text("")
+                self.facts.set_text("")
+                return
+            path, kind = file.get_path(), info.get_content_type() or "application/octet-stream"
+            folder = info.get_file_type() == Gio.FileType.DIRECTORY
+            self.name.set_text(info.get_display_name())
+            self.tell(info, kind, folder)
+            small = info.get_attribute_byte_string("thumbnail::path")
+            try:
+                if small:
+                    self.show(Gdk.Texture.new_from_filename(small))         # at once, until the big one is there
+                else:
+                    raise GLib.Error()
+            except GLib.Error:
+                self.icon.set_from_gicon(info.get_attribute_object("standard::icon") or Gio.content_type_get_icon(kind))
+                self.sheet.set_visible_child_name("icon")
+            if folder or not path or "/gvfs/" in path:
+                return
+            if Gio.content_type_is_a(kind, "text/plain") and not kind.startswith("image/"):          # a drawing in SVG is both
+                try:
+                    with open(path, "rb") as f:
+                        self.text.set_text(f.read(12000).decode("utf-8", "replace").replace("\0", " "))
+                    self.sheet.set_visible_child_name("text")
+                except OSError:
+                    pass
+                return
+            known, wide, high = GdkPixbuf.Pixbuf.get_file_info(path) if kind.startswith("image/") else (None, 0, 0)
+            if known and wide > 0 and high > 0:
+                part = 1000 / max(wide, high) if known.is_scalable() else min(1, 1600 / max(wide, high))
+                file.read_async(GLib.PRIORITY_DEFAULT, None, self.on_open, turn, (max(1, round(wide * part)), max(1, round(high * part))),
+                                (info, kind, folder, "" if known.is_scalable() else (wide, high)))
+                return
+            self.painter = subprocess.Popen([sys.executable, os.path.realpath(__file__), "--picture", path],
+                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            GLib.io_add_watch(self.painter.stdout.fileno(), GLib.PRIORITY_DEFAULT_IDLE, GLib.IOCondition.IN | GLib.IOCondition.HUP,
+                              self.on_painted, self.painter, turn)
+
+        def tell(self, info, kind, folder, size=None):
+            facts = [Gio.content_type_get_description(kind) + ("" if folder else "  ·  " + GLib.format_size(info.get_size()))]
+            if size:
+                facts.append(f"{size[0]} × {size[1]}")
+            when = info.get_modification_date_time()
+            if when:
+                facts.append(when.to_local().format("%x  %H:%M"))
+            self.facts.set_text("\n".join(facts))
+
+        def show(self, picture):
+            self.picture.set_paintable(rounded(picture, 0.025))
+            self.sheet.set_visible_child_name("picture")
+
+        def on_open(self, file, result, turn, size, about):
+            try:
+                stream = file.read_finish(result)
+                if turn == self.turn:
+                    GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, *size, True, None, self.on_picture, turn, size, about)
+            except GLib.Error:
+                pass
+
+        def on_picture(self, _source, result, turn, size, about):
+            try:
+                picture = GdkPixbuf.Pixbuf.new_from_stream_finish(result)
+            except GLib.Error:
+                return
+            if turn != self.turn:
+                return
+            picture = picture.apply_embedded_orientation() or picture          # a photo held upright is shown upright
+            info, kind, folder, real = about
+            if real and (picture.get_width() > picture.get_height()) != (size[0] > size[1]) and size[0] != size[1]:
+                real = real[::-1]
+            self.tell(info, kind, folder, real)
+            self.show(Gdk.Texture.new_for_pixbuf(picture))
+
+        def on_painted(self, _fd, _why, painter, turn):
+            path = os.fsdecode(painter.stdout.read())
+            painter.wait()
+            if turn == self.turn:
+                self.painter = None
+                try:
+                    if path:
+                        self.show(Gdk.Texture.new_from_filename(path))
+                except GLib.Error:
+                    pass
+            return False
 
         def start_at(self, d):
             folder, this = self.options.get("current_folder"), self.options.get("current_file")
@@ -327,7 +652,11 @@ def service():
 
         # ---- pictures
         def look(self):
-            self.draw_pictures(self.dialog)
+            self.look_at_view()
+            if self.view:
+                self.draw_pictures(self.view)
+            if self.model is not None and self.model.get_selection().get_size() < 2:
+                self.on_select(self.model, 0, 0)        # a search, another folder: what was chosen is gone, and nothing tells
             where = self.dialog.get_current_folder()
             path = where.get_path() if where else None
             if path != self.folder:
@@ -366,7 +695,7 @@ def service():
             if not path:
                 return
             try:
-                image.set_from_paintable(rounded(Gdk.Texture.new_from_filename(path), image.get_pixel_size()))
+                image.set_from_paintable(rounded(Gdk.Texture.new_from_filename(path)))
             except GLib.Error:
                 pass
 
@@ -418,6 +747,13 @@ def service():
                 child = child.get_next_sibling()
             return None
 
+        def every(self, widget, wanted):
+            found, child = [widget] if wanted(widget) else [], widget.get_first_child()
+            while child:
+                found += self.every(child, wanted)
+                child = child.get_next_sibling()
+            return found
+
         # ---- the answer
         def on_close(self, _bus, _who, _path, _interface, _method, _args, call):
             call.return_value(None)
@@ -453,6 +789,10 @@ def service():
             open_now.discard(self)
             GLib.source_remove(self.watcher)
             self.stop()
+            self.turn += 1
+            if self.painter:
+                self.painter.terminate()
+            self.keep()
             self.bus.unregister_object(self.object)
             self.call.return_value(GLib.Variant("(ua{sv})", (response, results)))
             self.dialog.destroy()
@@ -482,6 +822,8 @@ def main(a):
         print("on" if MARK in read(CHOICE) else "off" if works() else "missing")
     elif a == ["--service"]:
         service()
+    elif len(a) == 2 and a[0] == "--picture":
+        picture(a[1])
     elif len(a) == 2 and a[0] == "--thumbnails":
         thumbnails(a[1])
     else:
