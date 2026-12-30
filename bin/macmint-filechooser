@@ -131,11 +131,73 @@ INTERFACE = """<node>
 <interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface>
 </node>"""
 CHOSEN, CANCELLED, FAILED = 0, 1, 2
-# the chosen picture keeps its own colors: a tint round it, not a block of the accent color
+# in the manner of MacMint Settings; every color is one of the theme's, so it follows the look, light or dark, and the accent
 LOOKS = """
-gridview.view > child { border-radius: 10px; margin: 2px; }
-gridview.view > child:selected { background-color: alpha(@theme_selected_bg_color, 0.22); color: @theme_fg_color; }
-gridview.view > child:selected label { color: @theme_fg_color; }
+window.filechooser, window.filechooser filechooser { background-color: @theme_bg_color; color: @theme_fg_color; }
+
+/* places, at the side */
+filechooser placessidebar { min-width: 212px; background: alpha(@theme_fg_color, 0.045); border: none; }
+filechooser placessidebar list { background: none; padding: 10px 0; }
+filechooser placessidebar row { min-height: 34px; margin: 1px 10px; padding: 0 10px; border-radius: 9px; }
+filechooser placessidebar row > revealer { padding: 0; }
+filechooser placessidebar row:hover { background: alpha(@theme_fg_color, 0.06); }
+filechooser placessidebar .sidebar-icon { margin: 0 10px 0 0; padding: 0; color: mix(@theme_selected_bg_color, @theme_fg_color, 0.16); }
+filechooser placessidebar row:selected { background: @theme_selected_bg_color; color: @theme_selected_fg_color; }
+filechooser placessidebar row:selected .sidebar-icon, filechooser placessidebar row:selected label { color: @theme_selected_fg_color; }
+filechooser placessidebar separator { margin: 7px 20px; min-height: 1px; background: alpha(@theme_fg_color, 0.10); }
+filechooser paned > separator { min-width: 1px; background: alpha(@theme_fg_color, 0.10); }
+
+/* where one is: a trail of names, not a row of buttons */
+filechooser paned > box > revealer > box { background: @theme_base_color; padding: 6px 10px 2px 8px; border: none; box-shadow: none; }
+filechooser pathbar button { min-height: 28px; padding: 0 8px; border: none; border-radius: 8px; box-shadow: none; background: none;
+  color: alpha(@theme_fg_color, 0.62); font-weight: normal; }
+filechooser pathbar button:hover { background-color: alpha(@theme_fg_color, 0.07); color: @theme_fg_color; }
+filechooser pathbar button:checked { color: @theme_fg_color; font-weight: bold; }
+filechooser pathbar button image { margin-right: 6px; }
+filechooser pathbar button.image-button image { margin: 0; }
+filechooser pathbar button + button { padding-left: 22px; background-image: -gtk-icontheme("pan-end-symbolic"); background-size: 14px 14px;
+  background-position: 3px center; background-repeat: no-repeat; }
+filechooser paned > box > revealer button.image-button { min-width: 30px; min-height: 30px; padding: 0; border: none; border-radius: 8px;
+  box-shadow: none; background: none; color: alpha(@theme_fg_color, 0.75); }
+filechooser paned > box > revealer button.image-button:hover { background: alpha(@theme_fg_color, 0.08); color: @theme_fg_color; }
+
+/* files: the picture on a soft ground, its name on the accent color */
+filechooser gridview.view { padding: 8px; background: @theme_base_color; }
+filechooser gridview.view > child, filechooser gridview.view > child:selected { margin: 2px; border-radius: 12px; background: none; color: @theme_fg_color; }
+filechooser gridview.view > child:hover { background: alpha(@theme_fg_color, 0.04); }
+filechooser gridview.view > child:selected { background: alpha(@theme_fg_color, 0.08); }
+filechooser gridview.view > child filelistcell label { margin: 0 -8px; padding: 2px 7px; border-radius: 6px; color: @theme_fg_color; }
+filechooser gridview.view > child:selected filelistcell label { background: @theme_selected_bg_color; color: @theme_selected_fg_color; }
+
+/* below: room round the buttons, the window's corners are round */
+filechooser actionbar, filechooser actionbar > revealer > box { background: none; border: none; box-shadow: none; }
+filechooser paned { border-bottom: 1px solid alpha(@theme_fg_color, 0.10); }
+filechooser actionbar button { min-height: 30px; border-radius: 8px; }
+filechooser actionbar arrow { min-width: 16px; min-height: 16px; -gtk-icon-source: -gtk-icontheme("pan-down-symbolic"); }
+filechooser actionbar > revealer > box { padding: 10px 18px 0 18px; }
+window.filechooser .dialog-action-area { margin: 0; padding: 10px 12px 12px 12px; border: none; background: none; }
+window.filechooser .dialog-action-area button { min-width: 72px; min-height: 30px; margin: 0 0 0 10px; padding: 0 14px; border-radius: 8px; }
+window.filechooser .dialog-action-area button.suggested-action { background: @theme_selected_bg_color; color: @theme_selected_fg_color; border-color: transparent; }
+window.filechooser .dialog-action-area button.suggested-action:hover { background: mix(@theme_selected_bg_color, white, 0.12); }
+window.filechooser .dialog-action-area button.suggested-action:active { background: mix(@theme_selected_bg_color, black, 0.12); }
+window.filechooser .dialog-action-area button.suggested-action:disabled { opacity: 0.45; }
+window.filechooser .dialog-action-area button.suggested-action label { color: @theme_selected_fg_color; }
+
+/* the same files as a list */
+filechooser columnview.view { background: @theme_base_color; }
+filechooser columnview.view > header > button { min-height: 28px; padding: 0 10px; border: none; box-shadow: none; background: none;
+  color: alpha(@theme_fg_color, 0.62); font-weight: normal; }
+filechooser columnview.view > listview { padding: 2px 8px; }
+filechooser columnview.view > listview > row { border-radius: 8px; }
+filechooser columnview.view > listview > row:hover { background: alpha(@theme_fg_color, 0.04); }
+filechooser columnview.view > listview > row:selected { background: @theme_selected_bg_color; color: @theme_selected_fg_color; }
+filechooser columnview.view > listview > row:selected label { color: @theme_selected_fg_color; }
+
+/* saving: the name */
+filechooser .search-bar { padding: 14px 18px; background: none; border: none; box-shadow: none; }
+filechooser .search-bar grid { border-spacing: 12px; }
+filechooser .search-bar entry { min-height: 32px; border-radius: 8px; background-color: @theme_base_color; }
+filechooser .search-bar entry:focus-within { border-color: @theme_selected_bg_color; box-shadow: 0 0 0 1px @theme_selected_bg_color; outline: none; }
 """
 
 
@@ -148,9 +210,11 @@ def service():
     gi.require_version("Gtk", "4.0")
     gi.require_version("Gdk", "4.0")
     gi.require_version("GdkX11", "4.0")
+    gi.require_version("Gsk", "4.0")
+    gi.require_version("Graphene", "1.0")
     import warnings
     warnings.simplefilter("ignore", DeprecationWarning)     # Gtk.FileDialog would come back to this very service
-    from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
+    from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Graphene, Gsk, Gtk
     # recently used files are noted with a name and a command; without the command, the list crashes whoever reads it
     GLib.set_prgname("macmint-filechooser")
     GLib.set_application_name("MacMint")
@@ -167,6 +231,17 @@ def service():
         if resting[0]:
             GLib.source_remove(resting[0])
         resting[0] = 0 if open_now else GLib.timeout_add_seconds(IDLE, loop.quit)
+
+    def rounded(picture, size):
+        """The picture with round corners, as it will look `size` pixels wide."""
+        w, h = picture.get_width(), picture.get_height()
+        area, shape = Graphene.Rect().init(0, 0, w, h), Gsk.RoundedRect()
+        shape.init_from_rect(area, min(7 * max(w, h) / max(size, 32), min(w, h) / 4))
+        drawing = Gtk.Snapshot()
+        drawing.push_rounded_clip(shape)
+        drawing.append_texture(picture, area)
+        drawing.pop()
+        return drawing.to_paintable(None)
 
     def belong(dialog, parent):
         """The window of the program that asks, another program's, so by its number."""
@@ -267,11 +342,14 @@ def service():
             return True
 
         def draw_pictures(self, widget):
-            """GTK 4.22 makes an empty picture of a thumbnail on its way to its place; there it is read again."""
+            """Thumbnails with round corners. GTK 4.22 makes an empty picture of one on its way to its place, so it is read again there."""
             if type(widget).__name__ == "GtkFileThumbnail":
-                image = widget.get_first_child()
+                image, name = widget.get_first_child(), widget.get_next_sibling()
                 if isinstance(image, Gtk.Image) and image not in self.places:
                     self.places.add(image)
+                    if isinstance(name, Gtk.Label):
+                        name.set_halign(Gtk.Align.CENTER)        # only as wide as the name: its ground is the accent color
+                        name.set_natural_wrap_mode(Gtk.NaturalWrapMode.NONE)
                     image.connect("notify::gicon", self.as_picture)
                     self.as_picture(image)
                 return
@@ -284,11 +362,11 @@ def service():
             icon = image.get_gicon() if image.get_storage_type() == Gtk.ImageType.GICON else None
             place = image.get_parent()
             info = place.get_property("file-info") if place else None
-            path = info.get_attribute_byte_string("thumbnail::path") if info and isinstance(icon, Gdk.Texture) else None
+            path = info.get_attribute_byte_string("thumbnail::path") if info and isinstance(icon, (Gdk.Texture, GdkPixbuf.Pixbuf)) else None
             if not path:
                 return
             try:
-                image.set_from_paintable(Gdk.Texture.new_from_filename(path))
+                image.set_from_paintable(rounded(Gdk.Texture.new_from_filename(path), image.get_pixel_size()))
             except GLib.Error:
                 pass
 
