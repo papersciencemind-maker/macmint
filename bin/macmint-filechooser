@@ -682,6 +682,9 @@ def service():
             self.look_at_view()
             if self.view:
                 self.draw_pictures()
+                at = self.dialog.get_focus()
+                if isinstance(at, Gtk.ScrolledWindow) and self.view.is_ancestor(at) and self.model is not None and self.model.get_n_items():
+                    self.view.grab_focus()          # GTK put the keyboard there while the folder was still empty: arrows did nothing
             if self.model is not None and self.model.get_selection().get_size() < 2:
                 self.on_select(self.model, 0, 0)        # a search, another folder: what was chosen is gone, and nothing tells
             where = self.dialog.get_current_folder()
