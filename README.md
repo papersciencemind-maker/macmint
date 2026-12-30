@@ -43,7 +43,7 @@ Small cards for the desktop, for both themes: clock, analog clock, calendar, wea
 <p align="center"><img src="docs/images/desklets.jpg" width="640" alt="Desklets with the glass look over a colorful wallpaper"></p>
 
 - Drag a card and it lines up with its neighbors; drag its edge to resize it.
-- Three looks: Solid, Glass and Clear. They take the corners and colors of the rest of the desktop.
+- Four looks: Solid, Frosted (blurs the wallpaper behind it), Glass (clear, bends the wallpaper at its edge) and Clear. They take the corners and colors of the rest of the desktop.
 - The photo frame shows a picture, a folder, or a shared online album, changing every so often.
 - The weather comes from Open-Meteo; only the place you chose is sent.
 

@@ -740,7 +740,7 @@ ${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
 	width: ${z.width}; font-size: ${z.font}; spacing-rows: ${z.rows}; spacing-columns: 8px; }
 .popup-menu-content #notification#notification { margin: ${z.gap}; box-shadow: 0 1px 3px rgba(0,0,0,0.14); }
 /* pop-up toasts have nothing behind them: keep them nearly solid */
-#notification#notification { ${q(dark ? "rgba(44,44,48,0.96)" : "rgba(255,255,255,0.97)", color(edge || line), r)}; }
+#notification#notification { ${q(o.style === "matte" ? (dark ? "rgb(44,44,48)" : "rgb(255,255,255)") : dark ? "rgba(44,44,48,0.96)" : "rgba(255,255,255,0.97)", color(edge || line), r)}; }
 .popup-menu-content #notification#notification { ${q(card, color(edge || line), r)}; }
 .menu .notification-applet-padding, .popup-menu .notification-applet-padding { padding: 0; }
 #notification .url-highlighter { link-color: ${o.accent}; }

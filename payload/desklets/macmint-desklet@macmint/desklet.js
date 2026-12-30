@@ -7,6 +7,7 @@ const Gdk = imports.gi.Gdk;
 const GdkPixbuf = imports.gi.GdkPixbuf;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
+const GObject = imports.gi.GObject;
 const Pango = imports.gi.Pango;
 const PangoCairo = imports.gi.PangoCairo;
 const St = imports.gi.St;
@@ -14,6 +15,7 @@ const Desklet = imports.ui.desklet;
 const PopupMenu = imports.ui.popupMenu;
 const Util = imports.misc.util;
 const DeskletManager = imports.ui.deskletManager;
+const Main = imports.ui.main;
 
 const ALL = new Set();              // every MacMint desklet on the desktop, for lining them up
 
@@ -22,7 +24,10 @@ const STORE = GLib.build_filenamev([CONF, "desklets.json"]);
 const OLD_SIZES = {s: 0.8, m: 1, l: 1.35};
 const MARGIN = 26;                  // room round a card for its shadow: the same at every size, so cards line up
 const GAP = 16, NEAR = 22;          // between cards set side by side; how close counts as meant
-const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]];     // Media Deck's glass edge
+// The materials, by the names every app of the family uses. The keys in desklets.json are older than the names:
+// card = Solid, glass = Frosted (what is behind is blurred), liquid = Glass (clear, bent at the edge), clear = Clear
+const LOOKS = ["card", "glass", "liquid", "clear"];
+const TINTS = {glass: 58, liquid: 0};       // % of the theme's own white or black over it, until it is set
 const WORDS = {
     en: {lumi: "Open with Lumi", folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
          sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
@@ -56,6 +61,107 @@ function readFile(path) {
     } catch (e) {
         return "";
     }
+}
+
+// ---- Glass and Frosted: a live copy of the wallpaper (a video one too) under the card, and what a pane does to it.
+// Cinnamon.GLSLEffect, not Clutter.ShaderEffect: that one never frees its pictures.
+const PANE = `
+uniform float card_w; uniform float card_h; uniform float corner; uniform float power;
+// The picture an effect is given is up to three pixels larger than the actor, two of them before it
+vec2 dot_size() { return vec2(abs(dFdx(cogl_tex_coord_in[0].x)), abs(dFdy(cogl_tex_coord_in[0].y))); }
+vec2 on_card(vec2 one) { return cogl_tex_coord_in[0].xy / one - vec2(2.0); }
+vec4 seen(vec2 at, vec2 one) {
+    at = clamp(at, vec2(1.0), vec2(card_w, card_h) - 1.0);
+    return texture2D(cogl_sampler0, (at + 2.0) * one);
+}
+// how far outside the card's edge (inside: below zero), and which way the edge faces
+float reach(vec2 p, out vec2 way) {
+    vec2 a = abs(p), half_size = vec2(card_w, card_h) * 0.5, q = a - (half_size - corner);
+    vec2 side = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+    if (q.x <= 0.0 || q.y <= 0.0) {
+        vec2 d = a - half_size;
+        way = d.x > d.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
+        return max(d.x, d.y);
+    }
+    vec2 u = q / corner;
+    way = side * normalize(pow(u, vec2(power - 1.0)) + 0.00001);
+    return (pow(pow(u.x, power) + pow(u.y, power), 1.0 / power) - 1.0) * corner;
+}
+`;
+const BLUR = PANE + `
+uniform float step_x; uniform float step_y; uniform float last; uniform float tint; uniform float shade;
+void pane() {
+    vec2 one = dot_size(), at = on_card(one), way;
+    vec3 sum = vec3(0.0); float all = 0.0;
+    for (int i = -12; i <= 12; i++) {
+        float w = exp(-float(i * i) / 60.0);
+        sum += seen(at + vec2(step_x, step_y) * float(i), one).rgb * w; all += w;
+    }
+    vec3 c = sum / all; float cover = 1.0;
+    if (last > 0.5) {
+        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.2);
+        c = mix(c, vec3(shade), tint);
+        c += (fract(52.9829189 * fract(dot(floor(at), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;     // no bands
+        cover = clamp(0.5 - reach(at - vec2(card_w, card_h) * 0.5, way), 0.0, 1.0);
+    }
+    cogl_color_out = vec4(clamp(c, 0.0, 1.0), cover) * vec4(vec3(1.0), cogl_color_in.a);
+}
+`;
+const LENS = PANE + `
+uniform float band; uniform float tint; uniform float shade; uniform float white;
+void pane() {
+    vec2 one = dot_size(), at = on_card(one), way;
+    float d = reach(at - vec2(card_w, card_h) * 0.5, way);
+    float t = clamp(1.0 + d / band, 0.0, 0.985);                        // 0 in the flat middle, 1 at the very edge
+    vec2 bend = -way * band * 1.15 * (1.0 - sqrt(1.0 - t * t));         // the rounded edge looks further in
+    vec3 c = vec3(seen(at + bend * 0.95, one).r, seen(at + bend, one).g, seen(at + bend * 1.05, one).b);
+    c = mix(c, vec3(shade), tint);
+    c = white > 0.5 ? c * 0.90 : mix(c, vec3(1.0), 0.14);               // a touch of body, so the letters stand
+    c += 0.10 * t * t * t * abs(way.y);                                 // light gathers under the top and bottom edge
+    c *= 1.0 - 0.10 * t * t * abs(way.x);
+    cogl_color_out = vec4(clamp(c, 0.0, 1.0), clamp(0.5 - d, 0.0, 1.0)) * vec4(vec3(1.0), cogl_color_in.a);
+}
+`;
+
+const PaneEffects = {};
+function paneEffect(source) {
+    if (!Cinnamon.GLSLEffect)               // before Cinnamon 6.2: the card is painted without it
+        return null;
+    if (!PaneEffects[source]) {
+        PaneEffects[source] = GObject.registerClass({
+            GTypeName: "MacMintPane_" + GLib.uuid_string_random().replace(/-/g, ""),
+        }, class extends Cinnamon.GLSLEffect {
+            vfunc_build_pipeline() {
+                this.add_glsl_snippet(Cinnamon.SnippetHook.FRAGMENT, source, "pane();", true);
+            }
+
+            give(values) {
+                this.values = Object.assign(this.values || {}, values);
+                this.fresh = true;
+                this.queue_repaint();
+            }
+
+            vfunc_paint_target(...rest) {
+                if (this.fresh)
+                    for (let name in this.values)
+                        this.set_uniform_float(this.get_uniform_location(name), 1, [this.values[name]]);
+                this.fresh = false;
+                super.vfunc_paint_target(...rest);
+            }
+        });
+    }
+    return new PaneEffects[source]();
+}
+
+// the wallpaper, and MacMint's video wallpaper, which is a window
+function wallpapers() {
+    let still = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
+    let film = global.get_window_actors().filter(isFilm);
+    return still.concat(film).filter(a => a);
+}
+
+function isFilm(actor) {
+    return String(actor.meta_window && actor.meta_window.get_wm_class()).toLowerCase() === "macmintlivewall";
 }
 
 function rgb(hex) {
@@ -349,8 +455,16 @@ class MacMintDesklet extends Desklet.Desklet {
             this.monitors.push(monitor);
         }
         // the letters of a clear or glass card follow what is behind it: moved, or another wallpaper
-        this.watch(this.actor, "notify::x", () => this.lookSoon());
-        this.watch(this.actor, "notify::y", () => this.lookSoon());
+        for (let way of ["notify::x", "notify::y"])
+            this.watch(this.actor, way, () => {
+                this.placePane();
+                this.lookSoon();
+            });
+        this.watch(Main.layoutManager, "monitors-changed", () => this.fillPane());
+        this.watch(global.window_manager, "map", (wm, actor) => {
+            if (isFilm(actor))
+                this.fillPane();
+        });
         this.watch(new Gio.Settings({schema_id: "org.cinnamon.desktop.background"}), "changed", () => this.lookSoon());
         this.look_every = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 20, () => {
             this.lookBehind();
@@ -471,6 +585,7 @@ class MacMintDesklet extends Desklet.Desklet {
         this.signals = [];
         for (let monitor of this.monitors)
             monitor.cancel();
+        this.dropPane();
     }
 
     // several files change at once: build once, and only if something that shows has changed
@@ -516,6 +631,104 @@ class MacMintDesklet extends Desklet.Desklet {
         });
     }
 
+    // ---- the pane of Glass and Frosted
+    dropPane() {
+        if (this.pane)
+            this.pane.destroy();
+        this.pane = this.copies = null;
+    }
+
+    makePane() {
+        this.dropPane();
+        this.effects = [];
+        if (this.type === "photo" || (this.look !== "glass" && this.look !== "liquid"))
+            return;
+        try {
+            let layer = () => {
+                let a = new Clutter.Actor();
+                a.set_clip_to_allocation(true);         // else the effects work on the whole wallpaper
+                return a;
+            };
+            let sources = this.look === "liquid" ? [LENS] : [BLUR, BLUR];
+            let effects = sources.map(paneEffect);
+            if (effects.includes(null))
+                return;
+            let outer = layer(), inner = sources.length > 1 ? layer() : outer;
+            if (inner !== outer)
+                outer.add_child(inner);
+            inner.add_effect(effects[0]);
+            if (inner !== outer)
+                outer.add_effect(effects[1]);
+            this.pane = outer;
+            this.copies = inner;
+            this.effects = effects;
+            this.root.insert_child_at_index(outer, 0);
+            this.fillPane();
+        } catch (e) {
+            global.logError(e);
+            this.pane = this.copies = null;
+        }
+    }
+
+    fillPane() {
+        if (!this.pane || this.gone)
+            return;
+        for (let child of this.copies.get_children())
+            if (child.from)
+                child.destroy();
+        for (let source of wallpapers()) {
+            let copy = new Clutter.Clone({source: source});
+            copy.from = source;
+            let id = source.connect("destroy", () => {      // a video wallpaper that is stopped
+                copy.from = null;
+                copy.destroy();
+            });
+            copy.connect("destroy", () => {
+                if (copy.from)
+                    copy.from.disconnect(id);
+                copy.from = null;
+            });
+            this.copies.add_child(copy);
+        }
+        this.placePane();
+    }
+
+    placePane() {
+        if (!this.pane || this.gone)
+            return;
+        let [x, y] = this.actor.get_position(), m = this.edge();
+        for (let copy of this.copies.get_children())
+            if (copy.from)
+                copy.set_position(copy.from.x - x - m, copy.from.y - y - m);
+    }
+
+    sizePane(r) {
+        if (!this.pane)
+            return;
+        let w = this.px(this.w), h = this.px(this.h), m = this.edge();
+        for (let a of new Set([this.pane, this.copies]))
+            a.set_size(w, h);
+        this.pane.set_position(m, m);
+        let half = Math.min(w, h) / 2;
+        let all = {card_w: w, card_h: h, corner: Math.max(1, Math.min(half, r * (this.c.squircle ? 1.5 : 1))),
+                   power: this.c.squircle ? 3 : 2, tint: this.tint, shade: this.c.dark ? 0.11 : 0.96};
+        if (this.look === "liquid") {
+            this.effects[0].give(Object.assign(all, {band: Math.min(half * 0.5, this.px(20)), white: this.onDark ? 1 : 0}));
+        } else {
+            let step = 1.9 * this.k * this.s;
+            this.effects[0].give(Object.assign({}, all, {step_x: step, step_y: 0, last: 0}));
+            this.effects[1].give(Object.assign({}, all, {step_x: 0, step_y: step, last: 1}));
+        }
+    }
+
+    corner() {
+        let square = this.type === "photo" && this.o.round === false;
+        // the picture frame may have a corner size of its own; until it does, it follows MacMint's
+        let own = this.type === "photo" && Number.isFinite(this.o.corner);
+        let level = own ? Math.max(0, Math.min(40, this.o.corner)) : this.c.radius;
+        return square || !level ? 0 : this.px(own ? level * 1.3 : Math.max(level * 1.3, 10));
+    }
+
     // white letters or black ones: what is behind, with the glass's tint over it
     darkBehind() {
         let c = this.c;
@@ -523,8 +736,8 @@ class MacMintDesklet extends Desklet.Desklet {
         let behind = brightness(x + this.edge(), y + this.edge(), this.px(this.w), this.px(this.h));
         if (behind === null)
             return c.dark;
-        let tint = this.look === "glass" ? this.tint : 0;
-        return behind * (1 - tint) + (c.dark ? 0.11 : 0.96) * tint < 0.58;
+        let tint = this.look === "clear" ? 0 : this.tint;
+        return behind * (1 - tint) + (c.dark ? 0.11 : 0.96) * tint < (this.look === "glass" ? 0.48 : 0.58);     // on an even grey black reads better
     }
 
     lookBehind() {
@@ -564,8 +777,8 @@ class MacMintDesklet extends Desklet.Desklet {
         let [face, w, h] = kinds[this.type];
         this.w = w;
         this.h = h;
-        this.look = ["card", "glass", "clear"].indexOf(o.look) >= 0 ? o.look : "card";
-        this.tint = Math.max(0, Math.min(100, Number.isFinite(o.tint) ? o.tint : 14)) / 100;
+        this.look = LOOKS.indexOf(o.look) >= 0 ? o.look : "card";
+        this.tint = Math.max(0, Math.min(100, Number.isFinite(o.tint) ? o.tint : TINTS[this.look] || 0)) / 100;
         this.art = null;
 
         let look = this.look === "card" || this.type === "photo" ? null : this.darkBehind();
@@ -581,6 +794,7 @@ class MacMintDesklet extends Desklet.Desklet {
         this.back.connect("repaint", () => this.paintBack());
         this.root.add_child(this.back);
         this.box = new St.BoxLayout({vertical: true});
+        this.makePane();
         this.holder = new St.Bin({child: this.box, x_fill: true, y_fill: false, y_align: St.Align.MIDDLE});
         this.root.add_child(this.holder);
         this.setContent(this.root);
@@ -597,6 +811,7 @@ class MacMintDesklet extends Desklet.Desklet {
         this.root.set_size(W, H);
         this.back.set_size(W, H);
         this.back.queue_repaint();
+        this.sizePane(this.corner());
         this.holder.set_position(this.edge(), this.edge());
         this.holder.set_size(this.px(w), this.px(h));
         let [right, bottom, corner] = this.grips;
@@ -612,11 +827,7 @@ class MacMintDesklet extends Desklet.Desklet {
         let cr = this.back.get_context();
         let [W, H] = this.back.get_surface_size();
         let c = this.c, m = this.edge(), w = this.px(this.w), h = this.px(this.h);
-        let square = this.type === "photo" && this.o.round === false;
-        // the picture frame may have a corner size of its own; until it does, it follows MacMint's
-        let own = this.type === "photo" && Number.isFinite(this.o.corner);
-        let level = own ? Math.max(0, Math.min(40, this.o.corner)) : c.radius;
-        let r = square || !level ? 0 : this.px(own ? level * 1.3 : Math.max(level * 1.3, 10));
+        let r = this.corner();
         let outline = (inset) => shapePath(cr, m + inset, m + inset, w - 2 * inset, h - 2 * inset, Math.max(0, r - inset), c.squircle);
         if (this.look !== "clear" || this.type === "photo") {
             cr.save();                  // the shadow stays outside the card, or it would show through the glass
@@ -627,7 +838,7 @@ class MacMintDesklet extends Desklet.Desklet {
             for (let i = 1; i < 19; i++) {
                 let grow = this.px(i);
                 shapePath(cr, m - grow, m - grow + this.px(6), w + 2 * grow, h + 2 * grow, r + grow, c.squircle);
-                cr.setSourceRGBA(0, 0, 0, (this.look === "glass" ? 0.014 : 0.02) * (1 - i / 19));
+                cr.setSourceRGBA(0, 0, 0, (this.look === "card" || this.type === "photo" ? 0.02 : 0.014) * (1 - i / 19));
                 cr.fill();
             }
             cr.restore();
@@ -662,37 +873,28 @@ class MacMintDesklet extends Desklet.Desklet {
             cr.setSourceRGBA(...rgb(c.text), 0.1);
             cr.setLineWidth(1);
             cr.stroke();
-        } else if (this.look === "glass") {
-            let dark = c.dark;
-            cr.setSourceRGBA(dark ? 0.11 : 0.96, dark ? 0.11 : 0.96, dark ? 0.12 : 0.97, this.tint);
-            outline(0);
-            cr.fill();
-            let shine = strength => {
-                let g = new Cairo.LinearGradient(m, m, m + w, m + h);
-                for (let [at, a] of RIM)
-                    g.addColorStopRGBA(at, 1, 1, 1, a * strength);
+        } else if (this.look !== "clear") {
+            if (!this.pane) {               // no effects here: only the tint
+                cr.setSourceRGBA(...(c.dark ? [0.11, 0.11, 0.12] : [0.96, 0.96, 0.97]), Math.max(0.14, this.tint));
+                outline(0);
+                cr.fill();
+            }
+            // light along the top and bottom edges, fading down the sides
+            let line = (inset, width, colour, stops) => {
+                let g = new Cairo.LinearGradient(0, m, 0, m + h), turn = Math.min(0.3, r * 1.1 / h);
+                for (let [at, a] of [[0, stops[0]], [turn, stops[1]], [0.5, stops[2]], [1 - turn, stops[1]], [1, stops[0]]])
+                    g.addColorStopRGBA(at, ...colour, a);
                 cr.setSource(g);
+                outline(inset);
+                cr.setLineWidth(width * this.s);
+                cr.stroke();
             };
-            cr.save();
-            outline(0.5);
-            cr.clip();
-            for (let [width, strength] of [[16, 0.05], [9, 0.08], [4, 0.16]]) {
-                outline(0.5);
-                shine(strength);
-                cr.setLineWidth(this.px(width));
-                cr.stroke();
+            if (this.look === "liquid") {
+                line(-0.5, 1, [0, 0, 0], this.onDark ? [0.10, 0.20, 0.28] : [0.14, 0.20, 0.24]);
+                line(1, 1.6, [1, 1, 1], [0.92, 0.40, 0.16]);
+            } else {
+                line(0.5, 1, this.onDark ? [1, 1, 1] : [0, 0, 0], this.onDark ? [0.30, 0.20, 0.14] : [0.10, 0.10, 0.10]);
             }
-            cr.restore();
-            if (this.onDark === false) {      // on something light a white edge alone disappears
-                outline(0.5);
-                cr.setSourceRGBA(0, 0, 0, 0.16);
-                cr.setLineWidth(1);
-                cr.stroke();
-            }
-            outline(this.onDark === false ? 1.5 : 0.75);
-            shine(1);
-            cr.setLineWidth(1.3 * this.s);
-            cr.stroke();
         }
         cr.$dispose();
     }

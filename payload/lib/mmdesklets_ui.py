@@ -236,7 +236,7 @@ class DeskletsPage:
         remove.connect("clicked", lambda *_: (remove_desklet(ident), self.desklet_fill()))
         controls = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         if kind != "photo":
-            look = self.desklet_choice(ident, "look", [("card", "Solid"), ("glass", "Glass"), ("clear", "Clear")],
+            look = self.desklet_choice(ident, "look", [("card", "Solid"), ("glass", "Frosted"), ("liquid", "Glass"), ("clear", "Clear")],
                                        item.get("look", "card"))
             look.connect("changed", lambda *_: GLib.idle_add(lambda: self.desklet_fill() and False))
             controls.pack_start(look, False, False, 0)
@@ -252,8 +252,10 @@ class DeskletsPage:
         rows = [self.row(title, controls),
                 self.row("Size", slider("scale", 50, 250, round(scale * 100), lambda v: v / 100),
                          "Or drag its right or bottom edge on the desktop")]
-        if kind != "photo" and item.get("look") == "glass":
-            rows.append(self.row("Tint", slider("tint", 0, 100, item.get("tint", 14), lambda v: v), "0 % is clear glass"))
+        if kind != "photo" and item.get("look") in ("glass", "liquid"):
+            usual = 58 if item["look"] == "glass" else 0             # TINTS in desklet.js
+            rows.append(self.row("Tint", slider("tint", 0, 100, item.get("tint", usual), lambda v: v),
+                                 "How solid the background is"))
         if kind == "clock":
             rows.append(self.row("Hours", self.desklet_choice(ident, "hours", [("24", "24-hour"), ("12", "12-hour")],
                                                              item.get("hours", "24"))))

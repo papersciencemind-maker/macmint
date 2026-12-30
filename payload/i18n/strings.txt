@@ -5568,11 +5568,11 @@ Hoặc kéo cạnh phải, cạnh dưới ngay trên màn hình
 也可以在桌面上拖动右边或下边
 바탕 화면에서 오른쪽이나 아래 가장자리를 끌어도 됩니다
 
-0 % is clear glass
-0 % là kính trong suốt
-0 % は透明なガラス
-0 % 为全透明玻璃
-0 %는 투명한 유리
+How solid the background is
+Nền đặc tới mức nào
+背景の濃さ
+背景的不透明程度
+배경의 불투명한 정도
 
 A saved setup keeps your theme, fonts, menu bar, dock, wallpaper, desklets, dashboard, touchpad and lock screen choices. Pictures and videos themselves are not copied.
 Thiết lập đã lưu giữ chủ đề, phông, thanh menu, dock, hình nền, desklet, bảng điều khiển, bàn di chuột và màn hình khoá. Ảnh và video không được sao chép.
