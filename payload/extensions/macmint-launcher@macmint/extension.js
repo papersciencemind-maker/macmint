@@ -459,7 +459,7 @@ class Launcher {
                 Object.assign(c, { base: rgb(framed.surface), text: framed.text, dim: framed.dim, solid: framed.raised,
                                    line: [...rgb(framed.soft), 1] })
             if (style === "matte")
-                return Object.assign(c, { style: style, alpha: 0.97, saturation: look[2], step: look[3] })
+                return Object.assign(c, { style: style, alpha: 1, saturation: look[2], step: look[3] })
         }
         Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
         // Clear of a dark frame over a bright wallpaper (or the other way) needs the same care as Portal
