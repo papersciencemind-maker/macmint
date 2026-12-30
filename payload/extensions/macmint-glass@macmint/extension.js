@@ -2,10 +2,13 @@
 // background empty and says on the session bus where its panel is; the glass is put into the window's own actor, under
 // what the app draws, so it moves, fades and is stacked with it.
 //   org.macmint.Glass  /org/macmint/Glass
-//   Show(xid, json)  json: {x, y, w, h, corner, squircle, unit, dark, alpha, mist: {...}}, in screen pixels from the
-//                    window's top left corner; called again whenever something of it changes
+//   Show(xid, json)  json: {x, y, w, h, corner, squircle, unit, dark, alpha, mist: {...}, hump, enter, leave}, in screen pixels from the
+//                    window's top left corner; called again whenever something of it changes. It is drawn together
+//                    with the picture the app paints next, so the two never part while they move.
+//                    enter: [x, y] the window swells out of this point of it (0 to 1) when it comes; leave: sinks back
 //   Hide(xid)
 //   Resting          why there is no Liquid Glass now ("battery", "contrast"...), or "": the app then draws Solid
+const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 const {getCurrentExtension} = imports.ui.extension;
@@ -27,8 +30,8 @@ class Window {
         this.sender = sender;
         this.signals = [];
         this.around = [];
-        this.idle = 0;
-        this.actor = this.pane = null;
+        this.idle = this.late = 0;
+        this.actor = this.pane = this.next = null;
         this.watch = Gio.bus_watch_name_on_connection(Gio.DBus.session, sender, Gio.BusNameWatcherFlags.NONE, null,
                                                       () => service && service.forget(this.xid));      // the app has gone
     }
@@ -47,10 +50,33 @@ class Window {
             this.signals = [];
             this.drop(this.around);
         });
+        this.listen(this.signals, this.actor, "damaged", () => {
+            if (this.next)
+                this.apply();
+            else
+                this.ahead = GLib.get_monotonic_time();         // the picture was quicker than the word of it
+        });
         this.listen(this.signals, this.actor, "notify::position", () => this.place());
         this.listen(this.signals, this.actor, "notify::visible", () => this.soon());
         this.fill();
+        if (this.o && this.o.enter && this.actor.ease) {
+            this.pane.actor.opacity = 0;
+            if (this.actor.mapped)
+                this.enter();
+            else            // what is not on the screen yet would jump to the end at once
+                this.listen(this.signals, this.actor, "notify::mapped", () => this.pane && this.pane.actor.opacity === 0 && this.enter());
+        }
         return true;
+    }
+
+    enter() {
+        if (!this.o || !this.o.enter || !this.actor.mapped)
+            return;
+        this.actor.set_pivot_point(...this.o.enter);
+        this.actor.set_scale(0.9, 0.9);
+        this.actor.ease({scale_x: 1, scale_y: 1, duration: 300, mode: Clutter.AnimationMode.EASE_OUT_BACK});
+        // the app fades its own picture, which the glass is not part of
+        this.pane.actor.ease({opacity: 255, duration: 170, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
     }
 
     listen(list, object, signal, callback) {
@@ -62,12 +88,54 @@ class Window {
             object.disconnect(id);
     }
 
+    // The app says where its glass is just before it paints. That picture comes here a moment later: the glass waits for it.
     show(o) {
+        let first = !this.actor || !this.o || !this.pane.actor.visible;
+        this.next = o;
+        if (first && !this.actor || GLib.get_monotonic_time() - (this.ahead || 0) < 8000) {
+            this.ahead = 0;
+            this.apply();
+            return;
+        }
+        if (!this.late)
+            this.late = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 40, () => {      // it had nothing to paint
+                this.late = 0;
+                if (this.next)
+                    this.apply();
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    // no glass for now; the pane is kept, a dock comes and goes all day
+    rest() {
+        this.o = this.next = null;
+        this.drop(this.around);
+        if (this.pane)
+            this.pane.actor.visible = false;
+    }
+
+    apply() {
+        let o = this.next || this.o, fresh = !this.o;
+        this.next = null;
+        if (!o)
+            return;
         this.o = o;
+        let known = !!this.actor;
         if (!this.find())
             return;
+        if (known && fresh)
+            this.fill();
+        if (o.leave && !this.leaving && this.actor.ease) {
+            this.actor.ease({scale_x: 0.94, scale_y: 0.94, duration: 130, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            this.pane.actor.ease({opacity: 0, duration: 120, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
+        } else if (this.leaving && !o.leave && this.actor.ease) {        // opened again on its way out
+            this.actor.ease({scale_x: 1, scale_y: 1, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            this.pane.actor.ease({opacity: 255, duration: 120, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        }
+        this.leaving = !!o.leave;
         this.place();
-        this.pane.actor.opacity = Math.round(255 * Math.max(0, Math.min(1, Number.isFinite(o.alpha) ? o.alpha : 1)));
+        if (!o.enter)               // else it fades by itself
+            this.pane.actor.opacity = Math.round(255 * Math.max(0, Math.min(1, Number.isFinite(o.alpha) ? o.alpha : 1)));
         this.pane.actor.visible = o.w > 1 && o.h > 1;
         if (this.pane.actor.visible)
             this.pane.shape(o);
@@ -83,7 +151,7 @@ class Window {
     // the wallpaper and the windows below this one, bottom first
     fill() {
         this.drop(this.around);
-        if (!this.actor)
+        if (!this.actor || !this.o)
             return;
         let all = global.get_window_actors(), at = all.indexOf(this.actor);
         let below = this.actor.visible ? all.slice(0, Math.max(0, at)).filter(a => a.visible && a.width > 1) : [];
@@ -110,7 +178,7 @@ class Window {
                 if (this.actor)
                     this.fill();
                 else if (this.o)
-                    this.show(this.o);
+                    this.apply();
                 return GLib.SOURCE_REMOVE;
             });
     }
@@ -119,7 +187,9 @@ class Window {
         Gio.bus_unwatch_name(this.watch);
         if (this.idle)
             GLib.source_remove(this.idle);
-        this.idle = 0;
+        if (this.late)
+            GLib.source_remove(this.late);
+        this.idle = this.late = 0;
         this.drop(this.signals);
         this.drop(this.around);
         if (this.pane)
@@ -165,7 +235,9 @@ class Service {
     }
 
     HideAsync([xid], invocation) {
-        this.forget(xid);
+        let w = this.windows.get(xid);
+        if (w)
+            w.rest();
         invocation.return_value(null);
     }
 

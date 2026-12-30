@@ -382,7 +382,8 @@ class MacMintDesklet extends Desklet.Desklet {
         this.id = String(id);
         noteVersion(metadata.path);
         this.setHeader("MacMint");
-        this.timer = this.pending = this.look_timer = this.resizing = 0;
+        this.timer = this.pending = this.look_timer = this.live = 0;
+        this.resizing = null;
         this.signals = [];
         this.monitors = [];
         for (let path of [STORE, GLib.build_filenamev([CONF, "config.json"]),
@@ -499,7 +500,9 @@ class MacMintDesklet extends Desklet.Desklet {
 
     place(x, y) {
         this.actor.set_position(x, y);
-        // Cinnamon loads a desklet anew when its saved place differs from what it remembers: tell it first
+        // Cinnamon loads a desklet anew (it blinks) when its saved place differs from what it remembers: tell it first,
+        // in letters, as it reads them
+        [x, y] = [String(x), String(y)];
         for (let known of DeskletManager.definitions || [])
             if (String(known.desklet_id) === this.id && known.uuid === this.metadata.uuid)
                 known.x = x, known.y = y;
@@ -517,10 +520,13 @@ class MacMintDesklet extends Desklet.Desklet {
     on_desklet_removed() {
         this.gone = true;
         ALL.delete(this);
-        for (let name of ["timer", "pending", "look_timer", "look_every", "resizing"])
+        for (let name of ["timer", "pending", "look_timer", "look_every"])
             if (this[name])
                 GLib.source_remove(this[name]);
-        this.timer = this.pending = this.look_timer = this.look_every = this.resizing = 0;
+        this.timer = this.pending = this.look_timer = this.look_every = 0;
+        if (this.resizing)
+            this.resizing.stop();
+        this.resizing = null;
         for (let [object, id] of this.signals)
             object.disconnect(id);
         this.signals = [];
@@ -670,7 +676,16 @@ class MacMintDesklet extends Desklet.Desklet {
         });
     }
 
-    build() {
+    // soft: the same card at another size - what stood on it gives way to the new without a blink
+    build(soft) {
+        if (this.resizing) {            // news in the middle of a drag waits for its end
+            this.missed = true;
+            return;
+        }
+        this.missed = false;
+        let old = soft && this.holder, before = this.k;
+        if (old)
+            this.root.remove_child(old);
         if (this.timer)
             GLib.source_remove(this.timer);
         this.timer = 0;
@@ -705,7 +720,7 @@ class MacMintDesklet extends Desklet.Desklet {
 
         this.root = new St.Widget({reactive: true, track_hover: true});
         this.back = new St.DrawingArea();
-        this.back.connect("repaint", () => this.paintBack());
+        this.back.connect("repaint", () => this.as(this.live || this.k, () => this.paintBack()));
         this.root.add_child(this.back);
         this.box = new St.BoxLayout({vertical: true});
         this.makePane();
@@ -715,26 +730,62 @@ class MacMintDesklet extends Desklet.Desklet {
         this.handles();
         this.fit(this.w, this.h);
         this[face]();
+        if (!old)
+            return;
+        this.root.insert_child_below(old, this.holder);
+        old.set_scale(this.k / before, this.k / before);
+        this.holder.opacity = 0;
+        this.holder.ease({opacity: 255, duration: 120, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        old.ease({opacity: 0, duration: 160, mode: Clutter.AnimationMode.EASE_IN_QUAD, onComplete: () => {
+            if (old.get_parent())
+                old.destroy();
+        }});
     }
 
     // the card's size, in the units before scaling
     fit(w, h) {
         this.w = w;
         this.h = h;
-        let W = this.px(w) + 2 * this.edge(), H = this.px(h) + 2 * this.edge();
-        this.root.set_size(W, H);
-        this.back.set_size(W, H);
-        this.back.queue_repaint();
-        this.sizePane(this.corner());
+        this.sizeCard();
         this.holder.set_position(this.edge(), this.edge());
         this.holder.set_size(this.px(w), this.px(h));
-        let [right, bottom, corner] = this.grips;
-        right.set_position((this.edge() + this.px(w)) - 8 * this.s, (this.edge() + this.px(20)));
-        right.set_size(16 * this.s, this.px(h - 40));
-        bottom.set_position((this.edge() + this.px(20)), (this.edge() + this.px(h)) - 8 * this.s);
-        bottom.set_size(this.px(w - 40), 16 * this.s);
-        corner.set_position((this.edge() + this.px(w)) - 26 * this.s, (this.edge() + this.px(h)) - 26 * this.s);
-        corner.set_size(30 * this.s, 30 * this.s);
+    }
+
+    // the card and its edges, without what stands on it
+    sizeCard() {
+        let m = this.edge(), w = this.px(this.w), h = this.px(this.h), side = this.px(20), thick = 16 * this.s, corner = 30 * this.s;
+        this.root.set_size(w + 2 * m, h + 2 * m);
+        this.back.set_size(w + 2 * m, h + 2 * m);
+        this.back.queue_repaint();
+        this.sizePane(this.corner());
+        for (let [way, grip] of Object.entries(this.grips)) {
+            let [left, right, top, bottom] = [..."lrtb"].map(one => way.includes(one));
+            if (way.length === 2) {
+                grip.set_size(corner, corner);
+                grip.set_position(left ? m - 4 * this.s : m + w - corner + 4 * this.s, top ? m - 4 * this.s : m + h - corner + 4 * this.s);
+            } else {
+                grip.set_size(left || right ? thick : Math.max(1, w - 2 * side), top || bottom ? thick : Math.max(1, h - 2 * side));
+                grip.set_position(left ? m - thick / 2 : right ? m + w - thick / 2 : m + side,
+                                  top ? m - thick / 2 : bottom ? m + h - thick / 2 : m + side);
+            }
+        }
+    }
+
+    // while an edge is dragged the card is drawn at that size, truly; what stands on it is scaled, and made anew at the end
+    stretch(k) {
+        this.live = k;
+        this.as(k, () => this.sizeCard());
+        this.holder.set_scale(k / this.k, k / this.k);
+    }
+
+    as(k, draw) {
+        let own = this.k;
+        this.k = k;
+        try {
+            draw();
+        } finally {
+            this.k = own;
+        }
     }
 
     paintBack() {
@@ -771,7 +822,10 @@ class MacMintDesklet extends Desklet.Desklet {
             cr.save();
             shapePath(cr, m + b, m + b, w - 2 * b, h - 2 * b, inner, c.squircle);
             cr.clip();
-            Gdk.cairo_set_source_pixbuf(cr, this.art, m + (w - this.art.get_width()) / 2, m + (h - this.art.get_height()) / 2);
+            let [aw, ah] = [this.art.get_width(), this.art.get_height()], zoom = this.live ? Math.max((w - 2 * b) / aw, (h - 2 * b) / ah) : 1;
+            cr.translate(m + w / 2, m + h / 2);
+            cr.scale(zoom, zoom);
+            Gdk.cairo_set_source_pixbuf(cr, this.art, -aw / 2, -ah / 2);
             cr.paint();
             cr.restore();
             outline(0.5);
@@ -816,14 +870,15 @@ class MacMintDesklet extends Desklet.Desklet {
         cr.$dispose();
     }
 
-    // the right and bottom edges and the corner between them can be dragged to make the desklet larger or smaller
+    // every edge and corner can be dragged to make the desklet larger or smaller; the opposite one stays where it is
     handles() {
-        this.grips = [["x", Cinnamon.Cursor ? Cinnamon.Cursor.RESIZE_RIGHT : null],
-                      ["y", Cinnamon.Cursor ? Cinnamon.Cursor.RESIZE_BOTTOM : null],
-                      ["xy", Cinnamon.Cursor ? Cinnamon.Cursor.RESIZE_BOTTOM_RIGHT : null]].map(([way, cursor]) => {
-            let grip = way === "xy" ? new St.DrawingArea({reactive: true}) : new St.Widget({reactive: true});
+        let names = {l: "LEFT", r: "RIGHT", t: "TOP", b: "BOTTOM"};
+        this.grips = {};
+        for (let way of ["l", "r", "t", "b", "tl", "tr", "bl", "br"]) {
+            let cursor = Cinnamon.Cursor ? Cinnamon.Cursor["RESIZE_" + [...way].map(one => names[one]).join("_")] : null;
+            let grip = way === "br" ? new St.DrawingArea({reactive: true}) : new St.Widget({reactive: true});
             grip.connect("enter-event", () => {
-                if (cursor !== null && cursor !== undefined && !this.locked())
+                if (cursor !== null && cursor !== undefined && !this.locked() && !this.resizing)
                     global.set_cursor(cursor);
                 return Clutter.EVENT_PROPAGATE;
             });
@@ -839,9 +894,9 @@ class MacMintDesklet extends Desklet.Desklet {
                 return Clutter.EVENT_STOP;          // not the start of moving the desklet
             });
             this.root.add_child(grip);
-            return grip;
-        });
-        let corner = this.grips[2];
+            this.grips[way] = grip;
+        }
+        let corner = this.grips.br;
         corner.opacity = 0;
         corner.connect("repaint", () => {
             let cr = corner.get_context();
@@ -863,42 +918,63 @@ class MacMintDesklet extends Desklet.Desklet {
     }
 
     drag(way) {
-        let [x0, y0] = global.get_pointer();
+        if (this.resizing)
+            return;
+        let [x0, y0] = global.get_pointer(), [ax, ay] = this.actor.get_position();
         let start = this.k, width = this.px(this.w), height = this.px(this.h), k = start;
-        let me = this.rect(), others = this.others(), near = 14 * this.s;
-        // the card's top left corner stays where it is while the rest grows
-        this.root.set_pivot_point(this.edge() / this.root.width, this.edge() / this.root.height);
-        // the pointer is asked for: over the desktop's own window no events reach Cinnamon
-        this.resizing = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
-            let [x, y, mods] = global.get_pointer();
-            let dx = (width + x - x0) / width, dy = (height + y - y0) / height;
-            k = start * (way === "x" ? dx : way === "y" ? dy : Math.max(dx, dy));
-            if (global.settings.get_boolean("desklet-snap")) {
-                // the size at which the right or the bottom edge meets that of another card
-                let fits = [], reach = near;
-                for (let o of others) {
-                    if (way !== "y")
-                        for (let right of [o.x + o.w, o.x - Math.round(GAP * this.s)])
-                            fits.push([Math.abs(me.x + width * k / start - right), start * (right - me.x) / width]);
-                    if (way !== "x")
-                        for (let bottom of [o.y + o.h, o.y - Math.round(GAP * this.s)])
-                            fits.push([Math.abs(me.y + height * k / start - bottom), start * (bottom - me.y) / height]);
-                }
-                for (let [off, fit] of fits)
-                    if (off <= reach)
-                        reach = off, k = fit;
+        let me = this.rect(), others = this.others(), near = 14 * this.s, gap = Math.round(GAP * this.s);
+        let has = side => way.includes(side), snap = global.settings.get_boolean("desklet-snap");
+        let step = () => {
+            // the pointer is asked for: over the desktop's own window no events reach Cinnamon
+            let [x, y, mods] = global.get_pointer(), sizes = [], fits = [], reach = near;
+            if (has("l") || has("r"))
+                sizes.push((width + (has("r") ? x - x0 : x0 - x)) / width);
+            if (has("t") || has("b"))
+                sizes.push((height + (has("b") ? y - y0 : y0 - y)) / height);
+            k = start * Math.max(...sizes);
+            // the size at which the dragged edge meets that of another card
+            for (let o of snap ? others : []) {
+                let at = (length, wanted) => fits.push([Math.abs(length * k / start - wanted), start * wanted / length]);
+                if (has("r"))
+                    [o.x + o.w, o.x - gap].forEach(edge => at(width, edge - me.x));
+                if (has("l"))
+                    [o.x, o.x + o.w + gap].forEach(edge => at(width, me.x + me.w - edge));
+                if (has("b"))
+                    [o.y + o.h, o.y - gap].forEach(edge => at(height, edge - me.y));
+                if (has("t"))
+                    [o.y, o.y + o.h + gap].forEach(edge => at(height, me.y + me.h - edge));
             }
-            k = Math.max(0.5, Math.min(2.5, k));
-            this.root.set_scale(k / start, k / start);
-            if (mods & Clutter.ModifierType.BUTTON1_MASK)
-                return GLib.SOURCE_CONTINUE;
-            this.resizing = 0;
+            for (let [off, fit] of fits)
+                if (off <= reach)
+                    reach = off, k = fit;
+            k = Math.round(Math.max(0.5, Math.min(2.5, k)) * 1000) / 1000;
+            if (k !== this.live) {
+                this.stretch(k);
+                this.as(k, () => this.actor.set_position(has("l") ? ax + width - this.px(this.w) : ax, has("t") ? ay + height - this.px(this.h) : ay));
+            }
+            return !!(mods & Clutter.ModifierType.BUTTON1_MASK);
+        };
+        // once for each picture the screen shows, not by a clock of its own
+        this.live = k;
+        this.resizing = new Clutter.Timeline({duration: 1000, repeat_count: -1});
+        if (this.resizing.set_actor)            // newer Cinnamon: a clock for each monitor
+            this.resizing.set_actor(this.root);
+        this.resizing.connect("new-frame", () => {
+            if (this.gone || step())
+                return;
+            this.resizing.stop();
+            this.resizing = null;
             this.resized = GLib.get_monotonic_time();
             global.unset_cursor();
-            this.keep({scale: Math.round(k * 1000) / 1000});
-            this.build();
-            return GLib.SOURCE_REMOVE;
+            if (k !== start || this.missed) {
+                if (has("l") || has("t"))
+                    this.place(this.actor.x, this.actor.y);
+                this.keep({scale: k});
+                this.build(true);
+            }
+            this.live = 0;
         });
+        this.resizing.start();
     }
 
     keep(change) {

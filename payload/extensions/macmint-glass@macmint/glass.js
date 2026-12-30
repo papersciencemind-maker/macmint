@@ -21,6 +21,7 @@ function mistOf(own) {
 
 const PANE = `
 uniform float card_w; uniform float card_h; uniform float corner; uniform float power;
+uniform float hump_x; uniform float hump_h; uniform float hump_flat; uniform float hump_w; uniform float rise; uniform float turn;
 // The picture an effect is given is up to three pixels larger than the actor, two of them before it
 vec2 dot_size() { return vec2(abs(dFdx(cogl_tex_coord_in[0].x)), abs(dFdy(cogl_tex_coord_in[0].y))); }
 vec2 on_card(vec2 one) { return cogl_tex_coord_in[0].xy / one - vec2(2.0); }
@@ -29,8 +30,8 @@ vec4 seen(vec2 at, vec2 one) {
     return texture2D(cogl_sampler0, (at + 2.0) * one);
 }
 // how far outside the card's edge (inside: below zero), and which way the edge faces
-float reach(vec2 p, out vec2 way) {
-    vec2 a = abs(p), half_size = vec2(card_w, card_h) * 0.5, q = a - (half_size - corner);
+float plain(vec2 p, vec2 half_size, out vec2 way) {
+    vec2 a = abs(p), q = a - (half_size - corner);
     vec2 side = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
     if (q.x <= 0.0 || q.y <= 0.0) {
         vec2 d = a - half_size;
@@ -40,6 +41,28 @@ float reach(vec2 p, out vec2 way) {
     vec2 u = q / corner;
     way = side * normalize(pow(u, vec2(power - 1.0)) + 0.00001);
     return (pow(pow(u.x, power) + pow(u.y, power), 1.0 / power) - 1.0) * corner;
+}
+// The glass of a dock swells round the icons that grow under the pointer: where the hump is, the pane is stretched away
+// from the side of the screen it stands on (turn: 0 bottom, 1 left, 2 right). rise is the room kept for that.
+float reach(vec2 p, out vec2 way) {
+    vec2 half_size = vec2(card_w, card_h) * 0.5;
+    if (rise < 0.5)
+        return plain(p, half_size, way);
+    vec2 q = turn < 0.5 ? vec2(p.x, -p.y) : turn < 1.5 ? vec2(p.y, p.x) : vec2(p.y, -p.x);
+    if (turn > 0.5)
+        half_size = half_size.yx;
+    float thick = 2.0 * half_size.y - rise, up = q.y + half_size.y;
+    float u = q.x - hump_x, v = clamp((abs(u) - hump_flat) / hump_w, 0.0, 1.0);
+    float tall = hump_h * 0.5 * (1.0 + cos(3.14159265 * v));
+    float slope = -hump_h * 1.57079633 / hump_w * sin(3.14159265 * v) * (u < 0.0 ? -1.0 : 1.0);
+    float k = thick / (thick + tall);
+    vec2 n;
+    float f = plain(vec2(q.x, up * k - thick * 0.5), vec2(half_size.x, thick * 0.5), n);
+    n = vec2(n.x - n.y * up * k * slope / (thick + tall), n.y * k);
+    float steep = max(length(n), 0.0001);
+    n /= steep;
+    way = turn < 0.5 ? vec2(n.x, -n.y) : turn < 1.5 ? vec2(n.y, n.x) : vec2(-n.y, n.x);
+    return f / steep;
 }
 `;
 // Liquid Glass keeps to the side its letters need: dark under white ones, light under dark ones, whatever is behind
@@ -229,15 +252,18 @@ var Pane = class {
     }
 
     // w, h, corner (as long as it is on a side), squircle (or power: of the corner's curve), unit (pixels to one of the design's), dark (white letters on it),
-    // tint, shade; mist: the settings of Liquid Glass
+    // tint, shade; mist: the settings of Liquid Glass; wide: how much wider its edge is on a pane much larger than a card;
+    // hump: {x, h, flat, w, rise, turn}, see reach()
     shape(o) {
-        let half = Math.min(o.w, o.h) / 2, unit = o.unit || 1;
+        let hump = o.hump || {}, rise = hump.rise || 0, unit = o.unit || 1;
+        let half = (hump.turn ? Math.min(o.w - rise, o.h) : Math.min(o.w, o.h - rise)) / 2;
         for (let {actors} of this.layers)
             for (let a of actors)
                 a.set_size(o.w, o.h);
         this.actor.set_size(o.w, o.h);
         let all = {card_w: o.w, card_h: o.h, corner: Math.max(1, Math.min(half, o.corner)), power: o.power || (o.squircle ? 3 : 2),
-                   tint: o.tint || 0, shade: o.shade || 0, unit: unit};
+                   tint: o.tint || 0, shade: o.shade || 0, unit: unit, rise: rise, turn: hump.turn || 0,
+                   hump_x: hump.x || 0, hump_h: hump.h || 0, hump_flat: hump.flat || 0, hump_w: Math.max(1, hump.w || 1)};
         let step = 1.29 * unit;
         if (this.kind === "liquid") {
             this.layers[0].effects[0].give(Object.assign(all, {band: Math.min(half * 0.5, 20 * unit), white: o.dark ? 1 : 0}));
@@ -248,12 +274,12 @@ var Pane = class {
             for (let key in m)
                 v[key] = m[key] / 100;
             let morph = Math.max(0, (v.strength - 0.6) / 0.4), body = (o.dark ? 0.34 : 0.24) * 0.95 * Math.min(1, v.strength / 0.6);
-            let bevel = Math.min(half * 0.6, (10 + 60 * v.edge) * unit), misty = Math.min(1, v.blur / 0.45);
+            let wide = unit * (o.wide || 1), bevel = Math.min(half * 0.6, (10 + 60 * v.edge) * wide), misty = Math.min(1, v.blur / 0.45);
             step = 2.04 * unit * (misty + Math.max(0, v.blur - 0.45) * 1.8);
             Object.assign(all, {
                 mist: 1, dark: o.dark ? 1 : 0, morph: morph, misty: misty, colour: 1.5 - 0.25 * morph,
                 tint: body + ((o.dark ? 0.42 : 0.34) - body) * morph,
-                bevel: bevel, band: Math.min(half * 0.8, bevel * 1.35), bend: Math.min(half, 110 * v.refraction * unit),
+                bevel: bevel, band: Math.min(half * 0.8, bevel * 1.35), bend: Math.min(half, 110 * v.refraction * wide),
                 fade: Math.max(0.05, Math.min(1.5, 0.9 + 1.2 * (v.softness - 0.48))), split: 0.264 * v.dispersion,
                 guard: Math.min(1, v.strength / 0.3), light: 2 * v.rim, dim: Math.min(1, v.shadow / 0.3), grain: v.grain <= 0.5 ? 2 * v.grain : 1 + 14 * (v.grain - 0.5),
             });

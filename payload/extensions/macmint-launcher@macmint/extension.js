@@ -275,8 +275,15 @@ function liquidBehind(monitor, box, c, scale, round, full, mist) {
     pane.fill([...desktops, ...global.get_window_actors()].filter(a => a && a.visible && a.width > 1 && a.height > 1))
     pane.place(monitor.x + box.x, monitor.y + box.y)
     pane.shape({ w: box.width, h: box.height, corner: full ? 1 : round.r * scale * (round.squircle ? 1.5 : 1), squircle: round.squircle,
-                 unit: scale, dark: c.dark, mist: mist })
-    return pane.actor
+                 unit: scale, wide: Math.max(1, Math.min(2, Math.min(box.width, box.height) / scale / 560)), dark: c.dark, mist: mist })
+    if (full) return pane.actor
+    // a soft shadow lifts it off the desktop; the glass covers the part of it that falls inside
+    let whole = new Clutter.Actor(), deep = Math.min(1.5, Glass.mistOf(mist).shadow / 30), r = Math.round(round.r)
+    let cast = new St.Widget({ style: `background-color: rgba(0,0,0,0.01); border-radius: ${r}px; box-shadow: 0px 14px 44px rgba(0,0,0,${(0.42 * deep).toFixed(2)});` })
+    cast.set_size(box.width, box.height)
+    if (deep > 0) whole.add_child(cast)
+    whole.add_child(pane.actor)
+    return whole
 }
 
 // the colours of FrameDeck's screen frame while it is on, else null
@@ -457,6 +464,11 @@ class Launcher {
             light = lightBehind(share(this.cfg.width), share(this.cfg.height))
             dark = inkFor(this.cfg.ink, light) === "white"
         }
+        if (style === "mist") {         // the glass takes the side of what is behind it: light glass over a dark picture is only fog
+            let share = v => full ? 1 : Math.min(96, Math.max(30, v)) / 100
+            light = lightBehind(share(this.cfg.width), share(this.cfg.height))
+            if (light && (framed || this.cfg.theme === "auto")) dark = (light[0] + light[1]) / 2 < 0.45
+        }
         if (dark && this.cfg.clear_dark && style === "matte" && !framed) style = "clear"
         if (style === "mist" && this.rest && this.rest.due) style = "matte"     // a low battery, high contrast
         let look = LOOKS[style]
@@ -469,7 +481,7 @@ class Launcher {
         if (framed) {       // part of the shell: Matte is the frame itself, Clear is glass of its colour
             let rgb = hex => [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255)
             c.accent = framed.gtk_accent
-            if (style !== "portal")     // Portal shows the wallpaper, and picks its letters from that
+            if (style !== "portal" && style !== "mist")     // these show the wallpaper, and pick their letters from that
                 Object.assign(c, { base: rgb(framed.surface), text: framed.text, dim: framed.dim, solid: framed.raised,
                                    line: [...rgb(framed.soft), 1] })
             if (style === "matte")
@@ -567,7 +579,7 @@ class Launcher {
         this.round = round
         let radius = full ? 0 : round.r * scale
 
-        let overlay = new St.Widget({ reactive: true, style: full || readJson(DIR + "/livewall.json", {}).video || (c.style === "portal" && c.base[0] > 0.5) ? "" : "background-color: rgba(0,0,0,0.25);" })
+        let overlay = new St.Widget({ reactive: true, style: full || readJson(DIR + "/livewall.json", {}).video || (c.style === "portal" && c.base[0] > 0.5) ? "" : `background-color: rgba(0,0,0,${c.style === "mist" ? 0.12 : 0.25});` })
         overlay.set_position(monitor.x, monitor.y)
         overlay.set_size(monitor.width, monitor.height)
         let panel = new St.Widget({ reactive: true, layout_manager: new Clutter.BinLayout() })
@@ -688,9 +700,11 @@ class Launcher {
         if (!this.cfg.animation) return
         overlay.opacity = 0
         panel.set_pivot_point(0.5, 0.5)
-        panel.set_scale(0.97, 0.97)
+        let liquid = this.c.style === "mist"        // it swells a touch past its size and settles, as a drop does
+        panel.set_scale(liquid ? 0.93 : 0.97, liquid ? 0.93 : 0.97)
         overlay.ease({ opacity: 255, duration: 130, mode: Clutter.AnimationMode.EASE_OUT_QUAD })
-        panel.ease({ scale_x: 1, scale_y: 1, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD })
+        panel.ease({ scale_x: 1, scale_y: 1, duration: liquid ? 280 : 160,
+                     mode: liquid ? Clutter.AnimationMode.EASE_OUT_BACK : Clutter.AnimationMode.EASE_OUT_QUAD })
     }
 
     // an inner box: the windows' corner shape, never rounder than `most`
