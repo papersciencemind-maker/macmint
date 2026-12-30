@@ -1,6 +1,6 @@
 """The Desktop page: put MacMint's desklets on the desktop, by dragging them out or with a button.
 Each instance's kind and options are kept in ~/.config/macmint/desklets.json, which the desklet reads and watches."""
-import filecmp, json, os, shutil, socket, threading, urllib.parse, urllib.request
+import filecmp, hashlib, json, os, shutil, socket, threading, urllib.parse, urllib.request
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib
@@ -48,21 +48,40 @@ def write_store(items):
 
 def install_desklet():
     """Copy the desklet where Cinnamon looks (a package upgrade cannot do that for each user).
-    True when a newer one replaced what desklets on the desktop are running: Cinnamon takes it up at
-    its next start. It is not asked to reload: Cinnamon 6.6 takes the desklets off and fails to put
-    them back ("getModuleByIndex(...) is undefined")."""
+    Cinnamon takes a newer one up at its next start (see outdated). It is not asked to reload: Cinnamon 6.6
+    takes the desklets off and fails to put them back ("getModuleByIndex(...) is undefined")."""
     target = os.path.join(GLib.get_user_data_dir(), "cinnamon", "desklets", UUID)
-    changed = False
     try:
         os.makedirs(target, exist_ok=True)
         for name in os.listdir(SOURCE):
             old = os.path.join(target, name)
             if not os.path.exists(old) or not filecmp.cmp(os.path.join(SOURCE, name), old, shallow=False):
-                changed = os.path.exists(old) or changed
                 shutil.copyfile(os.path.join(SOURCE, name), old)
     except OSError:
+        pass
+
+
+def running_note():
+    """Where the desklet writes which code Cinnamon has loaded."""
+    return os.path.join(GLib.get_user_runtime_dir(), "macmint-desklet-running")
+
+
+def outdated():
+    """Do the desklets on the desktop still run an older version than the one installed?"""
+    if not placed():
         return False
-    return changed and bool(placed())
+    try:
+        with open(os.path.join(SOURCE, "desklet.js"), "rb") as f:
+            newest = hashlib.md5(f.read()).hexdigest()
+        with open(running_note()) as f:
+            return f.read().strip() != newest
+    except OSError:
+        return True                 # before 1.129.1 the desklet wrote nothing
+
+
+def restart_cinnamon():
+    Gio.bus_get_sync(Gio.BusType.SESSION).call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "RestartCinnamon",
+                                               GLib.Variant("(b)", (True,)), None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
 
 
 def cinnamon():
@@ -117,11 +136,17 @@ class DeskletsPage:
                 buttons["desklets"].set_active(True)
         self.resyncs.append(only_halo)
         box = parts["desklets"]
-        if install_desklet():
-            note = Gtk.Label(label="The desklets were updated. Restart Cinnamon (Ctrl+Alt+Esc) to use the new version.",
-                             xalign=0, wrap=True)
-            note.get_style_context().add_class("mm-status")
-            box.pack_start(note, False, False, 0)
+        install_desklet()
+        restart = Gtk.Button(label="Restart Cinnamon"); restart.get_style_context().add_class("suggested-action")
+        restart.connect("clicked", lambda *_: restart_cinnamon())
+        due = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.card(due, [self.row("The desklets were updated", restart,
+                                 "They still run the old version · takes a few seconds, your windows stay open")])
+        due.show_all(); due.set_no_show_all(True)
+        due.set_visible(outdated())
+        self.desklet_running = Gio.File.new_for_path(running_note()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.desklet_running.connect("changed", lambda *_: due.set_visible(outdated()))
+        box.pack_start(due, False, False, 0)
         self.section(box, "Drag one onto the desktop, or press Add")
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=10, row_spacing=10,
                            homogeneous=True, min_children_per_line=2, max_children_per_line=4)

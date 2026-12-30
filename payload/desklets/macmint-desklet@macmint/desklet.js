@@ -116,7 +116,7 @@ void pane() {
     vec2 bend = -way * band * 1.15 * (1.0 - sqrt(1.0 - t * t));         // the rounded edge looks further in
     vec3 c = vec3(seen(at + bend * 0.95, one).r, seen(at + bend, one).g, seen(at + bend * 1.05, one).b);
     c = mix(c, vec3(shade), tint);
-    c = white > 0.5 ? c * 0.90 : mix(c, vec3(1.0), 0.14);               // a touch of body, so the letters stand
+    c = white > 0.5 ? c * 0.80 : mix(c, vec3(1.0), 0.18);               // a touch of body, so the letters stand
     c += 0.10 * t * t * t * abs(way.y);                                 // light gathers under the top and bottom edge
     c *= 1.0 - 0.10 * t * t * abs(way.x);
     cogl_color_out = vec4(clamp(c, 0.0, 1.0), clamp(0.5 - d, 0.0, 1.0)) * vec4(vec3(1.0), cogl_color_in.a);
@@ -440,10 +440,26 @@ function drawSky(cr, size, kind, day, ink) {
     }
 }
 
+// Cinnamon keeps the code it loaded first. Settings reads here which one that is, to tell when a restart is due
+let noted = false;
+function noteVersion(folder) {
+    if (noted)
+        return;
+    noted = true;
+    try {
+        let [, code] = GLib.file_get_contents(folder + "/desklet.js");
+        GLib.file_set_contents(GLib.get_user_runtime_dir() + "/macmint-desklet-running",
+                               GLib.compute_checksum_for_data(GLib.ChecksumType.MD5, code));
+    } catch (e) {
+        global.logError(e);
+    }
+}
+
 class MacMintDesklet extends Desklet.Desklet {
     constructor(metadata, id) {
         super(metadata, id);
         this.id = String(id);
+        noteVersion(metadata.path);
         this.setHeader("MacMint");
         this.timer = this.pending = this.look_timer = this.resizing = 0;
         this.signals = [];
@@ -711,7 +727,7 @@ class MacMintDesklet extends Desklet.Desklet {
         this.pane.set_position(m, m);
         let half = Math.min(w, h) / 2;
         let all = {card_w: w, card_h: h, corner: Math.max(1, Math.min(half, r * (this.c.squircle ? 1.5 : 1))),
-                   power: this.c.squircle ? 3 : 2, tint: this.tint, shade: this.c.dark ? 0.11 : 0.96};
+                   power: this.c.squircle ? 3 : 2, tint: this.tint, shade: this.shadeOf()};
         if (this.look === "liquid") {
             this.effects[0].give(Object.assign(all, {band: Math.min(half * 0.5, this.px(20)), white: this.onDark ? 1 : 0}));
         } else {
@@ -719,6 +735,11 @@ class MacMintDesklet extends Desklet.Desklet {
             this.effects[0].give(Object.assign({}, all, {step_x: step, step_y: 0, last: 0}));
             this.effects[1].give(Object.assign({}, all, {step_x: 0, step_y: step, last: 1}));
         }
+    }
+
+    // the tint of Frosted is the theme's own; the one of Glass deepens what the letters need
+    shadeOf() {
+        return this.look === "liquid" ? (this.onDark ? 0.08 : 0.98) : this.c.dark ? 0.11 : 0.96;
     }
 
     corner() {
@@ -736,7 +757,7 @@ class MacMintDesklet extends Desklet.Desklet {
         let behind = brightness(x + this.edge(), y + this.edge(), this.px(this.w), this.px(this.h));
         if (behind === null)
             return c.dark;
-        let tint = this.look === "clear" ? 0 : this.tint;
+        let tint = this.look === "glass" ? this.tint : 0;
         return behind * (1 - tint) + (c.dark ? 0.11 : 0.96) * tint < (this.look === "glass" ? 0.48 : 0.58);     // on an even grey black reads better
     }
 
@@ -785,7 +806,7 @@ class MacMintDesklet extends Desklet.Desklet {
         this.onDark = look;
         this.ink = look === null ? c.text : look ? "#ffffff" : "#1c1c1e";
         this.faint = look === null ? c.dim : this.ink;
-        this.faintness = look === null ? 1 : 0.72;
+        this.faintness = look === null ? 1 : this.look === "liquid" ? 0.88 : 0.72;
         this.shade = look === null ? "" : look ? " text-shadow: 0px 1px 3px rgba(0,0,0,0.6);"
                                                : " text-shadow: 0px 1px 2px rgba(255,255,255,0.7);";
 
@@ -875,7 +896,7 @@ class MacMintDesklet extends Desklet.Desklet {
             cr.stroke();
         } else if (this.look !== "clear") {
             if (!this.pane) {               // no effects here: only the tint
-                cr.setSourceRGBA(...(c.dark ? [0.11, 0.11, 0.12] : [0.96, 0.96, 0.97]), Math.max(0.14, this.tint));
+                cr.setSourceRGBA(...[0, 0, 0].fill(this.shadeOf()), Math.max(0.14, this.tint));
                 outline(0);
                 cr.fill();
             }

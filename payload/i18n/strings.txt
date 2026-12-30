@@ -5844,11 +5844,23 @@ Giảm để thấy hình nền phía sau rõ hơn
 数值越低，壁纸透出得越多
 낮출수록 배경화면이 더 비쳐 보입니다
 
-The desklets were updated. Restart Cinnamon (Ctrl+Alt+Esc) to use the new version.
-Desklet đã được cập nhật. Khởi động lại Cinnamon (Ctrl+Alt+Esc) để dùng bản mới.
-デスクレットを更新しました。新しい版を使うには Cinnamon を再起動してください（Ctrl+Alt+Esc）。
-桌面小部件已更新。请重启 Cinnamon（Ctrl+Alt+Esc）以使用新版本。
-데스크릿을 업데이트했습니다. 새 버전을 사용하려면 Cinnamon을 다시 시작하세요(Ctrl+Alt+Esc).
+The desklets were updated
+Desklet đã được cập nhật
+デスクレットを更新しました
+桌面小部件已更新
+데스크릿을 업데이트했습니다
+
+They still run the old version · takes a few seconds, your windows stay open
+Desklet vẫn đang chạy bản cũ · mất vài giây, các cửa sổ vẫn mở
+まだ古い版で動いています · 数秒で終わり、ウィンドウは開いたままです
+仍在运行旧版本 · 只需几秒，窗口保持打开
+아직 이전 버전으로 실행 중입니다 · 몇 초면 되고 창은 그대로 열려 있습니다
+
+Restart Cinnamon
+Khởi động lại Cinnamon
+Cinnamon を再起動
+重启 Cinnamon
+Cinnamon 다시 시작
 
 Start typing: what you type is sent to open-meteo.com to find the place
 Cứ gõ là hiện gợi ý; chữ bạn gõ được gửi tới open-meteo.com để tìm địa điểm
