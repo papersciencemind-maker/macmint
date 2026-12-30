@@ -68,6 +68,7 @@ def save(d):
         for f in KEPT:
             if os.path.exists(home(f)):
                 tar.add(home(f), f)
+    write(os.path.join(d, "knows"), "".join(e + "\n" for e in ADDED))
     absent = [f for f in KEPT if not os.path.exists(home(f))]
     write(os.path.join(d, "absent"), "".join(f + "\n" for f in absent))
     for name, path in MARKED.items():
@@ -217,6 +218,22 @@ def default_of(schemas, path, key):
     return None
 
 
+def extensions_of(d, value):
+    """The extensions a return point switches on. One MacMint has gained since then is not in its list: that does not
+    mean it was switched off, so it stays as it is now, and comes along where MacMint itself comes back."""
+    from gi.repository import Gio, GLib
+    cinnamon = Gio.Settings.new("org.cinnamon")
+    want = GLib.Variant.parse(GLib.VariantType.new("as"), value, None, None).unpack() if value else \
+        cinnamon.get_default_value("enabled-extensions").unpack()
+    if "macmint-tilegap@macmint" in want:
+        now, knows = cinnamon.get_strv("enabled-extensions"), read(os.path.join(d, "knows")).split()
+        for new in ADDED:
+            if new not in want and new not in knows and (new in now or "macmint-tilegap@macmint" not in now) \
+                    and os.path.isdir(home(f".local/share/cinnamon/extensions/{new}")):
+                want.append(new)
+    return want
+
+
 def settings(d):
     from gi.repository import Gio
     source = Gio.SettingsSchemaSource.get_default()
@@ -231,6 +248,8 @@ def settings(d):
                 want = parse(f.read())
         except OSError:
             continue
+        if name == "cinnamon.ini" and ("", "enabled-extensions") in want:
+            want[("", "enabled-extensions")] = repr(extensions_of(d, want[("", "enabled-extensions")]) or "@as []").strip('"')
         now = parse(subprocess.run(["dconf", "dump", root], capture_output=True, text=True, check=True).stdout)
         load = {k: v for k, v in want.items() if now.get(k) != v}
         extra = [k for k in now if k not in want]
@@ -252,11 +271,9 @@ def settings(d):
 
 def unload(d):
     """An extension reads its settings file while it is switched off: one whose file went first stays half active."""
-    from gi.repository import Gio, GLib
+    from gi.repository import Gio
     cinnamon = Gio.Settings.new("org.cinnamon")
-    value = parse(read(os.path.join(d, "cinnamon.ini"))).get(("", "enabled-extensions"))
-    want = GLib.Variant.parse(GLib.VariantType.new("as"), value, None, None).unpack() if value else \
-        cinnamon.get_default_value("enabled-extensions").unpack()
+    want = extensions_of(d, parse(read(os.path.join(d, "cinnamon.ini"))).get(("", "enabled-extensions")))
     now = cinnamon.get_strv("enabled-extensions")
     keep = [e for e in now if e in want]
     if keep != now:
