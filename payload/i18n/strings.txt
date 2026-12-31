@@ -5652,12 +5652,6 @@ Khung viền quanh ảnh
 0 px 表示无边框
 0 px이면 테두리 없음
 
-Auto is light or dark, as the theme is
-Tự động: sáng hoặc tối theo chủ đề
-自動はテーマに合わせて明暗が変わります
-自动：随主题为浅色或深色
-자동은 테마에 따라 밝거나 어둡습니다
-
 Pictures from
 Ảnh lấy từ
 写真の場所
@@ -6444,23 +6438,11 @@ Apply to all
 应用到全部
 모두에 적용
 
-For what follows MacMint
-Cho những gì đang theo MacMint
-MacMint に合わせているものに
-用于跟随 MacMint 的项目
-MacMint를 따르는 항목에
-
 What has settings of its own follows MacMint again
 Những gì có thông số riêng sẽ theo lại MacMint
 独自の設定を持つものも再び MacMint に合わせます
 有自己设置的项目也重新跟随 MacMint
 따로 설정한 항목도 다시 MacMint를 따릅니다
-
-Not saved yet
-Chưa lưu
-まだ保存していません
-尚未保存
-아직 저장 안 됨
 
 follows
 đang theo
@@ -6743,3 +6725,27 @@ Xóa hết
 すべて削除
 全部删除
 모두 삭제
+
+Picture or video
+Hình hoặc video
+画像または動画
+图片或视频
+그림 또는 동영상
+
+A video wallpaper plays in each small workspace too: more work for the computer
+Hình nền video chạy cả trong từng workspace thu nhỏ: máy phải làm nhiều hơn
+動画の壁紙が小さなワークスペースでも再生されます（負荷が増えます）
+视频壁纸也会在每个小工作区中播放：电脑负担更大
+동영상 배경화면이 작은 작업 공간마다 재생됩니다: 컴퓨터 부담이 늘어납니다
+
+Auto is light or dark, as the theme is · Liquid Glass has the look of the Liquid Glass page
+Auto sáng hay tối theo chủ đề · Liquid Glass theo kiểu ở trang Liquid Glass
+自動はテーマに合わせて明暗を選択 · Liquid Glass は Liquid Glass ページの見た目
+自动随主题明暗 · Liquid Glass 采用 Liquid Glass 页面的外观
+자동은 테마에 맞춰 밝거나 어둡게 · Liquid Glass는 Liquid Glass 페이지의 모양
+
+As it was when this window opened
+Như lúc mở cửa sổ này
+このウィンドウを開いたときの状態に戻します
+恢复到打开此窗口时的样子
+이 창을 열었을 때의 모양으로

@@ -346,20 +346,21 @@ class DeskletsPage:
                 rows.append(self.row("Width of the frame", border))
                 own = item.get("border_color") or ""
                 inks = Gtk.ComboBoxText()
-                inks.append("auto", "Auto"); inks.append("own", "My own"); inks.set_active_id("own" if own else "auto")
+                inks.append("auto", "Auto"); inks.append("own", "My own"); inks.append("glass", "Liquid Glass")
+                inks.set_active_id("glass" if item.get("border_glass") else "own" if own else "auto")
                 start = Gdk.RGBA(); start.parse(own or "#ffffff")
-                picker = Gtk.ColorButton(rgba=start, sensitive=bool(own))
+                picker = Gtk.ColorButton(rgba=start, sensitive=inks.get_active_id() == "own")
 
                 def painted(*_):
                     mine = inks.get_active_id() == "own"
                     picker.set_sensitive(mine)
                     c = picker.get_rgba()
-                    self.desklet_set(ident, border_color="#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue)) if mine else "")
+                    self.desklet_set(ident, border_glass=inks.get_active_id() == "glass", border_color="#%02x%02x%02x" % tuple(round(v * 255) for v in (c.red, c.green, c.blue)) if mine else "")
                 inks.connect("changed", painted)
                 picker.connect("color-set", painted)
                 colour = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
                 colour.pack_start(inks, False, False, 0); colour.pack_start(picker, False, False, 0)
-                rows.append(self.row("Frame color", colour, "Auto is light or dark, as the theme is"))
+                rows.append(self.row("Frame color", colour, "Auto is light or dark, as the theme is · Liquid Glass has the look of the Liquid Glass page"))
             rounded = Gtk.Switch(active=item.get("round") is not False)
             rounded.connect("notify::active", lambda w, _p: (
                 self.desklet_set(ident, round=w.get_active()), GLib.idle_add(lambda: self.desklet_fill() and False)))

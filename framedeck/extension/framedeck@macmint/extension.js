@@ -2362,8 +2362,11 @@ class Shell {
         dress(false);
         let view = new St.Widget({reactive: true, clip_to_allocation: true});
         view.set_size(wide, high);
+        // MacMint's video wallpaper is a window above the picture, and that picture is a frame of it: enough here, unless asked for
+        let video = this.board.pages.some(page => page.cards.some(card => card.type === "workspaces" && card.wallpaper === "video"));
         let still = (global.get_background_actors ? global.get_background_actors() : [global.background_actor]).filter(a => a)
-            .concat(global.get_window_actors().filter(a => a.visible && a.meta_window && a.meta_window.get_window_type() === Meta.WindowType.DESKTOP));
+            .concat(global.get_window_actors().filter(a => a.visible && a.meta_window && a.meta_window.get_window_type() === Meta.WindowType.DESKTOP &&
+                (video || a.meta_window.get_wm_class() !== "MacMintLiveWall")));
         let copy = (actor, reactive) => {
             let one = new Clutter.Clone({source: actor, reactive: reactive});
             one.set_position((actor.x - m.x) * k, (actor.y - m.y) * k);

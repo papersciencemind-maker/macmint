@@ -409,11 +409,10 @@ class MacMintDesklet extends Desklet.Desklet {
         });
         ALL.add(this);
         this.rest = new Glass.Rest(another => {
-            if (this.gone || this.o.look !== "mist")
+            if (this.gone || this.o.look !== "mist" && !this.glassFrame())
                 return;
-            if (another && this.pane && this.look === "mist") {     // MacMint's own look of Liquid Glass, saved in Settings
-                this.sizePane(this.corner());
-                this.back.queue_repaint();
+            if (another && this.pane) {     // MacMint's own look of Liquid Glass, from Settings: at every step of a slider
+                this.reglass();
             } else {
                 this.build();
             }
@@ -517,16 +516,32 @@ class MacMintDesklet extends Desklet.Desklet {
         this.dropPane();
     }
 
-    // several files change at once: build once, and only if something that shows has changed
+    // several files change at once: build once, and only if something that shows has changed. What only needs painting
+    // again (a slider of the glass, of a picture's frame) does not wait for that
     soon() {
         if (this.pending || this.gone)
             return;
-        this.pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+        let changed = () => !this.resizing && JSON.stringify([this.options(), theme()]) !== this.built;
+        this.pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
             this.pending = 0;
-            if (!this.resizing && JSON.stringify([this.options(), theme()]) !== this.built && !this.restyle())
-                this.build();
+            if (changed() && !this.restyle())
+                this.pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+                    this.pending = 0;
+                    if (changed() && !this.restyle())
+                        this.build();
+                    return GLib.SOURCE_REMOVE;
+                });
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    // the glass looks another way; its shadow is painted only if that is another too
+    reglass() {
+        this.sizePane(this.corner());
+        let shadow = Glass.mistOf(this.o.mist).shadow;
+        if (shadow !== this.shadowed)
+            this.back.queue_repaint();
+        this.shadowed = shadow;
     }
 
     // A picture frame whose corners or frame changed only needs painting again: building it anew
@@ -537,8 +552,7 @@ class MacMintDesklet extends Desklet.Desklet {
                 JSON.stringify([Object.assign({}, this.o, {mist: 0}), this.c])) {       // a slider of Liquid Glass
             this.o = next;
             this.built = JSON.stringify([next, theme()]);
-            this.sizePane(this.corner());
-            this.back.queue_repaint();
+            this.reglass();
             return true;
         }
         if (this.type !== "photo" || !this.art || !this.shot)
@@ -546,7 +560,7 @@ class MacMintDesklet extends Desklet.Desklet {
         let o = this.options(), c = theme();
         let rest = (options, look) => {
             let other = Object.assign({}, options);
-            for (let key of ["corner", "round", "border", "border_color", "framed"])
+            for (let key of ["corner", "round", "border", "border_color", "border_glass", "framed"])
                 delete other[key];
             return JSON.stringify([other, look]);
         };
@@ -554,6 +568,8 @@ class MacMintDesklet extends Desklet.Desklet {
             return false;
         this.o = o;
         this.built = JSON.stringify([o, c]);
+        if (!!this.pane !== this.glassFrame())
+            this.makePane();
         this.fit(this.shot[0] + 2 * this.border(), this.shot[1] + 2 * this.border());
         this.back.queue_repaint();
         return true;
@@ -562,7 +578,7 @@ class MacMintDesklet extends Desklet.Desklet {
     lookSoon() {
         if (this.look_timer || this.gone)
             return;
-        this.look_timer = GLib.timeout_add(GLib.PRIORITY_LOW, 350, () => {
+        this.look_timer = GLib.timeout_add(GLib.PRIORITY_LOW, 80, () => {
             this.look_timer = 0;
             this.lookBehind();
             return GLib.SOURCE_REMOVE;
@@ -578,10 +594,11 @@ class MacMintDesklet extends Desklet.Desklet {
 
     makePane() {
         this.dropPane();
-        if (this.type === "photo" || !["glass", "liquid", "mist"].includes(this.look))
+        let kind = this.glassFrame() ? "mist" : this.type === "photo" ? "" : this.look;
+        if (!["glass", "liquid", "mist"].includes(kind))
             return;
         try {
-            this.pane = new Glass.Pane(this.look);
+            this.pane = new Glass.Pane(kind);
             this.root.insert_child_at_index(this.pane.actor, 0);
             this.fillPane();
         } catch (e) {               // the card is painted without it
@@ -607,9 +624,16 @@ class MacMintDesklet extends Desklet.Desklet {
     sizePane(r) {
         if (!this.pane)
             return;
+        if (this.glassFrame())
+            this.onDark = this.darkBehind();
         this.pane.actor.set_position(this.edge(), this.edge());
         this.pane.shape({w: this.px(this.w), h: this.px(this.h), corner: r * (this.c.squircle ? 1.5 : 1), squircle: this.c.squircle,
                          unit: this.k * this.s, tint: this.tint, shade: this.shadeOf(), dark: this.onDark, mist: this.o.mist});
+    }
+
+    // a picture with a frame of Liquid Glass round it (while that rests it has a plain one)
+    glassFrame() {
+        return this.type === "photo" && this.o.border_glass === true && this.border() > 0 && !this.rest.due;
     }
 
     // the tint of Frosted is the theme's own; the one of Glass deepens what the letters need
@@ -632,13 +656,18 @@ class MacMintDesklet extends Desklet.Desklet {
         let behind = Glass.brightness(x + this.edge(), y + this.edge(), this.px(this.w), this.px(this.h));
         if (behind === null)
             return c.dark;
-        if (this.look === "mist")
+        if (this.look === "mist" || this.type === "photo")
             return behind < 0.45;
         let tint = this.look === "glass" ? this.tint : 0;
         return behind * (1 - tint) + (c.dark ? 0.11 : 0.96) * tint < (this.look === "glass" ? 0.48 : 0.58);     // on an even grey black reads better
     }
 
     lookBehind() {
+        if (!this.gone && !this.resizing && this.pane && this.glassFrame()) {
+            if (this.darkBehind() !== this.onDark)
+                this.sizePane(this.corner());
+            return;
+        }
         if (!this.gone && !this.resizing && this.look !== "card" && this.type !== "photo" && this.darkBehind() !== this.onDark)
             this.build();
     }
@@ -787,7 +816,7 @@ class MacMintDesklet extends Desklet.Desklet {
             outline(0);
             cr.clip();
             let strong = this.look === "card" || this.type === "photo" ? 0.02 : 0.014;
-            if (this.look === "mist")
+            if (this.look === "mist" || this.pane)
                 strong *= Glass.mistOf(this.o.mist).shadow / 30;
             for (let i = 1; i < 19; i++) {
                 let grow = this.px(i);
@@ -800,10 +829,19 @@ class MacMintDesklet extends Desklet.Desklet {
         if (this.type === "photo" && this.art) {
             let b = this.px(this.border()), inner = Math.max(0, r - b);
             if (b > 0) {
-                cr.setSourceRGBA(...rgb(/^#[0-9a-f]{6}$/i.test(this.o.border_color) ? this.o.border_color : c.raised), 1);
-                outline(0);
-                cr.fill();
                 inner = r ? Math.max(this.px(6), r - b) : 0;
+                if (this.pane) {            // the glass is the frame: the picture casts a little shadow on it
+                    for (let i = 5; i > 0; i--) {
+                        let grow = this.px(i * 0.7);
+                        shapePath(cr, m + b - grow, m + b - grow + this.px(1), w - 2 * (b - grow), h - 2 * (b - grow), inner + grow, c.squircle);
+                        cr.setSourceRGBA(0, 0, 0, 0.05);
+                        cr.fill();
+                    }
+                } else {
+                    cr.setSourceRGBA(...rgb(/^#[0-9a-f]{6}$/i.test(this.o.border_color) ? this.o.border_color : c.raised), 1);
+                    outline(0);
+                    cr.fill();
+                }
             }
             cr.save();
             shapePath(cr, m + b, m + b, w - 2 * b, h - 2 * b, inner, c.squircle);
@@ -814,7 +852,10 @@ class MacMintDesklet extends Desklet.Desklet {
             Gdk.cairo_set_source_pixbuf(cr, this.art, -aw / 2, -ah / 2);
             cr.paint();
             cr.restore();
-            outline(0.5);
+            if (this.pane)                  // a glint where the glass meets it
+                shapePath(cr, m + b + 0.5, m + b + 0.5, w - 2 * b - 1, h - 2 * b - 1, Math.max(0, inner - 0.5), c.squircle);
+            else
+                outline(0.5);
             cr.setSourceRGBA(1, 1, 1, 0.22);
             cr.setLineWidth(1);
             cr.stroke();

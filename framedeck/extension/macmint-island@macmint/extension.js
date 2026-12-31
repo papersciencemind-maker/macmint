@@ -81,7 +81,11 @@ class Island extends Shell {
         this.around = [];
         this.pieces = [];
         this.readColors();
-        this.rest = new Glass.Rest(() => {
+        this.rest = new Glass.Rest(another => {
+            if (another && this.pane) {     // another look of the glass, a slider maybe: only that
+                this.shape_();
+                return;
+            }
             this.close(true);
             this.makePane();
             this.behind();
@@ -808,7 +812,7 @@ class Island extends Shell {
         if (!this.pane)
             return;
         this.pane.place(x, y);
-        this.pane.shape({w: w, h: h, corner: corner, power: round ? 2.2 : 3, unit: s, dark: this.dark, gleam: 1,
+        this.pane.shape({w: w, h: h, corner: corner, power: round ? 2.2 : 3, unit: s, dark: this.dark, gleam: 1, small: sheet ? 1 - open : 1,
                          wide: sheet && !this.leaving_ ? 1.15 : 1, tiles: open > 0 ? this.tiles_(sheet, w / this.full.w, h / this.full.h) : [], tile_corner: CARD * 1.5 * s,
                          clip: [0, 0, w, h]});
     }

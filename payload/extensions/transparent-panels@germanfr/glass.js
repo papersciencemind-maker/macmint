@@ -357,7 +357,8 @@ var Pane = class {
     // w, h, corner (as long as it is on a side), squircle (or power: of the corner's curve), unit (pixels to one of the design's), dark (white letters on it),
     // tint, shade; mist: the settings of Liquid Glass; wide: how much wider its edge is on a pane much larger than a card;
     // hump: {x, h, flat, w, rise, turn}, see reach(); gleam: see LIT; tiles: [[x, y, w, h]...] pieces of glass set into
-    // this one, with corners of tile_corner, seen only within clip [x, y, w, h]
+    // this one, with corners of tile_corner, seen only within clip [x, y, w, h]; small: 0 to 1, a capsule no taller than a
+    // line of text, whose rim would else be a white ring: finer, and more of a glint than a line
     shape(o) {
         if (o.tiles && o.tiles.length && this.kind === "mist" && this.layers.length < 3) {
             let behind = this.layers[0].copies.get_children().map(copy => copy.from).filter(a => a);
@@ -393,6 +394,8 @@ var Pane = class {
                 guard: Math.min(1, v.strength / 0.3), light: 2 * v.rim, dim: Math.min(1, v.shadow / 0.3), grain: v.grain <= 0.5 ? 2 * v.grain : 1 + 14 * (v.grain - 0.5),
                 gleam: o.gleam || 0,
             });
+            let small = o.small || 0;
+            all.light *= 1 - 0.45 * small;
             if (this.layers[2]) {
                 let tiles = (o.tiles || []).slice(0, TILES), flat = [].concat(...tiles);
                 while (flat.length < 4 * TILES)
@@ -401,7 +404,7 @@ var Pane = class {
                 this.layers[2].effects[0].give(Object.assign({}, all, {tile: flat, tiles: tiles.length,
                     tile_corner: Math.max(1, o.tile_corner || 24 * unit), clip: o.clip || [0, 0, o.w, o.h]}));
             }
-            this.layers[1].effects[0].give(all);
+            this.layers[1].effects[0].give(Object.assign({}, all, {unit: unit * (1 - 0.35 * small)}));
         } else {
             Object.assign(all, {mist: 0, guard: 0, colour: 1.2, morph: 0, band: 1, grain: 0, dark: 0, gleam: 0});
         }

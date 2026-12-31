@@ -283,8 +283,7 @@ class GlassPage:
         state = Gtk.Label(xalign=0, wrap=True, max_width_chars=70); state.get_style_context().add_class("mm-sub")
 
         def tell():
-            for b in (keep, back):
-                b.set_sensitive(now != saved)
+            back.set_sensitive(now != saved)
             names, own = {}, 0
             for name, follows in users():
                 names.setdefault((name, follows), 0)
@@ -293,28 +292,33 @@ class GlassPage:
             t = i18n_tr
             listed = " · ".join("%s%s (%s)" % (t(name), " ×%d" % n if n > 1 else "", t("follows") if follows else t("own settings"))
                                 for (name, follows), n in names.items())
-            state.set_text((t("Not saved yet") + " · " if now != saved else "") + (listed or t("Nothing uses Liquid Glass now")))
+            state.set_text(listed or t("Nothing uses Liquid Glass now"))
 
         def moved(key, value):
             now[key] = value
-            view.queue_draw(); tell()
+            view.queue_draw()
+            if not wait:            # everything that follows takes it up as the slider moves
+                wait.append(GLib.timeout_add(40, put))
+        wait = []
 
-        def put(everywhere):
+        def put(everywhere=False):
+            for source in wait[:] if everywhere else []:
+                GLib.source_remove(source)
+            wait.clear()
             store(now, everywhere)
-            saved.clear(); saved.update(now)
             tell()
             if everywhere:
                 GLib.idle_add(lambda: self.desklet_fill() and False)       # their switches follow
+            return False
         first, more, scales = scales_for(self, now, moved)
         back = soft_button("Undo", lambda: [scales[k].set_value(v) for k, v in dict(saved).items()])
         self.card(box, first, advanced=more + [self.row("Reset", soft_button("Reset", lambda: [scales[k].set_value(v) for k, v in MIST.items()]),
                                                         "Brings back the look of Mist")])
-        keep = Gtk.Button(label="Save"); keep.get_style_context().add_class("mm-soft"); keep.connect("clicked", lambda *_: put(False))
         everyone = Gtk.Button(label="Apply to all"); everyone.get_style_context().add_class("mm-primary")
         everyone.connect("clicked", lambda *_: put(True))
-        keep.set_tooltip_text("For what follows MacMint")
+        back.set_tooltip_text("As it was when this window opened")
         everyone.set_tooltip_text("What has settings of its own follows MacMint again")
-        for b in (everyone, keep, back):
+        for b in (everyone, back):
             line.pack_end(b, False, False, 0)
         box.pack_start(state, False, False, 0)
         box.reorder_child(state, box.get_children().index(line) + 1)

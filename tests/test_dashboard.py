@@ -159,6 +159,27 @@ whole("  the tabs stay")
 switches[0].set_active(False); settle(); check("island off: the tabs go", not win.board_list.get_visible() and not wait.get_mapped() and not switches[1].get_mapped() and not mmglass_ui.island())
 switches[0].set_active(True); whole("island on: they are back"); tab("Media"); whole("  and a tab opens")
 
+# scrolled to the end, the row of tabs keeps its place whichever is pressed
+win.board_write(pages=json.loads(json.dumps(win.BOARD_PAGES))); win.go("dashboard"); win.board_fill(); settle()
+roll = win.board_list.get_ancestor(Gtk.ScrolledWindow).get_vadjustment(); roll.set_value(roll.get_upper()); settle()
+place = lambda: next(w for w in inside(win.board_list, Gtk.ToggleButton)).translate_coordinates(win, 0, 0)[1]
+stood = [place()]
+for name in ("Media", "Clips", "Workspaces", "Performance", "Dashboard"):
+    tab(name); settle(); stood.append(place())
+check("the tabs do not jump", len(set(stood)) == 1, stood)
+# the wallpaper of the small workspaces: a picture, unless a video is asked for
+kept = lambda: [c.get("wallpaper") for page in win.board_read()["pages"] for c in page["cards"] if c["type"] == "workspaces"]
+tab("Workspaces"); settle(); shown = next(w for w in inside(win.board_list, Gtk.ComboBoxText) if w.get_active_id() == "still")
+check("workspaces show a picture", kept() == [None], kept())
+shown.set_active_id("video"); settle(); check("  or the video", kept() == ["video"], kept())
+# Liquid Glass: what follows takes a slider up as it moves, and Undo brings back what was
+import liquid
+win.go("glass"); settle(); page = win.stack.get_visible_child(); was = liquid.common()[0]
+slider = next(w for w in inside(page, Gtk.Scale)); slider.set_value(11); settle(0.3)
+check("a slider of the glass works at once", liquid.common()[0]["strength"] == 11, liquid.common())
+next(w for w in inside(page, Gtk.Button) if w.get_label() == "Undo").clicked(); settle(0.3)
+check("  and Undo takes it back", liquid.common()[0] == was, liquid.common())
+
 Gtk.Widget.show_all = told           # does any other page fill something that is closed to show_all()?
 for row in win.side.get_children():
     if getattr(row, "key", None) and row.get_visible():

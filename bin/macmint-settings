@@ -726,8 +726,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         row = next((r for r in self.side.get_children() if r.key == key and r.get_visible()), None)
         self.side.select_row(row or self.side.get_row_at_index(0))
 
-    INSTANT = ("login", "dashboard", "desktop", "shortcuts", "touchpad")      # nothing there waits for Apply
-    NO_APPLY = INSTANT + ("glass", "restore", "updates")
+    INSTANT = ("login", "dashboard", "desktop", "shortcuts", "touchpad", "glass")      # nothing there waits for Apply
+    NO_APPLY = INSTANT + ("restore", "updates")
 
     def foot_sync(self, *_):
         """Apply is there where it does something: also on the other pages while a change waits for it."""
@@ -2177,7 +2177,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def board_fill(self):
         """The tabs in a row; under them the one picked: its cards as they stand, its name, what each card can be told."""
         holder = self.board_list
-        holder.set_size_request(-1, holder.get_allocated_height() if holder.get_mapped() else -1)    # the page must not jump meanwhile
+        roll = holder.get_ancestor(Gtk.ScrolledWindow) if holder.get_mapped() else None
+        tall = holder.get_allocated_height()
         for child in holder.get_children():
             holder.remove(child); child.destroy()
         now = self.board_read(); pages, names = now["pages"], dict(self.BOARD_CARDS)
@@ -2277,7 +2278,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         holder.pack_start(foot, False, False, 0)
         for part in holder.get_children():      # not holder.show_all(): vis() closes the holder itself to that
             part.show_all()
-        GLib.timeout_add(60, lambda: holder.set_size_request(-1, -1))
+        # scrolled to the end, a tab with less on it would pull the page down: the row of tabs would jump from under the pointer
+        holder.set_size_request(-1, -1)
+        if roll:
+            at = roll.get_vadjustment()
+            new = holder.get_preferred_height_for_width(holder.get_allocated_width())[1]
+            short = at.get_value() + at.get_page_size() - (at.get_upper() - tall + new)
+            if short > 0:
+                holder.set_size_request(-1, int(new + short))
 
     def board_tile(self, kind, title, i, p):
         """A card in the picture of its tab: drag it onto another one to take that place."""
@@ -2325,6 +2333,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 b = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
                 b.connect("clicked", lambda _b, action=action: self.board_pick(action, put))
                 controls.pack_start(b, False, False, 0)
+        elif kind == "workspaces":
+            shown = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
+            shown.append("still", "Picture"); shown.append("video", "Picture or video")
+            shown.set_active_id("video" if card.get("wallpaper") == "video" else "still")
+            shown.set_tooltip_text("A video wallpaper plays in each small workspace too: more work for the computer")
+            shown.connect("changed", lambda c: put("wallpaper", c.get_active_id(), rebuild=False))
+            controls.pack_start(Gtk.Label(label="Wallpaper"), False, False, 0); controls.pack_start(shown, False, False, 0)
         elif kind == "note":
             entry = Gtk.Entry(text=card.get("text", ""), max_length=400, width_chars=24, placeholder_text="Your words")
             entry.connect("changed", lambda e: put("text", e.get_text(), rebuild=False))

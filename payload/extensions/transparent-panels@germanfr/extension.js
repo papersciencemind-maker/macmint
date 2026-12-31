@@ -281,7 +281,11 @@ MyExtension.prototype = {
 			return false;
 		}
 		if(!this._mm_rest)
-			this._mm_rest = new Glass.Rest(() => {
+			this._mm_rest = new Glass.Rest(another => {
+				if(another && this._mm_isl && this._mm_isl.glass) {   // another look of the glass, a slider maybe: only that
+					this._mm_isl.bars.forEach(bar => { bar.drawn = bar.shaded = null; this._mm_glass_shape(bar); });
+					return;
+				}
 				if(!this._mm_isl || this._mm_rested) return;
 				this._mm_rested = Mainloop.idle_add(() => { this._mm_rested = 0; if(this._mm_isl) this._mm_refresh(); return false; });
 			});
@@ -304,7 +308,25 @@ MyExtension.prototype = {
 		this._mm_glass_fill(bar);
 	},
 
+	// the logo of the menu, alone in its capsule: small enough for the glass to be seen round about it
+	_mm_glass_logo: function (bar) {
+		let applet = bar.panes && bar.panel._leftBox.get_children().find(a => this._mm_ink(a));
+		let logo = applet && bar.lone && applet.get_children().find(a => a.visible && a.width > 1);
+		if(bar.logo && bar.logo !== logo) { try { bar.logo.set_scale(1, 1); } catch (e) {} }
+		bar.logo = logo || null;
+		if(!logo) return;
+		let icon = logo;
+		while(icon.get_first_child && icon.get_n_children() === 1 && !(icon instanceof St.Icon)) icon = icon.get_first_child();
+		let u = global.ui_scale || 1, k = Math.min(1, 21 * u / Math.max(1, Math.min(icon.width, icon.height)));
+		if(Math.abs(logo.scale_x - k) < 0.005) return;
+		let picture = icon.get_first_child && icon.get_first_child() || icon, filter = imports.gi.Clutter.ScalingFilter;
+		try { picture.set_content_scaling_filters(filter.TRILINEAR, filter.LINEAR); } catch (e) {}
+		logo.set_pivot_point(0.5, 0.5);
+		logo.set_scale(k, k);
+	},
+
 	_mm_glass_drop: function (bar) {
+		bar.lone = false; this._mm_glass_logo(bar);
 		if(bar.panes) bar.panes.forEach(pane => pane.destroy());
 		if(bar.shade) bar.shade.destroy();
 		bar.panes = bar.shade = null;
@@ -357,7 +379,7 @@ MyExtension.prototype = {
 			pane.actor.opacity = Math.round(255 * seen);
 			pane.actor.set_position(a.x + p[0], a.y + p[1]);
 			pane.place(a.x + p[0], a.y + p[1]);
-			pane.shape({ w: p[2], h: p[3], corner: Math.min(p[2], p[3]) / 2, power: 2.2, unit: u, dark: s.dark !== false, gleam: 1, wide: 1 });
+			pane.shape({ w: p[2], h: p[3], corner: Math.min(p[2], p[3]) / 2, power: 2.2, unit: u, dark: s.dark !== false, gleam: 1, small: 1 });
 		});
 		bar.shade.visible = seen > 0.01 && bar.area.visible;
 		bar.shade.opacity = Math.round(255 * seen);
@@ -523,7 +545,8 @@ MyExtension.prototype = {
 				if(t && i === 0) t = [0, e[2] !== null ? e[2] - x + h / 2 : e[1] - x + 8];
 				if(t && i === 2) t[1] = w;
 				if(t && s.glass && i === 0) {   // round about a menu button that is alone
-					let half = Math.max(24, Math.min(34, h / (global.ui_scale || 1) - 8)) * (global.ui_scale || 1) / 2 + 8;   // the logo may fill the height
+					let half = Math.max(24, Math.min(34, h / (global.ui_scale || 1) - 8)) * (global.ui_scale || 1) / 2 ;
+					bar.lone = e[2] !== null; this._mm_glass_logo(bar);
 					t = e[2] !== null ? [e[2] - x - half, e[2] - x + half] : [e[0] - x - 8, e[1] - x + 10];
 				}
 				if(t && s.glass && i === 2) t[1] = e[1] - x + pad;
@@ -795,6 +818,11 @@ MyExtension.prototype = {
 	},
 
 	_mm_bg_changed: function () {
+		if(!this._mm_bgs) this._mm_bgs = imports.mainloop.timeout_add(60, () => {   // the glass, at once: dark letters or light ones
+			this._mm_bgs = 0;
+			if(this._mm_isl && this._mm_isl.glass) this._mm_refresh();
+			return false;
+		});
 		if(this._mm_bgt) imports.mainloop.source_remove(this._mm_bgt);
 		this._mm_bgt = imports.mainloop.timeout_add(1200, () => {
 			this._mm_bgt = 0;

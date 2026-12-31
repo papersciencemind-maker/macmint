@@ -38,7 +38,7 @@ Bundles everything from your hand-made setup into one pack:
 
 ## Desklets
 
-Small cards for the desktop, for both themes: clock, analog clock, calendar, weather, music, system load, a note and a photo frame. Add them in **Settings → Desktop**.
+Small cards for the desktop, for both themes: clock, analog clock, calendar, weather, music, system load, a note and a photo frame (its frame plain, in your color or of Liquid Glass). Add them in **Settings → Desktop**.
 
 <p align="center"><img src="docs/images/desklets.jpg" width="640" alt="Desklets with the glass look over a colorful wallpaper"></p>
 
