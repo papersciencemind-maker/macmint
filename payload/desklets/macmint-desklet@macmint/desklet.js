@@ -409,7 +409,7 @@ class MacMintDesklet extends Desklet.Desklet {
         });
         ALL.add(this);
         this.rest = new Glass.Rest(another => {
-            if (this.gone || this.o.look !== "mist" && !this.glassFrame())
+            if (this.gone || this.o.look !== "mist" && !(this.type === "photo" && this.o.border_glass))
                 return;
             if (another && this.pane) {     // MacMint's own look of Liquid Glass, from Settings: at every step of a slider
                 this.reglass();
