@@ -87,8 +87,8 @@ class Island extends Shell {
             this.behind();
             this.mood(true);
         });
+        this.hideTitle();           // first: while the title stands in the bar the island goes below it
         this.make();
-        this.hideTitle();
 
         let soon = (name, ms, action) => () => this.later(name, ms, action);
         let mood = soon("mood", 40, () => this.mood());
@@ -105,6 +105,10 @@ class Island extends Shell {
             this.fill();
             this.later("mood", 40, () => this.mood());
         });
+        this.watch(St.ThemeContext.get_for_stage(global.stage), "changed", soon("theme", 100, () => {
+            this.letters_ = null;
+            this.mood();
+        }));
         this.watch(Main.layoutManager, "monitors-changed", soon("monitors", 300, () => this.rebuild()));
         for (let view of [Main.overview, Main.expo])
             for (let signal of ["showing", "hidden"])
@@ -118,6 +122,7 @@ class Island extends Shell {
             this.dressFace();
         });
         this.file(CONF + "menubar.json", "menubar", 200, () => this.mood());
+        this.file(CONF + "panelbg.style", "letters", 200, () => this.mood());       // the size and weight of the title
         this.file(CONF + "livewall-frame.jpg", "wall", 500, () => this.behind());
         let back = new Gio.Settings({schema_id: "org.cinnamon.desktop.background"});
         this.looks.push(back);
@@ -353,14 +358,42 @@ class Island extends Shell {
     dressFace() {
         if (!this.root)
             return;
-        let bar = readJson(CONF + "config.json").panel || {}, size = Number(bar.title_size) || 13;
         // on the bar itself (a maximized window made it one): the bar's own ink
         let ink = this.bare ? this.panelInk() : this.colors.text;
-        this.words.set_style(`color: ${ink}; font-size: ${size}px; font-weight: 600;`);
+        this.words.set_style(`color: ${ink}; ${this.letters()}`);
+        this.words.ensure_style();      // it is measured next, before it has been on the screen
         for (let set of [this.bars_, this.few])
             for (let one of set.each)
                 one.set_style(`background-color: ${ink}; border-radius: 2px;`);
         this.shape_();
+    }
+
+    // the bar's own title: the hidden applet has the size, weight and font chosen in Settings
+    letters() {
+        let panel = this.panelAt(true), now = panel ? panel.actor.get_style_class_name() : "";      // Settings puts them there
+        if (!this.letters_ || this.letters_.of !== now || this.letters_.applet !== this.applet)
+            this.letters_ = {of: now, applet: this.applet, style: this.readLetters()};
+        return this.letters_.style;
+    }
+
+    readLetters() {
+        let find = a => a instanceof St.Label ? a : a.get_children().map(find).find(l => l);
+        try {
+            let label = this.applet && this.applet.actor.get_stage() && find(this.applet.actor);
+            if (label) {
+                let way = [];           // hidden, they keep the style they had: have it worked out again, from the applet down
+                for (let a = label; a && a !== this.applet.actor.get_parent(); a = a.get_parent())
+                    way.unshift(a);
+                way.forEach(a => a instanceof St.Widget && a.style_changed());
+                let font = label.get_theme_node().get_font(), size = font.get_size() / Pango.SCALE;
+                size = font.get_size_is_absolute() ? `${size / this.scale}px` : `${size}pt`;
+                return `font-family: "${font.get_family()}"; font-size: ${size}; font-weight: ${Number(font.get_weight())};`;
+            }
+        } catch (e) {
+            global.logError(e);
+        }
+        let own = readJson(CONF + "panelbg.json");
+        return `font-size: ${Number(own.title_size) || 10}pt; font-weight: ${{regular: 400, medium: 500}[own.weight] || 600};`;
     }
 
     // the ink of the bar's own title
@@ -425,6 +458,14 @@ class Island extends Shell {
         }
         this.hangFrom = this.hang && bare ? high : 0;
 
+        let look = [bare, this.hang, this.pane ? "" : this.barPaint(), this.letters()].join();
+        if (look !== this.look_) {
+            this.look_ = look;
+            this.bare = bare;
+            this.readColors();
+            this.dressFace();
+        }
+
         let words = w ? this.titleOf(w) : "";
         let kind = words ? "line" : this.music ? "bars_" : "eyes";
         this.few.visible = this.music;
@@ -440,13 +481,6 @@ class Island extends Shell {
             wide = own + extra;
         }
         this.pillW = Math.round(Math.max(wide, high * 1.6));
-        let look = [bare, this.hang, this.pane ? "" : this.barPaint()].join();
-        if (look !== this.look_) {
-            this.look_ = look;
-            this.bare = bare;
-            this.readColors();
-            this.dressFace();
-        }
         this.tucked = tucked;
         let busy = Main.overview.visible || Main.expo.visible;
         this.root.visible = !busy && !this.covered();
@@ -455,7 +489,7 @@ class Island extends Shell {
             this.shown_ = kind;
             if (was)
                 was.ease({opacity: 0, duration: at_once ? 0 : 90, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-            this[kind].ease({opacity: 255, delay: at_once ? 0 : 110, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            this[kind].ease({opacity: 255, delay: at_once ? 0 : 110, duration: at_once ? 0 : 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         }
         if (!this.panel)
             this.aim(this.pillW, this.pillH, at_once);
@@ -476,6 +510,7 @@ class Island extends Shell {
     }
 
     crowded(panel, hidden) {
+        this.hideTitle();           // it may have been loaded again a moment ago
         return !!panel && !hidden && panel._centerBox.get_children().some(
             child => child.visible && child.width > 1 && !(this.applet && child === this.applet.actor));
     }
