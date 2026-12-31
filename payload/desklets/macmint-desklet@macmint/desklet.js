@@ -238,7 +238,7 @@ class Film {
             this.ended = true;
         } else {
             this.at = Number(a);
-            this.image.set_bytes(this.slots[Number(word) % 2], Cogl.PixelFormat.BGRA_8888, this.w, this.h, this.w * 4);
+            this.image.set_bytes(this.slots[Number(word) % 2], Cogl.PixelFormat.BGRA_8888_PRE, this.w, this.h, this.w * 4);
             if (!this.shown) {
                 this.shown = true;
                 this.told.first();
