@@ -326,6 +326,7 @@ class Shell {
         });
         this.dwell = 0;
         this.zoneLoop();
+        this.watch(global.stage, "captured-event", (stage, event) => this.onPress(event));
 
         let folder = Gio.File.new_for_path(this.dir);
         this.monitor = folder.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
@@ -502,6 +503,8 @@ class Shell {
         let places = (Array.isArray(saved.visualizer_places) ? saved.visualizer_places : ["bottom"])
             .filter((p, i, all) => ["bottom", "top", "left", "right", "circle"].indexOf(p) >= 0 && all.indexOf(p) === i);
         return {pages: pages.length ? pages : PAGES, visualizer: saved.visualizer === true, island_glass: saved.island_glass !== false,
+                click: saved.dashboard_open === "click", wait: number(saved.dashboard_wait, 0.1, 1, 0.1),
+                island_title: saved.island_title !== false, island_music: saved.island_music !== false, island_eyes: saved.island_eyes !== false,
                 visualizer_places: places.length ? places : ["bottom"],
                 visualizer_shape: saved.visualizer_shape === "square" ? "square" : "round",
                 visualizer_width: number(saved.visualizer_width, 2, 30, 6),
@@ -534,7 +537,8 @@ class Shell {
             return;
         this.board = now;
         // only how strong the bars look: fade what is there, or a slider would start them again at every step
-        let rest = board => JSON.stringify(Object.assign({}, board, {visualizer_opacity: 0}));
+        // (and what nothing on show depends on)
+        let rest = board => JSON.stringify(Object.assign({}, board, {visualizer_opacity: 0, click: 0, wait: 0, island_title: 0, island_music: 0, island_eyes: 0}));
         if (rest(now) === rest(before)) {
             for (let area of this.viz || [])
                 area.opacity = Math.round(now.visualizer_opacity * 2.55);
@@ -1591,9 +1595,28 @@ class Shell {
         let [x, y, mods] = global.get_pointer();
         let busy = global.menuStackLength > 0 || (mods & Clutter.ModifierType.BUTTON1_MASK) || Main.overview.visible ||
                    Main.expo.visible || (global.display.focus_window && global.display.focus_window.is_fullscreen());
-        this.dwell = !this.panel && !busy && this.inZone(x, y) ? this.dwell + 1 : 0;
-        if (this.dwell >= 2)        // under a tenth of a second: only a pointer flying past is ignored
+        let now = GLib.get_monotonic_time() / 1e6;
+        if (this.panel || busy || this.board.click || !this.inZone(x, y))
+            this.dwell = 0;
+        else if (!this.dwell)
+            this.dwell = now;
+        else if (now - this.dwell >= this.board.wait - 0.03)        // looked at every 0.04 s; a pointer flying past is ignored
             this.open();
+    }
+
+    // opened by a click: on the title or on an empty part of the bar, not on what stands there to be pressed
+    onPress(event) {
+        if (!this.board.click || this.panel || event.type() !== Clutter.EventType.BUTTON_PRESS || event.get_button() !== 1 ||
+            global.menuStackLength > 0 || Main.overview.visible || Main.expo.visible || global.settings.get_boolean("panel-edit-mode"))
+            return Clutter.EVENT_PROPAGATE;
+        let [x, y] = event.get_coords(), panel = this.panelAt(true);
+        if (!panel || !this.inZone(x, y))
+            return Clutter.EVENT_PROPAGATE;
+        let on = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
+        if (![panel.actor, panel._leftBox, panel._rightBox].includes(on) && !panel._centerBox.contains(on))
+            return Clutter.EVENT_PROPAGATE;
+        this.open();
+        return Clutter.EVENT_STOP;
     }
 
     // -- the dashboard: its tabs lie in the bar, the page hangs below

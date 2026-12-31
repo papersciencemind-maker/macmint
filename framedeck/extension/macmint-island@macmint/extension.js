@@ -262,7 +262,8 @@ class Island extends Shell {
         this.words.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this.line.add_child(this.few);
         this.line.add_child(this.words);
-        for (let part of [this.eyes, this.bars_, this.line]) {
+        this.plain = new St.Widget();       // nothing to show: what is left is a place to point at
+        for (let part of [this.eyes, this.bars_, this.line, this.plain]) {
             part.opacity = 0;
             this.face.add_child(part);
         }
@@ -466,22 +467,22 @@ class Island extends Shell {
             this.dressFace();
         }
 
-        let words = w ? this.titleOf(w) : "";
-        let kind = words ? "line" : this.music ? "bars_" : "eyes";
-        this.few.visible = this.music;
+        let words = w && this.board.island_title ? this.titleOf(w) : "", music = this.music && this.board.island_music;
+        let kind = words ? "line" : music ? "bars_" : this.board.island_eyes ? "eyes" : "plain";
+        this.few.visible = music;
         if (words && this.words.get_text() !== words)
             this.words.set_text(words);
-        let wide = {eyes: 78 * s, bars_: this.bars_.wide + 34 * s, line: 0}[kind];
+        let wide = {eyes: 78 * s, bars_: this.bars_.wide + 34 * s, line: 0, plain: 0}[kind];
         if (kind === "line") {
             this.words.set_width(-1);
-            let own = this.words.get_preferred_width(-1)[1], extra = 32 * s + (this.music ? this.few.wide + 9 * s : 0);
+            let own = this.words.get_preferred_width(-1)[1], extra = 32 * s + (music ? this.few.wide + 9 * s : 0);
             let most = Math.max(80 * s, this.roomFor(panel) - extra);
             if (own > most)
                 this.words.set_width(own = most);
             wide = own + extra;
         }
         this.pillW = Math.round(Math.max(wide, high * 1.6));
-        this.tucked = tucked;
+        this.tucked = tucked && !this.peek;
         let busy = Main.overview.visible || Main.expo.visible;
         this.root.visible = !busy && !this.covered();
         if (kind !== this.shown_) {
@@ -678,7 +679,7 @@ class Island extends Shell {
 
     // the bars that can be seen now
     dancing() {
-        return !this.music || this.panel || !this.root || !this.root.visible || this.tucked ? null :
+        return !this.music || !this.board.island_music || this.panel || !this.root || !this.root.visible || this.tucked ? null :
             this.shown_ === "bars_" ? this.bars_ : this.shown_ === "line" ? this.few : null;
     }
 
@@ -879,8 +880,10 @@ class Island extends Shell {
     boardChanged() {
         let glass = this.board.island_glass;
         super.boardChanged();
-        if (glass === this.board.island_glass)
+        if (glass === this.board.island_glass) {
+            this.mood();
             return;
+        }
         this.close(true);
         this.makePane();
         this.look_ = null;
@@ -890,6 +893,17 @@ class Island extends Shell {
 
     // -- the pointer
 
+    // out of a window's way, and to be clicked: it comes when the pointer asks, and goes when that has left
+    peekAt(x, y) {
+        let p = this.place_;
+        let peek = this.board.click && !this.panel && !!p &&
+            (this.peek ? y < p.y + p.h + 12 * this.scale && x > p.x - 12 * this.scale && x < p.x + p.w + 12 * this.scale : this.tucked && this.inZone(x, y));
+        if (peek !== !!this.peek) {
+            this.peek = peek;
+            this.mood();
+        }
+    }
+
     zone() {
         let p = this.place_ || {x: 0, y: 0, w: 0, h: 0}, m = this.area;
         return this.tucked ? {x: p.x, width: p.w, y: m.y, height: 2} : {x: p.x, width: p.w, y: p.y, height: p.h};
@@ -898,8 +912,14 @@ class Island extends Shell {
     watchZone() {
         let [x, y] = global.get_pointer();
         this.glance(x, y);
-        if (this.root && this.root.visible && !this.covered())
+        // a bar that hides is not told that the pointer left it over the island: it would stay
+        let bar = this.panelAt(true);
+        if (bar && bar._mouseEntered && !this.panel && !global.menuStackLength && y > bar.actor.y + bar.actor.height + 1)
+            bar._leavePanel();
+        if (this.root && this.root.visible && !this.covered()) {
             super.watchZone();
+            this.peekAt(x, y);
+        }
     }
 
     // -- the Dashboard

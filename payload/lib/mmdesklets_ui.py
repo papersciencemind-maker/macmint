@@ -129,6 +129,7 @@ class DeskletsPage:
     def page_desklets(self):
         page = self.page("Desktop")
         parts, buttons, bar = self.tabs(page, [("desklets", "Desklets"), ("bars", "Music bars")])
+        self.desktop_tabs = buttons
         self.bars_section(parts["bars"])
         bar.show_all(); bar.set_no_show_all(True)
 

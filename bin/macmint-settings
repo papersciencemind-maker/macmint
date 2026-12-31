@@ -1936,6 +1936,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         return {"pages": clean[:6] or json.loads(json.dumps(self.BOARD_PAGES)),
                 "visualizer": saved.get("visualizer") is True,
                 "island_glass": saved.get("island_glass") is not False,
+                **{key: saved.get(key) is not False for key in ("island_title", "island_music", "island_eyes")},
+                "dashboard_open": "click" if saved.get("dashboard_open") == "click" else "hover",
+                "dashboard_wait": min(1, max(0.1, saved["dashboard_wait"])) if isinstance(saved.get("dashboard_wait"), (int, float)) else 0.1,
                 "visualizer_places": [p for p, _n in self.BAR_PLACES if p in (saved.get("visualizer_places") or ["bottom"])] or ["bottom"],
                 "visualizer_shape": "square" if saved.get("visualizer_shape") == "square" else "round",
                 "visualizer_width": saved.get("visualizer_width") or 6,
@@ -2030,13 +2033,48 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         box = self.page("Dashboard")
         switch = Gtk.Switch(active=mmglass_ui.island(), valign=Gtk.Align.CENTER)
         switch.connect("notify::active", lambda w, _p: w.get_active() != mmglass_ui.island() and mmglass_ui.set_island(w.get_active()))
-        glass = Gtk.Switch(active=self.board_read()["island_glass"], valign=Gtk.Align.CENTER)
-        glass.connect("notify::active", lambda w, _p: self.board_write(island_glass=w.get_active()))
+        now = self.board_read()
+
+        def kept(key):
+            w = Gtk.Switch(active=now[key], valign=Gtk.Align.CENTER)
+            w.connect("notify::active", lambda w, _p: self.board_write(**{key: w.get_active()}))
+            return w
+        glass = kept("island_glass")
+        adjust = Gtk.Button(label="Adjust…", valign=Gtk.Align.CENTER); adjust.get_style_context().add_class("mm-soft")
+        adjust.connect("clicked", lambda *_: self.go("glass"))
+        adjust.show(); adjust.set_no_show_all(True); adjust.set_visible(glass.get_active())
+        glass.connect("notify::active", lambda w, _p: adjust.set_visible(w.get_active()))
+        glasses = Gtk.Box(spacing=12); glasses.pack_start(adjust, False, False, 0); glasses.pack_start(glass, False, False, 0)
+        shows = [self.row("Window title", kept("island_title"), "Of the window you are using"),
+                 self.row("Music", kept("island_music"), "Bars that move while something plays, beside the title or alone"),
+                 self.row("Cat's eyes", kept("island_eyes"), "When there is nothing else to show")]
         alone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(alone, False, False, 0)
         self.card(alone, [self.row("Island in the menu bar", switch,
-                                   "Where the title is: the title, the music, or a cat's eyes on an empty desktop. "
-                                   "Rest the pointer on it for the Dashboard. The music bars are on the Desktop page"),
-                          glass_row := self.row("Liquid Glass", glass, "Off: solid, in the color and shape of the menu bar")])
+                                   "It stands where the title is, and opens into the Dashboard"),
+                          *shows, glass_row := self.row("Liquid Glass", glasses, "Off: solid, in the color and shape of the menu bar")])
+        opens, chosen, ways = self.segmented([("hover", "Hover"), ("click", "Click")], now["dashboard_open"])
+        opens.set_valign(Gtk.Align.CENTER)
+        wait = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.1, 1, 0.1)
+        wait.set_value(now["dashboard_wait"]); wait.set_value_pos(Gtk.PositionType.RIGHT); wait.set_size_request(180, -1)
+        wait.connect("format-value", lambda _s, v: "%.1f s" % v)
+        wait.connect("value-changed", lambda s: self.board_write(dashboard_wait=round(s.get_value(), 1)))
+        wait_row = self.row("Wait before it opens", wait, "How long the pointer rests on it")
+        bars = Gtk.Button(label="Open", valign=Gtk.Align.CENTER); bars.get_style_context().add_class("mm-soft")
+
+        def to_bars(*_):
+            self.go("desktop")
+            self.desktop_tabs["bars"].set_active(True)
+        bars.connect("clicked", to_bars)
+        opening = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(opening, False, False, 0)
+        self.card(opening, [self.row("Open the Dashboard", opens, "With the pointer on the middle of the menu bar"), wait_row,
+                            self.row("Music bars on the desktop", bars, "On the Desktop page, with their size, place and color")])
+
+        def way(b):
+            if b.get_active():
+                self.board_write(dashboard_open=chosen())
+                self.vis(wait_row, chosen() == "hover")
+        for b in ways.values():
+            b.connect("toggled", way)
         what = Gtk.Label(label="Name your own tabs and put on them what you like: pictures, calendar, music, notes", xalign=0, wrap=True)
         what.get_style_context().add_class("mm-sub"); box.pack_start(what, False, False, 0)
         self.board_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -2047,8 +2085,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             on = mmglass_ui.island()
             switch.set_active(on)
             self.vis(alone, not self.framed())
-            self.vis(glass_row, on)
-            for part in (what, self.board_list):
+            for part in (glass_row, *shows):
+                self.vis(part, on)
+            self.vis(wait_row, chosen() == "hover")
+            for part in (opening, what, self.board_list):
                 self.vis(part, on or self.framed())
         self.resyncs.append(with_dashboard)
         self.island_watch = Gio.Settings.new("org.cinnamon")
@@ -2244,9 +2284,27 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         elif kind == "countdown":
             title = Gtk.Entry(text=card.get("title", ""), max_length=40, width_chars=14, placeholder_text="What for")
             title.connect("changed", lambda e: put("title", e.get_text(), rebuild=False))
-            date = Gtk.Entry(text=card.get("date", ""), max_length=10, width_chars=11, placeholder_text="2027-01-01")
-            date.connect("changed", lambda e: put("date", e.get_text(), rebuild=False))
+            date = self.board_date(card.get("date", ""), lambda day: put("date", day, rebuild=False))
             controls.pack_start(title, False, False, 0); controls.pack_start(date, False, False, 0)
+
+    def board_date(self, day, put):
+        """A button with the date on it; under it a calendar to pick another one."""
+        found = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", str(day))
+        day = GLib.DateTime.new_local(*map(int, found.groups()), 0, 0, 0) if found else None
+        word = Gtk.Label(label=day.format("%-d %b %Y") if day else "Choose a date")
+        sheet = Gtk.Calendar(margin=8)
+        if day:
+            sheet.select_month(day.get_month() - 1, day.get_year()); sheet.select_day(day.get_day_of_month())
+        pop = Gtk.Popover(); pop.add(sheet); sheet.show()
+        b = Gtk.MenuButton(popover=pop, valign=Gtk.Align.CENTER); b.add(word)
+
+        def picked(*_):
+            year, month, at = sheet.get_date()
+            word.set_text(GLib.DateTime.new_local(year, month + 1, at, 0, 0, 0).format("%-d %b %Y"))
+            put("%04d-%02d-%02d" % (year, month + 1, at))
+        sheet.connect("day-selected", picked)
+        sheet.connect("day-selected-double-click", lambda *_: pop.popdown())
+        return b
 
     def board_album(self, link, put):
         d = Gtk.Dialog(title="Online album", transient_for=self, modal=True)

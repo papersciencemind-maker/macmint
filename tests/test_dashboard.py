@@ -95,10 +95,17 @@ press("Move earlier", 2); whole("a card earlier"); check("  written down", cards
 press("Remove"); whole("take a card away"); check("  written down", cards() == was[1:], cards())
 press("Undo"); whole("undo"); check("  written down", cards() == was, cards())
 entries = {w.get_placeholder_text(): w for w in inside(win.board_list, Gtk.Entry) if w.get_placeholder_text()}
-for hint, words, key in (("Your words", "tea", "text"), ("What for", "Tet", "title"), ("2027-01-01", "2027-02-06", "date")):
+for hint, words, key in (("Your words", "tea", "text"), ("What for", "Tet", "title")):
     if hint in entries:
         entries[hint].set_text(words); whole("type " + key)
         check("  written down", any(c.get(key) == words for c in saved()["pages"][win.board_at]["cards"]))
+pick = next(w for w in inside(win.board_list, Gtk.MenuButton))
+label = lambda: next(w.get_text() for w in inside(pick, Gtk.Label))
+check("a countdown without a day asks for one", label() == "Choose a date", label())
+sheet = pick.get_popover().get_child(); sheet.select_month(1, 2027); sheet.select_day(6); whole("pick a day")
+check("  written down", any(c.get("date") == "2027-02-06" for c in saved()["pages"][win.board_at]["cards"]) and "2027" in label(), label())
+tab("Media"); settle(); tab("Dashboard"); settle(); pick = next(w for w in inside(win.board_list, Gtk.MenuButton))
+check("  and shown again", "6" in label() and pick.get_popover().get_child().get_date() == (2027, 1, 6), label())
 press("Add a tab"); whole("add a tab"); check("  written down", names()[-1] == "Tab 5" and win.board_at == 4, names())
 next(w for w in inside(win.board_list, Gtk.Entry) if w.get_text() == "Tab 5").set_text("Mine"); whole("name it"); check("  written down", names()[-1] == "Mine", names())
 press("Move earlier"); whole("the tab earlier"); check("  written down", names()[3] == "Mine", names())
@@ -106,9 +113,26 @@ press("Remove this tab"); whole("take the tab away"); check("  written down", "M
 press("Back to the usual three"); whole("the usual three"); check("  written down", names() == ["Dashboard", "Media", "Performance"], names())
 page = win.stack.get_visible_child()
 switches = inside(page, Gtk.Switch)
-switches[1].set_active(False); settle(); check("Liquid Glass off is written down", saved()["island_glass"] is False)
+adjust = next(w for w in inside(page, Gtk.Button) if w.get_label() == "Adjust…")
+check("Liquid Glass on can be adjusted", adjust.get_mapped())
+for n, key in enumerate(("island_title", "island_music", "island_eyes", "island_glass"), 1):
+    switches[n].set_active(False); settle(); check(key + " off is written down", saved()[key] is False)
+    if n < 4:
+        switches[n].set_active(True); settle(); check("  and on", saved()[key] is True)
+check("Liquid Glass off cannot", not adjust.get_mapped())
+wait = next(w for w in inside(page, Gtk.Scale) if w.get_adjustment().get_upper() == 1)
+wait.set_value(0.6); settle(); check("the wait is written down", saved()["dashboard_wait"] == 0.6, saved())
+way = lambda name: next(w for w in inside(page, Gtk.ToggleButton) if w.get_label() == name)
+way("Click").clicked(); settle(); check("a click opens it: written down, without a wait", saved()["dashboard_open"] == "click" and not wait.get_mapped())
+way("Hover").clicked(); settle(); check("the pointer opens it: written down, with the wait", saved()["dashboard_open"] == "hover" and wait.get_mapped())
+next(w for w in inside(page, Gtk.Button) if w.get_label() == "Open").clicked(); settle()
+bars = [w for w in inside(win.stack.get_visible_child(), Gtk.Label) if w.get_text() == "Music bars on the desktop"]
+check("Open leads to the music bars", win.stack.get_visible_child_name() == "desktop" and bars and bars[0].get_mapped())
+win.go("dashboard"); settle(); switches[4].set_active(True); settle(); adjust.clicked(); settle()
+check("Adjust leads to Liquid Glass", win.stack.get_visible_child_name() == "glass", win.stack.get_visible_child_name())
+win.go("dashboard"); settle()
 whole("  the tabs stay")
-switches[0].set_active(False); settle(); check("island off: the tabs go", not win.board_list.get_visible() and not mmglass_ui.island())
+switches[0].set_active(False); settle(); check("island off: the tabs go", not win.board_list.get_visible() and not wait.get_mapped() and not switches[1].get_mapped() and not mmglass_ui.island())
 switches[0].set_active(True); whole("island on: they are back"); tab("Media"); whole("  and a tab opens")
 
 Gtk.Widget.show_all = told           # does any other page fill something that is closed to show_all()?

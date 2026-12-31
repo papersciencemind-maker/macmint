@@ -6498,14 +6498,92 @@ Island in the menu bar
 菜单栏上的小岛
 메뉴 막대의 아일랜드
 
-Where the title is: the title, the music, or a cat's eyes on an empty desktop. Rest the pointer on it for the Dashboard. The music bars are on the Desktop page
-Nằm ở chỗ tiêu đề: hiện tiêu đề, nhạc, hoặc đôi mắt mèo khi màn hình trống. Rê chuột vào để mở Dashboard. Thanh nhạc nằm ở trang Desktop
-タイトルの場所に表示：タイトル、音楽、何もないデスクトップでは猫の目。ポインターを置くとダッシュボードが開きます。音楽バーは「デスクトップ」のページにあります
-位于标题处：显示标题、音乐，空桌面时是一双猫眼。指针停在上面会打开仪表板。音乐条在“桌面”页
-제목 자리에 표시: 제목, 음악, 빈 바탕화면에서는 고양이 눈. 포인터를 올리면 대시보드가 열립니다. 음악 막대는 바탕화면 페이지에 있습니다
+It stands where the title is, and opens into the Dashboard
+Nằm ở chỗ tiêu đề, mở ra thành Dashboard
+タイトルの場所にあり、開くとダッシュボードになります
+位于标题处，展开后就是仪表板
+제목 자리에 있으며, 열면 대시보드가 됩니다
 
 Off: solid, in the color and shape of the menu bar
 Tắt: nền đặc, theo màu và dáng của thanh menu
 オフ：不透明、メニューバーの色と形に合わせます
 关闭：不透明，采用菜单栏的颜色和形状
 끔: 불투명, 메뉴 막대의 색과 모양을 따름
+
+Of the window you are using
+Của cửa sổ bạn đang dùng
+使用中のウィンドウのもの
+正在使用的窗口的标题
+지금 쓰는 창의 제목
+
+Bars that move while something plays, beside the title or alone
+Các vạch nhảy theo khi có nhạc, cạnh tiêu đề hoặc đứng riêng
+再生中に動くバー。タイトルの横、または単独で
+播放时跳动的音乐条，在标题旁或单独显示
+재생 중에 움직이는 막대, 제목 옆이나 단독으로
+
+Cat's eyes
+Mắt mèo
+猫の目
+猫眼
+고양이 눈
+
+When there is nothing else to show
+Khi không có gì khác để hiện
+ほかに表示するものがないとき
+没有其他内容可显示时
+달리 표시할 것이 없을 때
+
+Adjust…
+Chỉnh…
+調整…
+调整…
+조정…
+
+Open the Dashboard
+Mở Dashboard
+ダッシュボードを開く
+打开仪表板
+대시보드 열기
+
+With the pointer on the middle of the menu bar
+Khi chuột ở giữa thanh menu
+ポインターがメニューバーの中央にあるとき
+指针位于菜单栏中间时
+포인터가 메뉴 막대 가운데에 있을 때
+
+Hover
+Rê chuột
+重ねる
+悬停
+올리기
+
+Click
+Bấm
+クリック
+点击
+클릭
+
+Wait before it opens
+Chờ trước khi mở
+開くまでの時間
+打开前等待
+열리기 전 대기
+
+How long the pointer rests on it
+Chuột dừng trên đó bao lâu
+ポインターを置いておく時間
+指针停留的时间
+포인터를 올려 두는 시간
+
+On the Desktop page, with their size, place and color
+Ở trang Desktop, có cỡ, vị trí và màu
+「デスクトップ」のページで、サイズ・位置・色を設定
+在“桌面”页，可调大小、位置和颜色
+바탕화면 페이지에서 크기, 위치, 색을 조정
+
+Choose a date
+Chọn ngày
+日付を選ぶ
+选择日期
+날짜 선택
