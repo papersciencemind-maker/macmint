@@ -64,3 +64,11 @@
 #panel.mm-islands StLabel, #panel.mm-islands .panel-button, #panel.mm-islands .applet-label, #panel.mm-islands .system-status-icon, #panel.mm-islands StIcon { color: #ffffff; }
 #panel.mm-islands #panelLeft { padding-left: 8px; }
 #panel.mm-islands #panelRight { padding-right: 8px; }
+/* ... and as Liquid Glass: dark ones on a bright wallpaper, and room for the round ends */
+#panel.mm-ig.mm-islands.mm-dark StLabel, #panel.mm-ig.mm-islands.mm-dark .panel-button, #panel.mm-ig.mm-islands.mm-dark .applet-label, #panel.mm-ig.mm-islands.mm-dark .system-status-icon, #panel.mm-ig.mm-islands.mm-dark StIcon { color: #1d1d1f; }
+#panel.mm-ig.mm-islands #panelLeft { padding-left: 7px; }
+#panel.mm-ig.mm-islands #panelRight { padding-right: 16px; }
+/* a theme's square behind the pressed button would lie across the pane */
+#panel.mm-ig.mm-islands .applet-box:hover, #panel.mm-ig.mm-islands .applet-box:checked { background-color: transparent; background-gradient-direction: none; border-image: none; border-color: transparent; box-shadow: none; }
+/* nor its black shadow under dark letters ("none" would let the button's own through) */
+#panel.mm-ig.mm-islands.mm-dark StLabel, #panel.mm-ig.mm-islands.mm-dark .applet-box { text-shadow: 0px 0px 0px rgba(0,0,0,0); }

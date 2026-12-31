@@ -1491,6 +1491,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.pb_shape_row = shseg
         for bt in self.pbshape_btns.values():
             bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
+        self.pb_glass = Gtk.Switch(valign=Gtk.Align.CENTER, active=pb.get("islands_glass") is True)
+        self.pb_glass.connect("notify::active", lambda *_: self.preview_panelbg())
         self.pb_border = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(pb.get("island_border")))
         self.pb_border.connect("notify::active", lambda *_: self.preview_panelbg())
         self.pb_bop = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
@@ -2051,7 +2053,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         alone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(alone, False, False, 0)
         self.card(alone, [self.row("Island in the menu bar", switch,
                                    "It stands where the title is, and opens into the Dashboard"),
-                          *shows, glass_row := self.row("Liquid Glass", glasses, "Off: solid, in the color and shape of the menu bar")])
+                          *shows, glass_row := self.row("Liquid Glass", glasses, "Off: solid, in the color and shape of the menu bar"),
+                          with_bar := self.row("Liquid Glass", to_bar := Gtk.Button(label="Open", valign=Gtk.Align.CENTER), "Together with the menu bar, on its own page")])
+        to_bar.get_style_context().add_class("mm-soft")
+        to_bar.connect("clicked", lambda *_: self.go("menubar"))
         opens, chosen, ways = self.segmented([("hover", "Hover"), ("click", "Click")], now["dashboard_open"])
         opens.set_valign(Gtk.Align.CENTER)
         wait = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.1, 1, 0.1)
@@ -2085,13 +2090,16 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             on = mmglass_ui.island()
             switch.set_active(on)
             self.vis(alone, not self.framed())
-            for part in (glass_row, *shows):
-                self.vis(part, on)
+            together = self.pb_glass.get_active() and self.get_pbshape() == "islands"
+            for part, seen in ((glass_row, not together), (with_bar, together), *((r, True) for r in shows)):
+                self.vis(part, on and seen)
             self.vis(wait_row, chosen() == "hover")
             for part in (opening, what, self.board_list):
                 self.vis(part, on or self.framed())
         self.resyncs.append(with_dashboard)
         self.island_watch = Gio.Settings.new("org.cinnamon")
+        for b in (self.pb_glass, *self.pbshape_btns.values()):
+            b.connect("notify::active", lambda *_: with_dashboard())
         self.island_watch.connect("changed::enabled-extensions", lambda *_: [sync() for sync in self.resyncs])
         self.island_watch.get_strv("enabled-extensions")        # changes are only told for keys that have been read
         return box
@@ -2663,7 +2671,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         c = self.pb_color.get_rgba()
         custom = "#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
         src = self.get_pbsrc()
-        return {"shape": self.get_pbshape(), "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.bar_style, "strength": int(self.pb_strength.get_value()),
+        return {"shape": self.get_pbshape(), "islands_glass": self.pb_glass.get_active(), "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.bar_style, "strength": int(self.pb_strength.get_value()),
                 "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight(),
                 "color_src": src, "color": (self.accent or DEFAULT_ACCENT) if src == "accent" else custom,
                 "opacity": int(self.pb_opacity.get_value()),
@@ -2888,7 +2896,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.card(box, [self.row("Show the menu bar", hseg, "Auto-hide: it slides away and comes back when the pointer touches the top of the screen · Smart hide: only while a window is in its way")])
         self.unframed_parts += box.get_children()[-2:]      # the frame's top side stays
         self.section(box, "Size")
-        r_shape = self.row("Shape", self.pb_shape_row, "Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons")
+        r_shape = self.row("Shape", self.pb_shape_row, "Standard: one bar across the screen · Islands: three shapes around the menu, title and status icons")
+        adjust = Gtk.Button(label="Adjust…", valign=Gtk.Align.CENTER); adjust.get_style_context().add_class("mm-soft")
+        adjust.connect("clicked", lambda *_: self.go("glass"))
+        adjust.show(); adjust.set_no_show_all(True)
+        glasses = Gtk.Box(spacing=12); glasses.pack_start(adjust, False, False, 0); glasses.pack_start(self.pb_glass, False, False, 0)
+        r_glass = self.row("Liquid Glass", glasses, "Three pieces of glass, and the Dashboard's island with them · black over a maximized window")
         r_border = self.row("Accent border", self.pb_border, "Experimental · a frame in your accent color around the islands and the screen edges")
         bwbox = Gtk.Box(spacing=6); bwbox.add(self.pb_bw); bwbox.add(Gtk.Label(label="px"))
         r_bop = self.row("Border opacity", self.pb_bop); r_bw = self.row("Border thickness", bwbox)
@@ -2897,7 +2910,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.status_icons.connect("value-changed", lambda *_: self.preview_status_icons())
         ibox = Gtk.Box(spacing=6); ibox.add(self.status_icons); ibox.add(Gtk.Label(label="px"))
         self.unframed_rows.append(r_shape)
-        self.card(box, [r_shape, self.menubar_rows[0], self.row("Status icon size", ibox, "The icons on the right: network, sound, battery, tray")])
+        self.card(box, [r_shape, r_glass, self.menubar_rows[0], self.row("Status icon size", ibox, "The icons on the right: network, sound, battery, tray")])
         self.section(box, "Border")
         self.card(box, [r_border, r_bop, r_bw])
         frame_group = box.get_children()[-2:]   # heading and card: islands only
@@ -2936,12 +2949,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         note = Gtk.Label(label="Shown while no window is maximized. When a window is maximized the bar is solid, like on macOS.", xalign=0, wrap=True)
         note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
         self.unframed_parts.append(note)
+        for w_ in frame_group + bg_group:            # what is in them, while they may be hidden: they are shown alone
+            w_.show_all()
+
         def sync(*_):
-            bar = self.get_pbshape() == "standard"   # islands are always black: no background to choose
+            bar = self.get_pbshape() == "standard"   # islands are black or glass: no background to choose
+            glass = self.pb_glass.get_active()
             framed = self.framed()                   # the frame is the bar's background, border and shape
             self.vis(self.menubar_rows[1], bar)
-            for w_ in frame_group:
-                w_.set_no_show_all(bar or framed); w_.set_visible(not bar and not framed)
+            self.vis(r_glass, not bar and not framed); adjust.set_visible(glass)
+            for w_ in frame_group:                   # glass has a rim of its own
+                w_.set_no_show_all(bar or framed or glass); w_.set_visible(not bar and not framed and not glass)
             self.vis(r_bop, not bar and self.pb_border.get_active()); self.vis(r_bw, not bar and self.pb_border.get_active())
             for w_ in bg_group:
                 w_.set_no_show_all(not bar or framed); w_.set_visible(bar and not framed)
@@ -2949,7 +2967,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             self.vis(r_col, bar and self.get_barbg() == "color"); self.vis(r_op, bar and self.get_barbg() == "color")
         for b in list(self.panelbg_btns.values()) + list(self.pbshape_btns.values()):
             b.connect("toggled", sync)
-        self.pb_border.connect("notify::active", sync)
+        self.pb_border.connect("notify::active", sync); self.pb_glass.connect("notify::active", sync)
         self.resyncs.append(sync)
         sync()
         self.logo_section(box)

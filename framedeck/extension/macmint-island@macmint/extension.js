@@ -297,11 +297,18 @@ class Island extends Shell {
         this.root = null;
     }
 
+    // its own choice, or that of the menu bar's shapes it stands between
+    glassy() {
+        let panel = this.panelAt(true);
+        return this.board.island_glass || this.shapes(panel) && panel.actor.has_style_class_name("mm-ig");
+    }
+
     makePane() {
         if (this.pane)
             this.pane.destroy();
         this.pane = null;
-        if (this.rest.due || !this.root || !this.board.island_glass)
+        this.glassed = this.glassy();
+        if (this.rest.due || !this.root || !this.glassed)
             return;
         try {
             this.pane = new Glass.Pane("mist");
@@ -429,6 +436,10 @@ class Island extends Shell {
     mood(at_once) {
         if (!this.root)
             return;
+        if (this.glassed !== undefined && this.glassed !== this.glassy()) {
+            this.reglass();
+            return;
+        }
         let m = this.area, s = this.scale, panel = this.panelAt(true), w = this.window_();
         if (w !== this.titled) {
             if (this.titled)
@@ -459,7 +470,7 @@ class Island extends Shell {
         }
         this.hangFrom = this.hang && bare ? high : 0;
 
-        let look = [bare, this.hang, this.pane ? "" : this.barPaint(), this.letters()].join();
+        let look = [bare, this.hang, this.pane ? "" : this.barPaint(), bare ? this.panelInk() : "", this.letters()].join();
         if (look !== this.look_) {
             this.look_ = look;
             this.bare = bare;
@@ -878,12 +889,12 @@ class Island extends Shell {
 
     // Liquid Glass was switched on or off in Settings
     boardChanged() {
-        let glass = this.board.island_glass;
         super.boardChanged();
-        if (glass === this.board.island_glass) {
-            this.mood();
-            return;
-        }
+        this.mood();
+    }
+
+    // from solid to glass, or back
+    reglass() {
         this.close(true);
         this.makePane();
         this.look_ = null;

@@ -31,14 +31,16 @@ const St = imports.gi.St;
 const Util = imports.misc.util;
 const SignalManager = imports.misc.signalManager;
 
-let Filter, Policies;
+let Filter, Policies, Glass;
 if (typeof require !== 'undefined') {
 	Filter = require('./filter');
 	Policies = require('./policies');
+	Glass = require('./glass');
 } else {
 	const Self = imports.ui.extensionSystem.extensions[UUID];
 	Filter = Self.filter;
 	Policies = Self.policies;
+	Glass = Self.glass;
 }
 
 const ANIMATIONS_DURATION = 200;
@@ -101,6 +103,8 @@ MyExtension.prototype = {
 		a.set_style(on ? this._mm_style : "");
 		if(on)
 			this._mm_classes.forEach(c => a.add_style_class_name(c));
+		let bar = this._mm_isl && this._mm_isl.glass && this._mm_isl.bars.find(b => b.panel === panel);
+		if(bar && bar.ink) a.add_style_class_name("mm-dark");
 		this._mm_tray(panel, on);
 	},
 
@@ -109,7 +113,7 @@ MyExtension.prototype = {
 	_mm_light: function (panel, on) {
 		let a = panel.actor;
 		if(on)
-			return this._mm_classes.indexOf("mm-dark") < 0;
+			return !a.has_style_class_name("mm-dark");
 		try {
 			let c = a.get_theme_node().get_background_color();
 			return c.alpha > 40 && (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) < 128;
@@ -225,10 +229,11 @@ MyExtension.prototype = {
 				b.labels.forEach(([text, id]) => { try { text.disconnect(id); } catch (e) {} });
 				try { b.panel._centerBox.remove_all_transitions(); b.panel._centerBox.opacity = 255; } catch (e) {}
 			});
+			s.bars.forEach(b => this._mm_glass_drop(b));
 			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); b.panel.actor.disconnect(b.slide); } catch (e) {} b.area.destroy(); b.foot.destroy(); b.sides.forEach(a => a.destroy()); });
 			return;
 		}
-		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11, gap: 4 };
+		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11, gap: 4, glass: this._mm_glass_due() };
 		this._mm_place_menus(true);
 		Main.getPanels().forEach(panel => {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
@@ -246,8 +251,10 @@ MyExtension.prototype = {
 			bar.foot.connect("repaint", () => this._mm_islands_foot(bar));
 			bar.see = () => {   // out of the way of a full-screen window, as the bar is
 				area.visible = bar.foot.visible = panel.actor.visible && !global.display.get_monitor_in_fullscreen(panel.monitorIndex);
+				this._mm_glass_shape(bar);
 				this._mm_islands_sides(bar);
 			};
+			if(s.glass) this._mm_glass_make(bar);
 			bar.vis = panel.actor.connect("notify::visible", bar.see);
 			bar.see();
 			area.connect("repaint", () => this._mm_islands_paint(bar));
@@ -264,6 +271,129 @@ MyExtension.prototype = {
 		s.ids.push([global.display, global.display.connect("in-fullscreen-changed", () => s.bars.forEach(bar => bar.see()))]);
 		s.poll = Mainloop.timeout_add(120, () => { this._mm_islands_measure(); return true; });
 		this._mm_islands_measure();
+	},
+
+	// ---- the Islands as Liquid Glass: each shape a pane of its own, floating in the bar as the Dashboard's island does.
+	// Over a maximized window the panes give way to the one black bar.
+	_mm_glass_due: function () {
+		if(this._mm_classes.indexOf("mm-ig") < 0) {
+			if(this._mm_rest) { this._mm_rest.end(); this._mm_rest = null; }
+			return false;
+		}
+		if(!this._mm_rest)
+			this._mm_rest = new Glass.Rest(() => {
+				if(!this._mm_isl || this._mm_rested) return;
+				this._mm_rested = Mainloop.idle_add(() => { this._mm_rested = 0; if(this._mm_isl) this._mm_refresh(); return false; });
+			});
+		return !this._mm_rest.due;
+	},
+
+	_mm_glass_make: function (bar) {
+		let s = this._mm_isl;
+		try {
+			bar.panes = [0, 1, 2].map(() => new Glass.Pane("mist"));
+		} catch (e) {   // before Cinnamon 6.2: black ones
+			s.glass = false; bar.panes = null;
+			return;
+		}
+		let parent = bar.panel.actor.get_parent();
+		bar.shade = new St.DrawingArea({ reactive: false });
+		parent.insert_child_below(bar.shade, bar.area);
+		bar.panes.forEach(pane => parent.insert_child_below(pane.actor, bar.area));
+		bar.shade.connect("repaint", () => this._mm_glass_shade(bar));
+		this._mm_glass_fill(bar);
+	},
+
+	_mm_glass_drop: function (bar) {
+		if(bar.panes) bar.panes.forEach(pane => pane.destroy());
+		if(bar.shade) bar.shade.destroy();
+		bar.panes = bar.shade = null;
+	},
+
+	// what is behind them: the wallpaper and the desktop's icons. A window that comes this far makes the bar black
+	_mm_glass_fill: function (bar) {
+		if(!bar.panes) return;
+		let desk = a => a.meta_window && a.meta_window.get_window_type() === imports.gi.Meta.WindowType.DESKTOP;
+		let now = (global.get_background_actors ? global.get_background_actors() : [global.background_actor])
+			.concat(global.get_window_actors().filter(desk)).filter(a => a);
+		if(bar.behind && bar.behind.length === now.length && now.every((a, i) => a === bar.behind[i])) return;
+		bar.behind = now;
+		bar.panes.forEach(pane => pane.fill(now));
+	},
+
+	// dark letters or light ones: what the wallpaper is like in the middle, where the Dashboard's island looks too
+	_mm_glass_light: function () {
+		let s = this._mm_isl, m = Main.layoutManager.primaryMonitor, scale = global.ui_scale || 1;
+		if(!s || !s.glass || !m) return;
+		let light = Glass.brightness(m.x + m.width / 2 - 200, m.y, 400, 120 * scale);
+		s.dark = light === null ? this._mm_json(GLib.get_user_config_dir() + "/macmint/config.json").mode !== "light" : light < 0.45;
+		s.bars.forEach(bar => { bar.ink = !s.dark && !bar.full.to; bar.drawn = bar.shaded = null; this._mm_glass_shape(bar); });
+	},
+
+	// each pane: [x, y, w, h] in the bar, or null
+	_mm_glass_places: function (bar) {
+		let u = global.ui_scale || 1, h = bar.panel.actor.height, W = bar.panel.actor.width;
+		let high = Math.round(Math.max(24 * u, Math.min(34 * u, h - 8 * u))), y = Math.round((h - high) / 2), side = Math.max(4 * u, y);
+		return bar.now.map((n, i) => {
+			if(!n) return null;
+			let l = Math.round(i ? n[0] : Math.max(side, n[0])), r = Math.round(i < 2 ? n[1] : Math.min(W - side, n[1]));
+			return r - l < high * 0.6 ? null : [l, y, r - l, high];
+		});
+	},
+
+	_mm_glass_shape: function (bar) {
+		let s = this._mm_isl;
+		if(!s || !bar.panes) return;
+		let a = bar.panel.actor, u = global.ui_scale || 1, seen = 1 - bar.full.v, places = this._mm_glass_places(bar);
+		// looked at all the time, drawn only when something is another
+		let now = JSON.stringify([a.x, a.y, a.width, a.height, places, bar.full.v, bar.area.visible, s.dark]);
+		if(now === bar.drawn) return;
+		bar.drawn = now;
+		bar.area.opacity = bar.foot.opacity = Math.round(255 * bar.full.v);
+		bar.panes.forEach((pane, i) => {
+			let p = places[i];
+			pane.actor.visible = !!p && seen > 0.01 && bar.area.visible;
+			if(!pane.actor.visible) return;
+			pane.actor.opacity = Math.round(255 * seen);
+			pane.actor.set_position(a.x + p[0], a.y + p[1]);
+			pane.place(a.x + p[0], a.y + p[1]);
+			pane.shape({ w: p[2], h: p[3], corner: Math.min(p[2], p[3]) / 2, power: 2.2, unit: u, dark: s.dark !== false, gleam: 1, wide: 1 });
+		});
+		bar.shade.visible = seen > 0.01 && bar.area.visible;
+		bar.shade.opacity = Math.round(255 * seen);
+		bar.shade.set_position(a.x, a.y);
+		if(bar.shade.width !== a.width || bar.shade.height !== a.height + 12 * u) bar.shade.set_size(a.width, a.height + 12 * u);
+		let shape = JSON.stringify(places);
+		if(shape !== bar.shaded) { bar.shaded = shape; bar.shade.queue_repaint(); }
+	},
+
+	// their shadow, outside of them only: the glass would show it
+	_mm_glass_shade: function (bar) {
+		let cr = bar.shade.get_context(), [w, h] = bar.shade.get_surface_size(), u = global.ui_scale || 1;
+		let strong = Glass.mistOf(null).shadow / 30, reach = Math.round(9 * u);
+		let path = ([x, y, pw, ph], down) => {
+			let r = Math.min(pw, ph) / 2;
+			cr.newSubPath();
+			cr.arc(x + pw - r, y + down + r, r, -Math.PI / 2, Math.PI / 2);
+			cr.arc(x + r, y + down + r, r, Math.PI / 2, 1.5 * Math.PI);
+			cr.closePath();
+		};
+		this._mm_glass_places(bar).forEach(p => {
+			if(!p) return;
+			cr.save();
+			cr.setFillRule(1);
+			cr.rectangle(0, 0, w, h);
+			path(p, 0);
+			cr.clip();
+			for(let i = reach; i > 0; i -= 2) {
+				path(p, reach * 0.2);
+				cr.setLineWidth(2 * i);
+				cr.setSourceRGBA(0, 0, 0, 0.030 * (1 - i / (reach + 1)) * strong);
+				cr.stroke();
+			}
+			cr.restore();
+		});
+		cr.$dispose();
 	},
 
 	// does a window reach the bar (maximized, or tiled against it)? Then the islands join into one black bar.
@@ -343,6 +473,7 @@ MyExtension.prototype = {
 		let a = bar.panel.actor, m = Main.layoutManager.monitors[bar.panel.monitorIndex];
 		let gone = a.height ? Math.max(0, Math.min(1, (m.y - a.y) / a.height)) : 0;
 		bar.area.set_position(a.x, Math.round(a.y - gone * (s.flare + 2)));
+		this._mm_glass_shape(bar);
 	},
 
 	_mm_islands_measure: function () {
@@ -366,6 +497,11 @@ MyExtension.prototype = {
 				bar.area.queue_repaint();
 			}
 			if(full !== bar.full.to) { bar.full = { v: bar.full.v, from: bar.full.v, to: full, t0: GLib.get_monotonic_time() }; moved = true; }
+			if(s.glass) {
+				this._mm_glass_fill(bar);
+				let ink = s.dark === false && !full;   // light letters on the black bar
+				if(ink !== !!bar.ink) { bar.ink = ink; this._mm_apply(bar.panel, !!this._panel_status[bar.panel.panelId-1]); }
+			}
 			bar.low.forEach((u, side) => {
 				let want = this._mm_corner_taken(bar.panel, side) ? 0 : 1;
 				if(want !== u.to) { u.from = u.v; u.to = want; u.t0 = GLib.get_monotonic_time(); moved = true; }
@@ -386,13 +522,18 @@ MyExtension.prototype = {
 				// left: the round corner is drawn around the menu button itself (same centre, half the bar in radius)
 				if(t && i === 0) t = [0, e[2] !== null ? e[2] - x + h / 2 : e[1] - x + 8];
 				if(t && i === 2) t[1] = w;
+				if(t && s.glass && i === 0) {   // round about a menu button that is alone
+					let half = Math.max(24, Math.min(34, h / (global.ui_scale || 1) - 8)) * (global.ui_scale || 1) / 2 + 8;   // the logo may fill the height
+					t = e[2] !== null ? [e[2] - x - half, e[2] - x + half] : [e[0] - x - 8, e[1] - x + 10];
+				}
+				if(t && s.glass && i === 2) t[1] = e[1] - x + pad;
 				if(!t && i === 1) {   // no title: keep its place see-through, so the next one waits for its island
 					box.remove_all_transitions(); box.opacity = 0; bar.hidden = true;
 				}
 				if(JSON.stringify(t) !== JSON.stringify(bar.want[i])) {
 					bar.want[i] = t; moved = true; bar.t0[i] = GLib.get_monotonic_time();
 					bar.from[i] = bar.now[i] ? bar.now[i].slice() : null;
-					if(!bar.now[i] && t) bar.from[i] = (bar.now[i] = i === 1 ? [(t[0] + t[1]) / 2, (t[0] + t[1]) / 2] : i ? [w, w] : [0, 0]).slice();
+					if(!bar.now[i] && t) bar.from[i] = (bar.now[i] = i === 1 || s.glass ? [(t[0] + t[1]) / 2, (t[0] + t[1]) / 2] : i ? [w, w] : [0, 0]).slice();
 				}
 			});
 		});
@@ -417,6 +558,7 @@ MyExtension.prototype = {
 						if(f < 1) busy = true; else u.v = u.to;
 					});
 					this._mm_islands_sides(bar);
+					this._mm_glass_shape(bar);
 					bar.foot.queue_repaint();
 					bar.area.queue_repaint();
 				});
@@ -460,7 +602,7 @@ MyExtension.prototype = {
 		let line = this._mm_isl && this._mm_isl.line;
 		let cr = bar.foot.get_context(), W = bar.foot.width, H = bar.foot.height;
 		// around a maximized window the corner is the window's own (no tiling gap)
-		let inset = this._mm_isl ? this._mm_isl.gap * bar.full.v : 0;
+		let inset = this._mm_isl ? this._mm_isl.gap * (this._mm_isl.glass ? 1 : bar.full.v) : 0;
 		bar.low.forEach((u, side) => {
 			let E = (H - inset) * u.v;
 			if(E < 1) return;
@@ -502,7 +644,9 @@ MyExtension.prototype = {
 	_mm_islands_paint: function (bar) {
 		let cr = bar.area.get_context(), h = bar.panel.actor.height, W = bar.panel.actor.width;
 		// over a maximized window the flow stays, by the window's own radius: the screen keeps its rounded corners
-		let E = this._mm_isl ? this._mm_isl.flare - this._mm_isl.gap * bar.full.v : 11;
+		// (with glass there is only that black bar: it comes and goes as a whole)
+		let glass = !!this._mm_isl && this._mm_isl.glass, black = glass ? 1 : bar.full.v;
+		let E = this._mm_isl ? this._mm_isl.flare - this._mm_isl.gap * black : 11;
 		const F = 11, R = h - F;   // squircle bottom corners running straight into the flare where a shape meets a screen edge where a shape meets a screen edge
 		// a quarter of a superellipse (n = 3, the squircle of the windows and the dock), from angle a0 to a1
 		let line = this._mm_isl && this._mm_isl.line, clamp = false;
@@ -542,10 +686,16 @@ MyExtension.prototype = {
 			}
 			if(!open) cr.closePath();
 		};
-		if(bar.full.v > 0) {
+		if(black > 0) {
 			cr.rectangle(0, 0, W, h);
-			cr.setSourceRGBA(0, 0, 0, bar.full.v);
+			cr.setSourceRGBA(0, 0, 0, black);
 			cr.fill();
+		}
+		if(glass) {
+			path(0, 0, W / 3); cr.fill();
+			path(2, W * 2 / 3, W); cr.fill();
+			cr.$dispose();
+			return;
 		}
 		let shown = [];
 		bar.now.forEach((n, i) => {
@@ -581,6 +731,7 @@ MyExtension.prototype = {
 	_mm_refresh: function () {
 		this._mm_read();
 		let islands = this._mm_classes.indexOf("mm-islands") >= 0;
+		if(islands && this._mm_isl && this._mm_glass_due() !== this._mm_isl.glass) this._mm_islands_set(false);   // black or glass: made anew
 		if(islands !== !!this._mm_isl) {
 			this._mm_islands_set(islands);
 			// islands stay up with maximized windows too; back to Standard, let the usual rule decide again
@@ -588,6 +739,7 @@ MyExtension.prototype = {
 			if(!islands) this.on_state_change(-1);
 		}
 		if(this._mm_isl) this._mm_islands_line();
+		if(this._mm_isl) this._mm_glass_light();
 		Main.getPanels().forEach(panel => {
 			if(panel) this._mm_apply(panel, !!this._panel_status[panel.panelId-1]);
 		});
@@ -596,7 +748,7 @@ MyExtension.prototype = {
 	// the optional outline of the islands, in the accent colour of the current theme (null when switched off)
 	_mm_islands_line: function () {
 		let s = this._mm_isl, line = null;
-		if(this._mm_classes.indexOf("mm-ib") >= 0) {
+		if(this._mm_classes.indexOf("mm-ib") >= 0 && !s.glass) {   // glass has a rim of its own
 			let theme = imports.gi.Gio.Settings.new("org.cinnamon.desktop.interface").get_string("gtk-theme");
 			let m = theme.match(/-([0-9a-fA-F]{6})$/), hex = m ? m[1] : "0860f2";
 			let num = (re, d) => { let n = this._mm_classes.map(c => c.match(re)).find(x => x); return n ? Number(n[1]) : d; };
@@ -955,6 +1107,8 @@ ${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
 
 	disable: function () {
 		this._mm_islands_set(false);
+		if(this._mm_rested) { Mainloop.source_remove(this._mm_rested); this._mm_rested = 0; }
+		if(this._mm_rest) { this._mm_rest.end(); this._mm_rest = null; }
 		(this._mm_ids || []).forEach(([o, i]) => { try { o.disconnect(i); } catch (e) {} });
 		this._mm_ids = [];
 		(this._mm_monitors || []).forEach(m => m.cancel());

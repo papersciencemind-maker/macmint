@@ -732,11 +732,11 @@ Hình dạng
 形状
 형태
 
-Standard: one bar across the screen · Islands: three black shapes around the menu, title and status icons
-Chuẩn: một thanh ngang màn hình · Đảo: ba khối đen quanh menu, tiêu đề và biểu tượng trạng thái
-標準：画面幅いっぱいのバー · アイランド：メニュー、タイトル、ステータスを囲む3つの黒い形
-标准：横贯屏幕的一条栏 · 灵动岛：菜单、标题和状态图标周围的三块黑色区域
-표준: 화면을 가로지르는 막대 · 아일랜드: 메뉴, 제목, 상태 아이콘을 감싸는 검은 모양 세 개
+Standard: one bar across the screen · Islands: three shapes around the menu, title and status icons
+Chuẩn: một thanh ngang màn hình · Đảo: ba khối quanh menu, tiêu đề và biểu tượng trạng thái
+標準：画面幅いっぱいのバー · アイランド：メニュー、タイトル、ステータスを囲む3つの形
+标准：横贯屏幕的一条栏 · 灵动岛：菜单、标题和状态图标周围的三块区域
+표준: 화면을 가로지르는 막대 · 아일랜드: 메뉴, 제목, 상태 아이콘을 감싸는 모양 세 개
 
 Accent border
 Viền màu nhấn
@@ -6587,3 +6587,15 @@ Chọn ngày
 日付を選ぶ
 选择日期
 날짜 선택
+
+Three pieces of glass, and the Dashboard's island with them · black over a maximized window
+Ba khối bằng kính, đảo của Dashboard cũng theo · thành đen khi cửa sổ phóng to
+3つのガラス、ダッシュボードのアイランドも一緒に · 最大化したウィンドウの上では黒
+三块玻璃，仪表板的小岛也一起变化 · 窗口最大化时为黑色
+유리 조각 세 개, 대시보드의 아일랜드도 함께 · 창을 최대화하면 검은색
+
+Together with the menu bar, on its own page
+Theo thanh menu, chỉnh ở trang của nó
+メニューバーと一緒に、そのページで設定
+随菜单栏一起，在其页面设置
+메뉴 막대와 함께, 해당 페이지에서 설정

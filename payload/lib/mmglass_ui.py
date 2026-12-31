@@ -127,6 +127,9 @@ def users():
             out.append(("Desklet", liquid.follows(item.get("mist"))))
     if island() and read("framedeck", "dashboard.json").get("island_glass") is not False:
         out.append(("Island", True))
+    bar = read("macmint", "panelbg.json")
+    if bar.get("shape") == "islands" and bar.get("islands_glass") is True and read("macmint", "config.json").get("preset") != "frame":
+        out.append(("Menu bar", True))
     return out
 
 
