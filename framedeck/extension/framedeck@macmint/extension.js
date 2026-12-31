@@ -9,6 +9,7 @@ const Meta = imports.gi.Meta;
 const Cinnamon = imports.gi.Cinnamon;
 const Gtk = imports.gi.Gtk;
 const Gdk = imports.gi.Gdk;
+const GObject = imports.gi.GObject;
 const GdkPixbuf = imports.gi.GdkPixbuf;
 const Main = imports.ui.main;
 const Util = imports.misc.util;
@@ -128,6 +129,48 @@ function rgb(hex) {
         return hex.slice(5, -1).split(",").slice(0, 3).map(v => Number(v) / 255);
     return [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255);
 }
+
+// A row of music bars along an edge of the screen (side: 0 bottom, 1 top, 2 left, 3 right), drawn by the graphics card from
+// how loud each band is. As actors of their own the bars had to be laid out again, all of them, thirty times a second.
+const ROW = `
+uniform float level[${BANDS}]; uniform float side; uniform float w; uniform float h; uniform float count; uniform float thick; uniform float curve;
+uniform float red; uniform float green; uniform float blue;
+void row() {
+    // the picture an effect is given starts two pixels before the actor
+    vec2 one = vec2(abs(dFdx(cogl_tex_coord_in[0].x)), abs(dFdy(cogl_tex_coord_in[0].y)));
+    vec2 at = cogl_tex_coord_in[0].xy / one - vec2(2.0);
+    vec2 p = side < 0.5 ? vec2(at.x, h - at.y) : side < 1.5 ? at : side < 2.5 ? at.yx : vec2(at.y, w - at.x);     // along the edge, away from it
+    float gap = (side < 1.5 ? w : h) / count, i = clamp(floor(p.x / gap), 0.0, count - 1.0);
+    float band = abs(2.0 * (i + 0.5) / count - 1.0) * ${BANDS - 1}.0, low = floor(band);
+    float loud = mix(level[int(low)], level[int(min(low + 1.0, ${BANDS - 1}.0))], band - low);
+    float tall = floor(loud * (side < 1.5 ? h : w) + 0.5), start = floor(gap * (i + 0.5) - thick * 0.5 + 0.5);
+    vec2 half_size = vec2(thick, tall) * 0.5;
+    float r = min(curve, min(half_size.x, half_size.y));
+    vec2 q = abs(p - vec2(start, 0.0) - half_size) - half_size + r;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    cogl_color_out = vec4(red, green, blue, tall > 1.5 ? clamp(0.5 - d, 0.0, 1.0) : 0.0) * vec4(vec3(1.0), cogl_color_in.a);
+}
+`;
+const RowEffect = !Cinnamon.GLSLEffect ? null : GObject.registerClass({         // before Cinnamon 6.2: actors, as they were
+    GTypeName: "MacMintBars_" + GLib.uuid_string_random().replace(/-/g, ""),
+}, class extends Cinnamon.GLSLEffect {
+    vfunc_build_pipeline() {
+        this.add_glsl_snippet(Cinnamon.SnippetHook.FRAGMENT, ROW, "row();", true);
+    }
+
+    // values: a number, or a list of them, by name
+    give(values) {
+        this.values = Object.assign(this.values || {}, values);
+        this.queue_repaint();
+    }
+
+    vfunc_paint_target(...rest) {
+        for (let name in this.values)
+            this.set_uniform_float(this.get_uniform_location(name), 1, [].concat(this.values[name]));
+        this.values = null;
+        super.vfunc_paint_target(...rest);
+    }
+});
 
 function ink(cr, color, strength) {
     cr.setSourceRGBA(...rgb(color), strength * (color.startsWith("rgba") ? Number(color.slice(5, -1).split(",")[3]) : 1));
@@ -678,8 +721,7 @@ class Shell {
         return levels[low] * (1 - part) + levels[Math.min(BANDS - 1, low + 1)] * part;
     }
 
-    // Bars along an edge are actors of their own: the graphics card moves them, nothing is painted anew
-    // each time (a strip as wide as the screen painted by the processor made the desktop stutter)
+    // a strip as wide as the screen painted by the processor made the desktop stutter: the graphics card does it
     barRow(place, w, h) {
         let row = new St.Widget({reactive: false});
         let thick = Math.round(this.board.visualizer_width * this.scale);
@@ -687,6 +729,22 @@ class Shell {
         let length = flat ? w : h, depth = flat ? h : w, n = Math.max(1, Math.floor(length / (thick * 1.75)));
         let gap = length / n;
         let radius = this.board.visualizer_shape === "round" ? Math.floor(thick / 2 / this.scale) : 0;
+        if (RowEffect) {
+            let effect = new RowEffect(), [red, green, blue] = rgb(this.barColour());
+            effect.give({side: ["bottom", "top", "left", "right"].indexOf(place), w: w, h: h, count: n, thick: thick, curve: radius * this.scale,
+                         red: red, green: green, blue: blue});
+            effect.set_enabled(false);
+            row.add_effect(effect);
+            row.dance = () => {
+                let levels = this.levels || [], loud = levels.some(v => v > 0.02);
+                if (loud)
+                    effect.give({level: levels});
+                if (effect.get_enabled() !== loud)          // silence costs nothing
+                    effect.set_enabled(loud);
+            };
+            return row;
+        }
+        // each bar an actor of its own
         let style = `background-color: rgb(${rgb(this.barColour()).map(v => Math.round(v * 255)).join(",")}); ` +
                     `border-radius: ${radius}px;`;
         let bars = [];
