@@ -48,6 +48,7 @@ import mmshortcuts_ui   # the Shortcuts page and the quick guide
 import mmgestures_ui    # the Touchpad & Gestures page
 import mmdesklets_ui    # the Desklets page
 import mmglass_ui       # the settings of Liquid Glass
+import mmeyes           # the eyes of the island
 import mmalbum          # shared online albums
 import mmlock_ui        # the custom lock screen and its editor
 import mmtheme          # theme presets and Auto light / dark
@@ -187,6 +188,9 @@ window.mm-win .mm-sidebar { background: #e3e3e6; }
 .mm-side-row {{ padding: 2px 8px; margin: 1px 10px; border-radius: 9px; }}
 .mm-side-row:selected {{ background: transparent; }}
 .mm-side-row:selected label {{ color: #ffffff; }}
+.mm-eyes {{ background: none; border: none; box-shadow: none; border-radius: 12px; padding: 7px 4px 5px; }}
+.mm-eyes:hover {{ background: alpha(@theme_fg_color, 0.06); }}
+.mm-eyes:checked {{ background: alpha(@theme_selected_bg_color, 0.20); box-shadow: inset 0 0 0 2px @theme_selected_bg_color; color: @theme_fg_color; }}
 .mm-tile {{ background: alpha(@theme_fg_color, 0.07); border-radius: 10px; }}
 .mm-side-title {{ font-weight: 600; opacity: .55; font-size: 11px; margin: 12px 20px 3px 20px; }}
 .mm-title {{ font-size: 26px; font-weight: 700; }}
@@ -1951,6 +1955,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 "island_look": saved["island_look"] if saved.get("island_look") in dict(self.ISLAND_LOOKS) else
                                "bar" if saved.get("island_glass") is False else "glass",
                 "island_color": saved["island_color"] if re.fullmatch("#[0-9a-fA-F]{6}", str(saved.get("island_color"))) else "#0a84ff",
+                "eyes": saved["eyes"] if saved.get("eyes") in (*mmeyes.styles(), mmeyes.SHUFFLE) else "cat",
                 "clips_clear": saved["clips_clear"] if saved.get("clips_clear") in dict(self.CLIPS_KEPT) else "never",
                 **{key: saved.get(key) is not False for key in ("island_title", "island_music", "island_eyes", "drop_shelf", "drop_spaces")},
                 "dashboard_open": "click" if saved.get("dashboard_open") == "click" else "hover",
@@ -2082,11 +2087,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             colours.pack_start(w, False, False, 0)
         shows = [self.row("Window title", kept("island_title"), "Of the window you are using"),
                  self.row("Music", kept("island_music"), "Bars that move while something plays, beside the title or alone"),
-                 self.row("Cat's eyes", kept("island_eyes"), "When there is nothing else to show")]
+                 self.row("Eyes", eyes := kept("island_eyes"), "When there is nothing else to show · they blink and look at the pointer")]
+        pairs = mmeyes.Choice(now["eyes"], lambda key: self.board_write(eyes=key))
         alone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(alone, False, False, 0)
         self.card(alone, [self.row("Island in the menu bar", switch,
                                    "It stands where the title is, and opens into the Dashboard"),
-                          *shows, look_row := self.row("Color of the island", colours, "The Dashboard that opens from it has it too")])
+                          *shows, pairs, look_row := self.row("Color of the island", colours, "The Dashboard that opens from it has it too")])
         opens, chosen, ways = self.segmented([("hover", "Hover"), ("click", "Click")], now["dashboard_open"])
         opens.set_valign(Gtk.Align.CENTER)
         wait = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.1, 1, 0.1)
@@ -2132,10 +2138,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             looks()
             for part in (look_row, *shows):
                 self.vis(part, on)
+            self.vis(pairs, on and eyes.get_active())
             self.vis(wait_row, chosen() == "hover")
             for part in (opening, carried, what, self.board_list):
                 self.vis(part, on or self.framed())
         self.resyncs.append(with_dashboard)
+        eyes.connect("notify::active", lambda *_: with_dashboard())
         self.island_watch = Gio.Settings.new("org.cinnamon")
         for b in (self.pb_glass, *self.pbshape_btns.values()):
             b.connect("notify::active", lambda *_: with_dashboard())

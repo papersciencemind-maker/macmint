@@ -526,6 +526,7 @@ class Shell {
                 drop_shelf: saved.drop_shelf !== false, drop_spaces: saved.drop_spaces !== false,
                 click: saved.dashboard_open === "click", wait: number(saved.dashboard_wait, 0.1, 1, 0.1),
                 island_title: saved.island_title !== false, island_music: saved.island_music !== false, island_eyes: saved.island_eyes !== false,
+                eyes: typeof saved.eyes === "string" ? saved.eyes : "cat",
                 visualizer_places: places.length ? places : ["bottom"],
                 visualizer_shape: saved.visualizer_shape === "square" ? "square" : "round",
                 visualizer_width: number(saved.visualizer_width, 2, 30, 6),
@@ -562,7 +563,7 @@ class Shell {
             this.startBoard();
         // only how strong the bars look: fade what is there, or a slider would start them again at every step
         // (and what nothing on show depends on)
-        let rest = board => JSON.stringify(Object.assign({}, board, {visualizer_opacity: 0, click: 0, wait: 0, island_title: 0, island_music: 0, island_eyes: 0,
+        let rest = board => JSON.stringify(Object.assign({}, board, {visualizer_opacity: 0, click: 0, wait: 0, island_title: 0, island_music: 0, island_eyes: 0, eyes: 0,
                                                                    island_look: 0, island_color: 0, drop_shelf: 0, drop_spaces: 0}));
         if (rest(now) === rest(before)) {
             for (let area of this.viz || [])
@@ -648,7 +649,7 @@ class Shell {
             let primary = Main.layoutManager.primaryIndex;
             let covered = global.display.get_monitor_in_fullscreen(primary) ||
                 global.workspace_manager.get_active_workspace().list_windows().some(
-                    w => !w.minimized && w.get_monitor() === primary && w.maximized_horizontally && w.maximized_vertically);
+                    w => !w.minimized && w.showing_on_its_workspace() && w.get_monitor() === primary && w.maximized_horizontally && w.maximized_vertically);
             let resting = !this.board.visualizer_on_battery && this.unplugged();
             for (let area of this.viz)
                 area.visible = !covered && !resting;

@@ -6504,17 +6504,11 @@ Các vạch nhảy theo khi có nhạc, cạnh tiêu đề hoặc đứng riêng
 播放时跳动的音乐条，在标题旁或单独显示
 재생 중에 움직이는 막대, 제목 옆이나 단독으로
 
-Cat's eyes
-Mắt mèo
-猫の目
-猫眼
-고양이 눈
-
-When there is nothing else to show
-Khi không có gì khác để hiện
-ほかに表示するものがないとき
-没有其他内容可显示时
-달리 표시할 것이 없을 때
+Eyes
+Đôi mắt
+目
+眼睛
+눈
 
 Adjust…
 Chỉnh…
@@ -6749,3 +6743,135 @@ Như lúc mở cửa sổ này
 このウィンドウを開いたときの状態に戻します
 恢复到打开此窗口时的样子
 이 창을 열었을 때의 모양으로
+
+When there is nothing else to show · they blink and look at the pointer
+Khi không có gì khác để hiện · chớp mắt và nhìn theo con trỏ
+ほかに表示するものがないとき · まばたきしてポインタを見ます
+没有其他内容可显示时 · 会眨眼并看向指针
+달리 보여 줄 것이 없을 때 · 깜박이며 포인터를 봅니다
+
+Surprise me
+Ngẫu nhiên
+おまかせ
+给我惊喜
+깜짝 선택
+
+Other eyes each time the desktop is empty
+Mỗi lần màn hình trống là một đôi mắt khác
+デスクトップが空になるたびに別の目
+每次桌面空出来时换一双眼睛
+바탕 화면이 빌 때마다 다른 눈
+
+Cat
+Mèo
+ねこ
+猫
+고양이
+
+Dragon
+Rồng
+ドラゴン
+龙
+용
+
+Alien
+Alien
+エイリアン
+外星人
+외계인
+
+Owl
+Cú
+ふくろう
+猫头鹰
+부엉이
+
+Robot
+Robot
+ロボット
+机器人
+로봇
+
+Shades
+Kính râm
+サングラス
+墨镜
+선글라스
+
+Pixel
+Pixel
+ピクセル
+像素
+픽셀
+
+Cute
+Dễ thương
+かわいい
+可爱
+귀요미
+
+Happy
+Cười tít
+にっこり
+开心
+방긋
+
+In love
+Đang yêu
+ラブラブ
+恋爱中
+사랑에 빠짐
+
+Star-struck
+Mê tít
+きらきら
+星星眼
+반짝반짝
+
+Googly
+Mắt lồi
+ぎょろ目
+大眼珠
+왕눈이
+
+Goofy
+Ngáo
+おとぼけ
+呆萌
+엉뚱
+
+Sleepy
+Buồn ngủ
+ねむい
+困了
+졸림
+
+Suspicious
+Nghi ngờ
+うたがい
+怀疑
+의심
+
+Dizzy
+Chóng mặt
+くらくら
+头晕
+어질어질
+
+Cyclops
+Một mắt
+一つ目
+独眼
+외눈
+
+Knocked out
+Xỉu
+ノックアウト
+晕倒
+기절
+
+Demon
+Quỷ đỏ
+デーモン
+恶魔
+악마

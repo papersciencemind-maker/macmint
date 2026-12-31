@@ -172,6 +172,22 @@ kept = lambda: [c.get("wallpaper") for page in win.board_read()["pages"] for c i
 tab("Workspaces"); settle(); shown = next(w for w in inside(win.board_list, Gtk.ComboBoxText) if w.get_active_id() == "still")
 check("workspaces show a picture", kept() == [None], kept())
 shown.set_active_id("video"); settle(); check("  or the video", kept() == ["video"], kept())
+# the eyes: every pair can be drawn, moves, and is written down when it is picked
+import cairo
+import mmeyes
+pairs = next(w for w in inside(win.stack.get_visible_child(), Gtk.FlowBox) if isinstance(w, mmeyes.Choice))
+check("a cat's to begin with", [k for k, b in pairs.buttons.items() if b.get_active()] == ["cat"])
+pairs.buttons["robot"].clicked(); settle()
+check("  another pair is picked", win.board_read()["eyes"] == "robot" and [k for k, b in pairs.buttons.items() if b.get_active()] == ["robot"])
+pairs.buttons["robot"].clicked(); settle(); check("  and stays when pressed again", pairs.buttons["robot"].get_active())
+for style in mmeyes.styles().values():
+    for name in style["acts"]:
+        act = mmeyes.Act(style, name); act.began -= 0.2
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 80, 40); cr = cairo.Context(surface); cr.translate(40, 20)
+        mmeyes.draw(cr, style, look=(1, 1), moved=act.now()); surface.flush()
+        assert any(surface.get_data()), style["id"]
+        act.began -= 60; assert act.now() is None, name
+switches[3].set_active(False); settle(); check("  gone without eyes", not pairs.get_mapped()); switches[3].set_active(True); settle(); check("  and back", pairs.get_mapped())
 # Liquid Glass: what follows takes a slider up as it moves, and Undo brings back what was
 import liquid
 win.go("glass"); settle(); page = win.stack.get_visible_child(); was = liquid.common()[0]

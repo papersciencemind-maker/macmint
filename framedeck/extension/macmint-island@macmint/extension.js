@@ -1,9 +1,10 @@
 // The Dashboard without the frame: a small island of Liquid Glass in the middle of the menu bar, where Halo has the
-// window's title. It shows that title; the music as bars while something plays; and on an empty desktop two cat's eyes
-// that blink. Resting the pointer on it lets the glass grow into the Dashboard. The music bars on the desktop are there too.
+// window's title. It shows that title; the music as bars while something plays; and on an empty desktop a pair of eyes
+// that blink (eyes.json has them all). Resting the pointer on it lets the glass grow into the Dashboard. The music bars on the desktop are there too.
 // Without Liquid Glass it is painted like the menu bar: one more of its black shapes, or a pill in the bar's colour.
 // The pages, the bars and the sound are FrameDeck's: shell.js is its extension.js, put here by build-deb.sh with glass.js.
 const AppletManager = imports.ui.appletManager;
+const Cairo = imports.cairo;
 const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
@@ -20,7 +21,7 @@ const TITLE_APPLET = "macmint-menubar@macmint", PLAYER = "org.mpris.MediaPlayer2
 const BARS = 13, FEW = 4;           // bars of music alone, and beside a title
 const TABS = 46, CARD = 18, ROUND = 30, SHADE = 26;     // the Dashboard: its row of tabs, corners, the room for the shadow
 
-let island = null, watching = 0;
+let island = null, watching = 0, EYES = {styles: [], acts: {}};
 
 function hex(colour) {
     return "#" + colour.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
@@ -31,6 +32,75 @@ function readJson(path) {
         return JSON.parse(readText(path)) || {};
     } catch (e) {
         return {};
+    }
+}
+
+function any(list) {
+    return list[Math.floor(Math.random() * list.length)];
+}
+
+// a shape of eyes.json as cairo's path (payload/lib/mmeyes.py draws the same ones in Settings)
+function traceEye(cr, shape) {
+    let words = shape.split(" "), take = n => words.splice(0, n).map(Number);
+    cr.newPath();
+    while (words.length) {
+        let what = words.shift();
+        if (what === "M") {
+            cr.moveTo(...take(2));
+        } else if (what === "L") {
+            cr.lineTo(...take(2));
+        } else if (what === "C") {
+            cr.curveTo(...take(6));
+        } else if (what === "O" || what === "E") {
+            let [x, y, rx, ry] = take(what === "E" ? 4 : 3);
+            cr.newSubPath();
+            cr.save();
+            cr.translate(x, y);
+            cr.scale(rx, ry === undefined ? rx : ry);
+            cr.arc(0, 0, 1, 0, 2 * Math.PI);
+            cr.restore();
+            cr.closePath();
+        } else if (what === "R") {
+            let [x, y, w, h, r] = take(5), turn = Math.PI / 2;
+            cr.newSubPath();
+            [[x + w - r, y + r], [x + w - r, y + h - r], [x + r, y + h - r], [x + r, y + r]].forEach(([cx, cy], i) =>
+                cr.arc(cx, cy, r, (i - 1) * turn, i * turn));
+            cr.closePath();
+        } else {
+            cr.closePath();
+        }
+    }
+}
+
+function paintEye(cr, parts, ink) {
+    let colour = text => {
+        if (text === "ink")
+            return [...ink, 1];
+        let v = text.slice(1).match(/../g).map(two => parseInt(two, 16) / 255);
+        return v.length === 3 ? [...v, 1] : v;
+    };
+    for (let [kind, shape, ...v] of parts) {
+        cr.save();
+        traceEye(cr, shape);
+        if (kind === "glow") {
+            let [x, y, r, inner, outer] = v, light = new Cairo.RadialGradient(x, y, 0, x, y, r);
+            light.addColorStopRGBA(0, ...colour(inner));
+            light.addColorStopRGBA(1, ...colour(outer));
+            cr.setSource(light);
+            cr.fill();
+        } else if (kind === "fill") {
+            cr.setSourceRGBA(...colour(v[0]));
+            cr.fill();
+        } else {
+            if (kind === "rim")         // inside the shape's edge
+                cr.clipPreserve();
+            cr.setLineWidth(v[0] * (kind === "rim" ? 2 : 1));
+            cr.setLineCap(Cairo.LineCap.ROUND);
+            cr.setLineJoin(Cairo.LineJoin.ROUND);
+            cr.setSourceRGBA(...colour(v[1]));
+            cr.stroke();
+        }
+        cr.restore();
     }
 }
 
@@ -98,6 +168,7 @@ class Island extends Shell {
         let mood = soon("mood", 40, () => this.mood());
         this.watch(global.display, "notify::focus-window", mood);
         this.watch(global.window_manager, "switch-workspace", soon("mood", 60, () => this.mood()));
+        this.watch(global.workspace_manager, "showing-desktop-changed", mood);       // windows are hidden then, not minimized
         for (let signal of ["minimize", "unminimize", "size-change", "destroy", "map"])
             this.watch(global.window_manager, signal, soon("mood", 60, () => this.mood()));
         this.watch(global.display, "restacked", () => {
@@ -269,6 +340,7 @@ class Island extends Shell {
         let s = this.scale;
         this.root = new St.Widget({reactive: true, track_hover: true, visible: false});
         this.shade = new St.DrawingArea({reactive: false});
+        this.fading = undefined;
         this.shade.connect("repaint", () => this.paintShade());
         this.root.add_child(this.shade);
         this.face = new St.Widget({reactive: false, layout_manager: new Clutter.BinLayout()});
@@ -337,6 +409,7 @@ class Island extends Shell {
             return;
         try {
             this.pane = new Glass.Pane("mist");
+            this.pane.actor.opacity = this.fading === 0 ? 0 : 255;
             this.root.insert_child_above(this.pane.actor, this.shade);
             this.fill();
         } catch (e) {               // before Cinnamon 6.2: a plain island
@@ -400,6 +473,10 @@ class Island extends Shell {
         for (let set of [this.bars_, this.few])
             for (let one of set.each)
                 one.set_style(`background-color: ${ink}; border-radius: 2px;`);
+        for (let eye of this.lids)          // some are drawn in the letters' colour
+            for (let area of [eye.pupil, ...eye.get_children()])
+                if (area instanceof St.DrawingArea)
+                    area.queue_repaint();
         this.shape_();
     }
 
@@ -444,10 +521,10 @@ class Island extends Shell {
 
     window_() {
         let w = global.display.focus_window, here = Main.layoutManager.primaryIndex;
-        let real = m => m && !m.minimized && m.get_monitor() === here && m.get_window_type() !== Meta.WindowType.DESKTOP &&
+        let real = m => m && !m.minimized && m.showing_on_its_workspace() && m.get_monitor() === here && m.get_window_type() !== Meta.WindowType.DESKTOP &&
             m.get_window_type() !== Meta.WindowType.DOCK && m.get_window_type() <= 10;
         if (w && w.get_monitor() !== here)
-            w = global.get_window_actors().map(a => a.meta_window).reverse().find(m => real(m) && m.showing_on_its_workspace());
+            w = global.get_window_actors().map(a => a.meta_window).reverse().find(real);
         return real(w) ? w : null;
     }
 
@@ -477,7 +554,7 @@ class Island extends Shell {
         let hidden = !!panel && (panel._hidden || !panel.actor.visible);
         let reach = m.y + (panel && !hidden ? panel.actor.height : 0);
         let windows = global.workspace_manager.get_active_workspace().list_windows().filter(
-            one => !one.minimized && one.get_monitor() === Main.layoutManager.primaryIndex && [0, 3, 4].includes(one.get_window_type()));
+            one => !one.minimized && one.showing_on_its_workspace() && one.get_monitor() === Main.layoutManager.primaryIndex && [0, 3, 4].includes(one.get_window_type()));
         let touched = windows.some(one => one.get_frame_rect().y <= reach + 1);
         // with the bar there it is part of it; without one it goes out of the way of a window, and comes when the pointer asks
         let bare = !!panel && !hidden && touched, tucked = (!panel || hidden) && windows.some(one => {
@@ -506,11 +583,13 @@ class Island extends Shell {
         }
 
         let words = w && this.board.island_title ? this.titleOf(w) : "", music = this.music && this.board.island_music;
-        let kind = words ? "line" : music ? "bars_" : this.board.island_eyes ? "eyes" : "plain";
+        let kind = this.posing && !this.panel ? "eyes" : words ? "line" : music ? "bars_" : this.board.island_eyes ? "eyes" : "plain";
+        if (kind === "eyes" && (this.styled !== this.board.eyes || this.styled === "shuffle" && this.shown_ !== "eyes" && !this.posing))
+            this.makeEyes();
         this.few.visible = music;
         if (words && this.words.get_text() !== words)
             this.words.set_text(words);
-        let wide = {eyes: 78 * s, bars_: this.bars_.wide + 34 * s, line: 0, plain: 0}[kind];
+        let wide = {eyes: (this.eyes.wide + 32) * s, bars_: this.bars_.wide + 34 * s, line: 0, plain: 0}[kind];
         if (kind === "line") {
             this.words.set_width(-1);
             let own = this.words.get_preferred_width(-1)[1], extra = 32 * s + (music ? this.few.wide + 9 * s : 0);
@@ -598,92 +677,128 @@ class Island extends Shell {
             });
     }
 
-    // -- the cat
+    // -- the eyes
 
+    // the style chosen in Settings; "shuffle" is another one each time they come
     makeEyes() {
-        let s = this.scale, w = 19 * s, h = 15 * s;
-        this.eyes = new St.BoxLayout({style: `spacing: ${8}px;`, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
-                                      x_expand: true, y_expand: true});
-        this.lids = [-1, 1].map(side => {
+        let styles = EYES.styles, asked = this.board.eyes;
+        let style = asked === "shuffle" ? any(styles.filter(one => one !== this.style_)) : styles.find(one => one.id === asked) || styles[0];
+        let s = this.scale, old = this.eyes, sides = style.one ? [0] : [0, 1];
+        if (this.timers.act) {
+            GLib.source_remove(this.timers.act);
+            delete this.timers.act;
+        }
+        this.style_ = style;
+        this.styled = asked;
+        this.looks_ = null;
+        this.staring = false;
+        this.eyes = new St.Widget({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER, x_expand: true, y_expand: true});
+        this.eyes.wide = style.one ? style.w : 2 * style.w + style.gap;
+        this.eyes.set_size(this.eyes.wide * s, style.h * s);
+        let room = 5, w = (style.w + 2 * room) * s, h = (style.h + 2 * room) * s;       // a glow, or a glint, may leave the eye
+        this.lids = sides.map(side => {
+            let size = style.size ? style.size[side] : 1, mirror = style.flip && side === 0 ? -1 : 1;
+            let layer = (parts, turned) => {
+                let area = new St.DrawingArea({width: w, height: h});
+                area.set_pivot_point(0.5, 0.5);
+                area.connect("repaint", () => {
+                    let cr = area.get_context(), [bw, bh] = area.get_surface_size();
+                    cr.translate(bw / 2, bh / 2);
+                    cr.scale(bw / w * s * size * turned, bh / h * s * size);
+                    paintEye(cr, parts, rgb(this.bare ? this.panelInk() : this.colors.text));
+                    cr.$dispose();
+                });
+                return area;
+            };
             let eye = new St.Widget({width: w, height: h});
+            eye.set_position((side * (style.w + style.gap) - room) * s, -room * s);
             eye.set_pivot_point(0.5, 0.55);
-            let ball = new St.DrawingArea({width: w, height: h});
-            ball.connect("repaint", () => {
-                let cr = ball.get_context(), [bw, bh] = ball.get_surface_size();
-                cr.translate(bw / 2, bh / 2);
-                cr.scale(bw / 19 * side, bh / 15);          // drawn for the right eye: its outer corner goes up
-                cr.moveTo(-8.6, 3.4);
-                cr.curveTo(-6.5, -4.6, 2.5, -8.2, 8.8, -4.4);
-                cr.curveTo(8.6, 3.2, 1.5, 8.2, -8.6, 3.4);
-                cr.closePath();
-                cr.setSourceRGBA(0.80, 0.93, 0.36, 1);
-                cr.fillPreserve();
-                cr.clip();
-                for (let i = 6; i > 0; i--) {               // greener towards the rim
-                    cr.setSourceRGBA(0.98, 0.93, 0.45, 0.16);
-                    cr.arc(0, 0, i * 1.15, 0, 2 * Math.PI);
-                    cr.fill();
-                }
-                cr.setLineWidth(2.4);
-                cr.moveTo(-8.6, 3.4);
-                cr.curveTo(-6.5, -4.6, 2.5, -8.2, 8.8, -4.4);
-                cr.curveTo(8.6, 3.2, 1.5, 8.2, -8.6, 3.4);
-                cr.setSourceRGBA(0.20, 0.38, 0.10, 0.75);
-                cr.stroke();
-                cr.$dispose();
-            });
-            eye.add_child(ball);
-            let slit = new St.DrawingArea({width: 9 * s, height: h});
-            slit.connect("repaint", () => {
-                let cr = slit.get_context(), [bw, bh] = slit.get_surface_size();
-                cr.scale(bw / 9, bh / 15);
-                cr.moveTo(4.5, 1.8);
-                cr.curveTo(7.2, 5, 7.2, 10, 4.5, 13.2);
-                cr.curveTo(1.8, 10, 1.8, 5, 4.5, 1.8);
-                cr.setSourceRGBA(0.05, 0.06, 0.04, 1);
-                cr.fill();
-                cr.setSourceRGBA(1, 1, 1, 0.92);
-                cr.arc(5.4, 4.9, 1.05, 0, 2 * Math.PI);
-                cr.fill();
-                cr.$dispose();
-            });
-            slit.set_position(5 * s, 0);
-            eye.add_child(slit);
-            eye.slit = slit;
+            eye.add_child(layer(style.ball, mirror));
+            let look = new St.Widget({width: w, height: h}), rest = style.rest ? style.rest[side] : [0, 0];     // goes where the pointer is
+            look.set_position(Math.round(rest[0] * size * s), Math.round(rest[1] * size * s));
+            eye.add_child(look);
+            eye.look = look;
+            eye.pupil = layer(style.pupil, 1);                  // moves in there by itself
+            look.add_child(eye.pupil);
+            if (style.lid)
+                eye.add_child(layer(style.lid, mirror));
+            eye.big = size;
             this.eyes.add_child(eye);
             return eye;
         });
+        if (old) {
+            this.eyes.opacity = old.opacity;
+            this.face.add_child(this.eyes);
+            old.destroy();
+        }
+    }
+
+    // others were picked: they show themselves for a moment, whatever else there is to show
+    newEyes() {
+        this.makeEyes();
+        if (this.panel || !this.board.island_eyes)
+            return;
+        this.posing = true;
+        this.later("pose", 3200, () => {
+            this.posing = false;
+            this.mood();
+        });
+        this.later("act", 450, () => this.act());
     }
 
     blinkSoon() {
         this.later("blink", 2200 + Math.random() * 4200, () => {
-            if (this.shown_ === "eyes" && !this.panel && this.root.visible) {
-                let slow = Math.random() < 0.15, shut = slow ? 260 : 80;        // the slow one is how a cat says it likes you
-                let wink = again => {
-                    for (let eye of this.lids)
-                        eye.ease({scale_y: 0.07, duration: shut, mode: Clutter.AnimationMode.EASE_IN_QUAD, onComplete: () =>
-                            eye.ease({scale_y: 1, delay: slow ? 240 : 20, duration: shut * 1.5, mode: Clutter.AnimationMode.EASE_OUT_QUAD})});
-                    if (again)
-                        this.later("wink", 330, () => wink(false));
-                };
-                wink(!slow && Math.random() < 0.3);
-            }
+            if (this.shown_ === "eyes" && !this.panel && this.root.visible && !this.timers.act)
+                this.act();
             this.blinkSoon();
         });
     }
 
-    // the pupils go to where the pointer is
+    // one of the things this pair does, step after step: [part, milliseconds, what it becomes, the wait after it]
+    act() {
+        let act = EYES.acts[any(this.style_.acts)], s = this.scale, who = act.one ? [any(this.lids)] : this.lids;
+        let names = {x: "translation_x", y: "translation_y", sx: "scale_x", sy: "scale_y", turn: "rotation_angle_z"};
+        if (act.steps.some(([part]) => part === "pupil"))       // they look straight ahead meanwhile, or would leave the eye
+            this.glance(null);
+        let step = i => {
+            let [part, ms, to, wait] = act.steps[i];
+            for (let eye of who) {
+                let goal = {};
+                for (let key in to) {
+                    let v = Array.isArray(to[key]) ? to[key][this.lids.indexOf(eye)] : to[key];
+                    goal[names[key]] = key === "x" || key === "y" ? v * s * eye.big : v;
+                }
+                let actor = part === "eye" ? eye : eye.pupil;
+                if (ms)
+                    actor.ease(Object.assign(goal, {duration: ms, mode: Clutter.AnimationMode.EASE_OUT_QUAD}));
+                else {
+                    actor.remove_all_transitions();
+                    Object.assign(actor, goal);
+                }
+            }
+            this.later("act", ms + wait + 10, () => {
+                if (i + 1 < act.steps.length)
+                    step(i + 1);
+                else
+                    this.staring = false;
+            });
+        };
+        step(0);
+    }
+
+    // the pupils go to where the pointer is; null: straight ahead, until what they do is over
     glance(x, y) {
-        if (this.shown_ !== "eyes" || this.panel)
+        if (this.shown_ !== "eyes" || this.panel || this.staring)
             return;
+        this.staring = x === null;
         let s = this.scale, m = this.area, dx = x - (m.x + m.width / 2), dy = y - (this.pillY + this.pillH / 2);
-        let far = Math.max(1, Math.hypot(dx, dy)), pull = Math.min(1, far / (260 * s));
-        let to = [Math.round(dx / far * pull * 3.4 * s * 2) / 2, Math.round(dy / far * pull * 1.6 * s * 2) / 2];
+        let far = Math.max(1, Math.hypot(dx, dy)), pull = Math.min(1, far / (260 * s)), [wide, high] = this.style_.reach;
+        let to = this.staring ? [0, 0] : [Math.round(dx / far * pull * wide * s), Math.round(dy / far * pull * high * s)];      // whole pixels stay sharp
         if (this.looks_ && to[0] === this.looks_[0] && to[1] === this.looks_[1])
             return;
         this.looks_ = to;
         for (let eye of this.lids)
-            eye.slit.ease({translation_x: to[0], translation_y: to[1], duration: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            eye.look.ease({translation_x: Math.round(to[0] * eye.big), translation_y: Math.round(to[1] * eye.big), duration: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
     }
 
     // -- the music in it
@@ -916,8 +1031,10 @@ class Island extends Shell {
 
     // Liquid Glass was switched on or off in Settings
     boardChanged() {
-        let look = [this.board.island_look, this.board.island_color].join();
+        let look = [this.board.island_look, this.board.island_color].join(), eyes = this.board.eyes;
         super.boardChanged();
+        if (eyes !== this.board.eyes)
+            this.newEyes();
         this.mood();
         if (this.panel && look !== [this.board.island_look, this.board.island_color].join())
             this.close(true);           // painted in the old colours: it opens again in the new ones
@@ -1079,7 +1196,8 @@ class Island extends Shell {
     }
 }
 
-function init() {
+function init(metadata) {
+    EYES = readJson(metadata.path + "/eyes.json");
 }
 
 // Halo has the Dashboard in its frame: the island waits until that is gone
