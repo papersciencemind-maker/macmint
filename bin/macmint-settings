@@ -50,6 +50,7 @@ import mmdesklets_ui    # the Desklets page
 import mmglass_ui       # the settings of Liquid Glass
 import mmeyes           # the eyes of the island
 import mmalbum          # shared online albums
+import mmpick           # choosing files, by their pictures
 import mmlock_ui        # the custom lock screen and its editor
 import mmtheme          # theme presets and Auto light / dark
 import mmroot           # installing packages with the administrator's password
@@ -1557,6 +1558,26 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.section(box, "Corners and shadow")
         self.card(box, [self.row("Rounded corners", self.round_sw, "Round all four corners of every window"), r_rad, r_out,
                         r_sh, r_shsize, r_shop], advanced=[r_sq, r_outw, r_shoff, r_shcol])
+        self.section(box, "Liquid Glass frame")
+        now = mmglass_ui.window_glass()
+        frames, framed, framing = self.segmented([("off", "Off"), ("active", "Window in use"), ("all", "All windows")], now["windows"])
+        thick = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 4, 24, 1)
+        thick.set_value(now["width"]); thick.set_size_request(180, -1); thick.set_value_pos(Gtk.PositionType.RIGHT)
+        thick.connect("format-value", lambda _s, v: f"{int(v)} px")
+        look = Gtk.Button(label="Adjust…", valign=Gtk.Align.CENTER); look.get_style_context().add_class("mm-soft")
+        look.connect("clicked", lambda *_: self.go("glass"))
+        frame_rows = [self.row("Frame width", thick), self.row("Look of the glass", look, "On the Liquid Glass page, for everything that follows it")]
+        self.card(box, [self.row("Glass around windows", frames, "Shown at once, no need to apply · a window that fills the screen has none"), *frame_rows])
+
+        def frame_changed(*_):
+            mmglass_ui.set_window_glass(framed(), int(thick.get_value()))
+            for r in frame_rows:
+                self.vis(r, framed() != "off")
+        for b in framing.values():
+            b.connect("toggled", lambda b: b.get_active() and frame_changed())
+        thick.connect("value-changed", frame_changed)
+        for r in frame_rows:
+            self.vis(r, framed() != "off")
         self.section(box, "Tiling")
         try:
             tg = json.load(open(TILEGAP_FILE))
@@ -2453,14 +2474,19 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         d.destroy()
 
     def board_pick(self, action, put):
-        d = Gtk.FileChooserDialog(title="Choose pictures", transient_for=self, action=action)
-        d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose", Gtk.ResponseType.OK)
-        if action == Gtk.FileChooserAction.OPEN:
-            f = Gtk.FileFilter(); f.set_name("Pictures"); f.add_pixbuf_formats(); d.add_filter(f)
-        chosen = d.get_filename() if d.run() == Gtk.ResponseType.OK else None
-        d.destroy()
+        folder = action == Gtk.FileChooserAction.SELECT_FOLDER
+        chosen = self.pick("Choose pictures", "Choose", folder=folder, only=None if folder else mmpick.PICTURES,
+                           start=GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES))
         if chosen:
-            put("source", chosen)
+            put("source", chosen[0])
+
+    def pick(self, title, accept="Open", **more):
+        """-> the paths chosen in the file chooser (mmpick.choose)"""
+        return mmpick.choose(self, title, accept, words=self.said, **more)
+
+    @staticmethod
+    def said(text):
+        return i18n.tr(text) if i18n else text
 
     def frame_shadow_values(self):
         return {**{k: int(getattr(self, k).get_value()) for k in ("frame_shadow", "frame_shadow_size", "frame_shadow_soft")},
@@ -2860,15 +2886,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.live_set(BG, "picture-uri", target)
 
     def on_install_theme(self):
-        dlg = Gtk.FileChooserDialog(title="Choose an icon pack or cursor theme", transient_for=self,
-                                    action=Gtk.FileChooserAction.OPEN)
-        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Install", Gtk.ResponseType.OK)
-        f = Gtk.FileFilter(); f.set_name("Archives (.tar.gz, .tar.xz, .tar.bz2, .zip)")
-        for pat in ("*.tar.gz", "*.tgz", "*.tar.xz", "*.tar.bz2", "*.tar", "*.zip"):
-            f.add_pattern(pat)
-        dlg.add_filter(f)
-        path = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
-        dlg.destroy()
+        path = next(iter(self.pick("Choose an icon pack or cursor theme", "Install", only=(
+            "Archives (.tar.gz, .tar.xz, .tar.bz2, .zip)", ["*.tar.gz", "*.tgz", "*.tar.xz", "*.tar.bz2", "*.tar", "*.zip"]))), None)
         if not path:
             return
         self.status.set_text("Installing…"); self.spinner.start()
@@ -2983,14 +3002,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         pick = Gtk.Button(label="Choose a picture…"); pick.get_style_context().add_class("mm-soft")
 
         def choose(*_):
-            dlg = Gtk.FileChooserDialog(title="Choose a picture for the logo", transient_for=self, action=Gtk.FileChooserAction.OPEN)
-            dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose", Gtk.ResponseType.OK)
-            flt = Gtk.FileFilter(); flt.set_name("SVG, PNG")
-            for pat in ("*.svg", "*.png", "*.SVG", "*.PNG"):
-                flt.add_pattern(pat)
-            dlg.add_filter(flt)
-            path = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
-            dlg.destroy()
+            path = next(iter(self.pick("Choose a picture for the logo", "Choose", only=("SVG, PNG", ["*.svg", "*.png", "*.SVG", "*.PNG"]))), None)
             if not path:
                 return
             try:   # kept as our own copy, under a new name so the menu bar reads it again
@@ -3562,14 +3574,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                                    'The quick brown fox jumps over the lazy dog 0123456789</span>')
 
     def fm_add(self):
-        dlg = Gtk.FileChooserDialog(title="Add fonts", parent=self, action=Gtk.FileChooserAction.OPEN)
-        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK); dlg.set_select_multiple(True)
-        ff = Gtk.FileFilter(); ff.set_name("Fonts and archives")
-        for e in self.FONT_EXT + (".zip", ".tar", ".gz", ".xz", ".tgz"):
-            ff.add_pattern("*" + e); ff.add_pattern("*" + e.upper())
-        dlg.add_filter(ff)
-        if dlg.run() == Gtk.ResponseType.OK:
-            files = dlg.get_filenames(); dlg.destroy()
+        files = self.pick("Add fonts", "Add", many=True, only=("Fonts and archives", [
+            "*" + end for e in self.FONT_EXT + (".zip", ".tar", ".gz", ".xz", ".tgz") for end in (e, e.upper())]))
+        if files:
             self.fm_status.set_text("Installing…")
             def work():
                 try:
@@ -3578,8 +3585,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                     msg = "Could not add: " + str(e)
                 GLib.idle_add(lambda: (self.fm_fill(), self.fm_status.set_text(msg), False)[2])
             threading.Thread(target=work, daemon=True).start()
-        else:
-            dlg.destroy()
 
     def fm_install(self, files):
         import tempfile, zipfile, tarfile
@@ -4180,11 +4185,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             self.fill_albums()
 
     def add_album(self):
-        dlg = Gtk.FileChooserDialog(title="Choose a folder of pictures or videos", transient_for=self,
-                                    action=Gtk.FileChooserAction.SELECT_FOLDER)
-        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
-        d = dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
-        dlg.destroy()
+        d = next(iter(self.pick("Choose a folder of pictures or videos", "Add", folder=True)), None)
         if d:
             if d not in self.albums:
                 self.albums.append(d)
@@ -4475,19 +4476,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             keep(entries)
 
         def choose():
-            dlg = Gtk.FileChooserDialog(title="Choose videos for the playlist", transient_for=self,
-                                        action=Gtk.FileChooserAction.OPEN)
-            dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
-            dlg.set_select_multiple(True)
-            films = Gtk.FileFilter(); films.set_name("Videos")
-            for ext in self.VIDEO_EXT:
-                films.add_pattern("*" + ext); films.add_pattern("*" + ext.upper())
-            dlg.add_filter(films)
             now = kit.get()["video"] or kit.get()["last"]
-            if now:
-                dlg.set_current_folder(os.path.dirname(now))
-            paths = dlg.get_filenames() if dlg.run() == Gtk.ResponseType.OK else []
-            dlg.destroy()
+            paths = self.pick("Choose videos for the playlist", "Add", many=True, start=os.path.dirname(now) if now else None,
+                              only=("Videos", ["*" + end for ext in self.VIDEO_EXT for end in (ext, ext.upper())]))
             if paths:
                 add_paths(paths)
                 fill()
@@ -4538,13 +4529,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self._selecting = False
 
     def choose_video(self):
-        d = Gtk.FileChooserNative(title="Choose a video", transient_for=self, action=Gtk.FileChooserAction.OPEN)
-        f = Gtk.FileFilter(); f.set_name("Videos"); f.add_mime_type("video/*"); d.add_filter(f)
-        videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS)
-        if videos:
-            d.set_current_folder(videos)
-        path = d.get_filename() if d.run() == Gtk.ResponseType.ACCEPT else None
-        d.destroy()
+        path = next(iter(self.pick("Choose a video", only=("Videos", ["video/*"]),
+                                   start=GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS))), None)
         return path
 
     def set_wmode(self, mode):

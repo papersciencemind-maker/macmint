@@ -86,6 +86,35 @@ def store(values, everywhere):
     os.replace(liquid.COMMON + ".new", liquid.COMMON)
 
 
+FRAMES = os.path.join(GLib.get_user_config_dir(), "macmint", "window-glass.json")        # read by macmint-glass
+GLASS = "macmint-glass@macmint"
+
+
+def window_glass():
+    """The frames of glass round the windows: {"windows": off, active or all, "width"}"""
+    try:
+        with open(FRAMES, encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        saved = {}
+    saved = saved if isinstance(saved, dict) else {}
+    wide = saved.get("width")
+    return {"windows": saved["windows"] if saved.get("windows") in ("active", "all") else "off",
+            "width": int(max(4, min(24, wide))) if isinstance(wide, (int, float)) else 10}
+
+
+def set_window_glass(windows, width):
+    os.makedirs(os.path.dirname(FRAMES), exist_ok=True)
+    with open(FRAMES + ".new", "w") as f:
+        json.dump({"windows": windows, "width": width}, f)
+    os.replace(FRAMES + ".new", FRAMES)
+    desktop = Gio.Settings.new("org.cinnamon")
+    on = desktop.get_strv("enabled-extensions")
+    if windows != "off" and GLASS not in on:            # it draws them
+        desktop.set_strv("enabled-extensions", on + [GLASS])
+        Gio.Settings.sync()
+
+
 ISLAND = "macmint-island@macmint"           # the Dashboard without Halo's frame
 
 
@@ -132,6 +161,8 @@ def users():
         out.append(("Island", True))
     if shapes:
         out.append(("Menu bar", True))
+    if window_glass()["windows"] != "off":
+        out.append(("Windows", True))
     return out
 
 

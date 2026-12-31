@@ -29,7 +29,12 @@ const FACE = `<node><interface name="${NAME}">
 <property name="Version" type="u" access="read"/>
 </interface></node>`;
 
-let service = null;
+// Frames of glass round the windows: which ("off", "active", "all") and how wide, chosen on the Windows page of Settings
+const CHOICE = GLib.get_user_config_dir() + "/macmint/window-glass.json";
+const FRAMED = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
+const FULL = Meta.MaximizeFlags.HORIZONTAL | Meta.MaximizeFlags.VERTICAL;
+
+let service = null, frames = null;
 let painted = 0;            // when the screen was last drawn
 
 // the glass of one window
@@ -327,6 +332,223 @@ class Window {
     }
 }
 
+function surfaceOf(actor) {
+    return actor.get_children().find(a => Meta.SurfaceActor && a instanceof Meta.SurfaceActor || a.constructor.name.includes("SurfaceActor")) || null;
+}
+
+// The frames. Each lies in its window's own actor, under the window's picture, so it moves, fades and is stacked with it.
+// Behind the glass are the wallpaper and the pictures of the windows below, without their frames.
+class Frames {
+    constructor() {
+        this.all = new Map();           // window's actor -> {pane, signals, behind, edges}
+        this.watched = new Map();       // window's actor -> what is listened to
+        this.idle = 0;
+        this.signals = [];
+        this.rest = new Glass.Rest(() => this.soon(true));
+        this.file = Gio.File.new_for_path(CHOICE).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+        this.file.connect("changed", () => this.read());
+        for (let [object, signal, fresh] of [[global.display, "restacked"], [global.display, "notify::focus-window"], [global.window_manager, "map"],
+                                             [global.window_manager, "switch-workspace"], [global.display, "showing-desktop-changed"],
+                                             [Main.layoutManager, "monitors-changed", true]]) {
+            try {
+                this.signals.push([object, object.connect(signal, () => this.soon(fresh))]);
+            } catch (e) {               // not in this version
+            }
+        }
+        this.wallpaper = new Gio.Settings({schema_id: "org.cinnamon.desktop.background"});
+        this.signals.push([this.wallpaper, this.wallpaper.connect("changed", () => this.soon(true))]);
+        // Rounded Corners says there which windows it rounds, and how much
+        this.rounds = global.roundedCornersNotifier;
+        if (this.rounds && this.rounds.connect)
+            this.listenRounds();
+        this.read();
+    }
+
+    read() {
+        let o = {};
+        try {
+            o = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(CHOICE)[1])) || {};
+        } catch (e) {                   // never chosen
+        }
+        this.which = ["active", "all"].includes(o.windows) ? o.windows : "off";
+        this.ring = Number.isFinite(o.width) ? Math.max(4, Math.min(24, o.width)) : 10;
+        this.soon(true);
+    }
+
+    // fresh: how they look may have changed, not only which there are
+    soon(fresh) {
+        this.fresh = this.fresh || !!fresh;
+        if (!this.idle)
+            this.idle = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this.idle = 0;
+                this.sync();
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    wants(actor) {
+        let w = actor.meta_window;
+        if (!w || !FRAMED.includes(w.get_window_type()) || w.is_fullscreen() || w.get_maximized() === FULL || !actor.visible)
+            return false;
+        if (this.which === "active" && !w.has_focus())
+            return false;
+        // an app that is glass itself; not one with a piece of it in its window, as Settings has
+        let own = service && service.windows.get(w.get_xwindow()), pane = own && own.pane && own.pane.actor, frame = w.get_frame_rect();
+        if (pane && pane.visible && pane.width * pane.height > 0.7 * frame.width * frame.height)
+            return false;
+        // what Rounded Corners leaves out has a shape of its own: a pet on the desktop, a dock. It may be on and round none at all
+        return this.rounding ? w._roundedCornersRadius !== undefined : !w.skip_taskbar;
+    }
+
+    sync() {
+        let fresh = this.fresh, actors = global.get_window_actors(), wanted = new Set(), covered = new Set();
+        this.fresh = false;
+        if (!this.rounds && global.roundedCornersNotifier)              // it came later than this
+            this.listenRounds();
+        let rounds = global.roundedCornersNotifier;
+        this.rounding = !!rounds && rounds.enabled && actors.some(a => a.meta_window && a.meta_window._roundedCornersRadius !== undefined);
+        if (this.which !== "off" && !this.rest.due)
+            for (let actor of actors.slice().reverse()) {               // from the top: under a window that fills the screen none is seen
+                let w = actor.meta_window;
+                if (!w || !actor.visible)
+                    continue;
+                if (!covered.has(w.get_monitor()) && this.wants(actor))
+                    wanted.add(actor);
+                if ((w.is_fullscreen() || w.get_maximized() === FULL) && w.get_window_type() !== Meta.WindowType.DESKTOP)
+                    covered.add(w.get_monitor());
+            }
+        for (let actor of [...this.all.keys()])
+            if (!wanted.has(actor))
+                this.take(actor);
+        // a window may move under the glass of any above it, and one without a frame may come to need it
+        if (this.which !== "off")
+            for (let actor of actors)
+                if (actor.meta_window && !this.watched.has(actor))
+                    this.watch(actor);
+        if (!wanted.size) {
+            this.fresh = fresh;         // for the first frame there is
+            return;
+        }
+        if (fresh || this.dark === undefined) {
+            let m = Main.layoutManager.primaryMonitor, light = Glass.brightness(m.x, m.y, m.width, m.height);
+            this.dark = light === null || light < 0.45;
+        }
+        let desktops = (global.get_background_actors ? global.get_background_actors() : [global.background_actor]).filter(a => a);
+        let below = [];
+        for (let actor of actors) {
+            if (wanted.has(actor)) {
+                let f = this.all.get(actor) || this.give(actor);
+                if (f) {
+                    let behind = desktops.concat(below);
+                    if (!f.behind || behind.length !== f.behind.length || behind.some((a, i) => (a[0] || a) !== (f.behind[i][0] || f.behind[i]))) {
+                        f.behind = behind;
+                        f.pane.fill(behind);
+                    }
+                    this.fit(actor, fresh);
+                }
+            }
+            let surface = actor.visible && actor.width > 1 && surfaceOf(actor);
+            if (surface)
+                below.push([surface, actor]);
+        }
+    }
+
+    listenRounds() {
+        this.rounds = global.roundedCornersNotifier;
+        if (this.rounds.connect)
+            this.told = ["radius-changed", "enabled", "disabled"].map(name => this.rounds.connect(name, () => this.soon(true)));
+    }
+
+    watch(actor) {
+        let w = actor.meta_window, list = [];
+        let listen = (object, signal, callback) => list.push([object, object.connect(signal, callback)]);
+        listen(actor, "notify::position", () => this.moved());
+        listen(actor, "notify::visible", () => this.soon());
+        for (let side of ["maximized-horizontally", "maximized-vertically", "fullscreen"])
+            listen(w, "notify::" + side, () => this.soon());
+        listen(actor, "destroy", () => {
+            for (let [object, id] of list.concat(this.all.has(actor) ? this.all.get(actor).signals : []))
+                if (object === w)
+                    w.disconnect(id);
+            this.watched.delete(actor);
+            this.all.delete(actor);             // its frame went with it
+            this.soon();
+        });
+        this.watched.set(actor, list);
+    }
+
+    moved() {
+        for (let [actor, f] of this.all)
+            f.pane.place(actor.x + f.x, actor.y + f.y);
+    }
+
+    give(actor) {
+        let surface = surfaceOf(actor);
+        if (!surface)
+            return null;
+        let pane;
+        try {
+            pane = new Glass.Pane("frame");
+        } catch (e) {                   // this Cinnamon cannot draw it
+            this.which = "off";
+            return null;
+        }
+        actor.insert_child_below(pane.actor, surface);
+        let w = actor.meta_window, f = {pane: pane, x: 0, y: 0, signals: []};
+        for (let [object, signal] of [[actor, "notify::size"], [surface, "notify::size"], [w, "size-changed"], [w, "position-changed"]])
+            f.signals.push([object, object.connect(signal, () => this.fit(actor))]);
+        this.all.set(actor, f);
+        return f;
+    }
+
+    // as large as what is on the screen: the window's picture follows its new size a moment later
+    fit(actor, fresh) {
+        let f = this.all.get(actor), w = actor.meta_window, surface = surfaceOf(actor);
+        if (!f || !surface)
+            return;
+        let frame = w.get_frame_rect(), buffer = w.get_buffer_rect(), wide = Math.round(surface.width), high = Math.round(surface.height);
+        if (!f.edges || wide === buffer.width && high === buffer.height)
+            f.edges = [frame.x - buffer.x, frame.y - buffer.y, buffer.width - frame.width, buffer.height - frame.height];
+        let unit = global.ui_scale || 1, ring = Math.round(this.ring * unit), [left, top, more, taller] = f.edges;
+        let round = w._roundedCornersRadius ? w._roundedCornersRadius.find(r => r !== null) : undefined, known = Number.isFinite(round);
+        let look = [left - ring + surface.x, top - ring + surface.y, wide - more + 2 * ring, high - taller + 2 * ring, round, ring, this.dark].join();
+        if (look === f.look && !fresh)
+            return;
+        f.look = look;
+        f.x = left - ring + surface.x;
+        f.y = top - ring + surface.y;
+        f.pane.actor.set_position(f.x, f.y);
+        f.pane.place(actor.x + f.x, actor.y + f.y);
+        // a squircle of the window's corner reaches 1.5 times its radius; where the corner is the app's own, more is drawn under it
+        f.pane.shape({w: wide - more + 2 * ring, h: high - taller + 2 * ring, corner: ((known ? round : 9) * unit) * 1.5 + ring, power: 3, unit: unit,
+                      dark: this.dark, gleam: 1, ring: ring + (known ? 2 : 6) * unit});
+    }
+
+    take(actor) {
+        let f = this.all.get(actor);
+        this.all.delete(actor);
+        for (let [object, id] of f.signals)
+            object.disconnect(id);
+        f.pane.destroy();
+    }
+
+    end() {
+        if (this.idle)
+            GLib.source_remove(this.idle);
+        for (let actor of [...this.all.keys()])
+            this.take(actor);
+        for (let list of this.watched.values())
+            for (let [object, id] of list)
+                object.disconnect(id);
+        for (let [object, id] of this.signals)
+            object.disconnect(id);
+        if (this.told)
+            this.told.forEach(id => this.rounds.disconnect(id));
+        this.file.cancel();
+        this.rest.end();
+    }
+}
+
 class Service {
     constructor() {
         this.windows = new Map();
@@ -360,6 +582,8 @@ class Service {
             // the app has already chosen between MacMint's look and its own (liquid.py): not to be asked again here
             o.mist = Object.assign({}, o.mist, {follow: false, seen: Number.MAX_SAFE_INTEGER});
             w.show(o);
+            if (frames && frames.which !== "off")
+                frames.soon();          // it may be glass itself now, or no longer
             invocation.return_value(null);
         } catch (e) {
             global.logError(e);
@@ -371,6 +595,8 @@ class Service {
         let w = this.windows.get(xid);
         if (w)
             w.rest();
+        if (w && frames && frames.which !== "off")
+            frames.soon();
         invocation.return_value(null);
     }
 
@@ -408,9 +634,17 @@ function init() {}
 
 function enable() {
     service = new Service();
+    try {
+        frames = new Frames();
+    } catch (e) {
+        global.logError(e);
+    }
 }
 
 function disable() {
+    if (frames)
+        frames.end();
+    frames = null;
     if (service)
         service.end();
     service = null;

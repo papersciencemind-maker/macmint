@@ -5,7 +5,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib
 
-import mmalbum, mmglass_ui
+import mmalbum, mmglass_ui, mmpick
 
 _addresses = socket.getaddrinfo
 
@@ -323,11 +323,8 @@ class DeskletsPage:
                 rows.append(self.row("Link to the album", mmalbum.entry(source, lambda link: self.desklet_set(ident, source=link)),
                                      "Google Photos: Share, then copy the link"))
             else:
-                choose = Gtk.FileChooserButton(title="Folder of pictures", action=Gtk.FileChooserAction.SELECT_FOLDER)
                 folder = source or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or ""
-                if os.path.isdir(folder):
-                    choose.set_filename(folder)
-                choose.connect("file-set", lambda w: self.desklet_set(ident, source=w.get_filename()))
+                choose = mmpick.FolderButton("Folder of pictures", folder, lambda path: self.desklet_set(ident, source=path), self.said)
                 rows.append(self.row("Folder of pictures", choose))
             rows.append(self.row("Another picture every", self.desklet_choice(
                 ident, "minutes", [("1", "1 minute"), ("10", "10 minutes"), ("60", "1 hour")], str(item.get("minutes", 10))),

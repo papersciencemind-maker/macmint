@@ -1612,7 +1612,7 @@ class Shell {
             near = y - this.area.y < 160 * this.scale;
             this.watchZone();
         }
-        this.timers.zone = GLib.timeout_add(GLib.PRIORITY_DEFAULT, near ? 40 : 140, () => {
+        this.timers.zone = GLib.timeout_add(GLib.PRIORITY_DEFAULT, near ? 40 : 90, () => {
             this.zoneLoop();
             return GLib.SOURCE_REMOVE;
         });
@@ -1625,11 +1625,13 @@ class Shell {
         let now = GLib.get_monotonic_time() / 1e6;
         if (this.dropZone(x, y, mods & Clutter.ModifierType.BUTTON1_MASK, now))
             return;
+        // at the very edge of the screen the pointer was sent there: it need not rest, only be there at two looks
+        let edge = y <= this.area.y + 1 && this.board.wait <= 0.1;
         if (this.panel || busy || this.board.click || !this.inZone(x, y))
             this.dwell = 0;
         else if (!this.dwell)
             this.dwell = now;
-        else if (now - this.dwell >= this.board.wait - 0.03)        // looked at every 0.04 s; a pointer flying past is ignored
+        else if (now - this.dwell >= (edge ? 0.02 : this.board.wait - 0.03))        // looked at every 0.04 s; a pointer flying past is ignored
             this.open();
     }
 
@@ -1914,19 +1916,8 @@ class Shell {
         let shots = page.cards.map((card, place) => card.type === "photo" ? this.pickPhoto(card, place) : null);
         let widest = m.width / s - 80, least = this.parts.narrowest / s;
         let inner = BODY_H - 22, gaps = 10 * (page.cards.length - 1);
-        if (this.board.photo_fit === "same" && shots.some(shot => shot && shot.path)) {
-            let width = Math.max(least, this.width / s), frames = shots.filter(shot => shot).length;
-            let rest = page.cards.reduce((sum, c, i) => sum + (shots[i] ? 0 : CARDS[c.type][0]), 0);
-            let room = width - 36 - gaps, each = Math.max(180, (room - rest) / frames), all = rest + each * frames;
-            let k = Math.min(1, room / all);
-            return {width: width * s, height: BODY_H * s, inner: inner, cards: page.cards.map((card, i) => {
-                let wide = Math.floor((shots[i] ? each : CARDS[card.type][0]) * k), many = shots[i] ? this.howMany(shots[i], wide, inner) : 0;
-                if (many === 1 && shots[i].aspect < 1)          // alone: as it is, with room beside it
-                    wide = Math.min(wide, Math.round(inner * shots[i].aspect));
-                return {width: wide, shot: shots[i] && this.beside(shots[i], many)};
-            })};
-        }
-        if (page.cards.length === 1 && shots[0] && shots[0].path) {
+        let others = page.cards.filter(card => card.type !== "photo"), pictures = shots.filter(shot => shot && shot.path).length;
+        if (page.cards.length === 1 && pictures && this.board.photo_fit !== "same") {
             // an upright picture gets most of the screen's height; a lying one less, and a very long
             // one spreads across the width. The panel narrows no further than its tabs need.
             let share = this.board.photo_height ? this.board.photo_height / 100 : shots[0].aspect < 1 ? 0.72 : 0.56;
@@ -1935,26 +1926,27 @@ class Shell {
             if (wide > most)
                 tall = most / shots[0].aspect, wide = most;
             // the panel is wider than an upright picture that opens low: others stand beside it
-            let many = 1, empty = least - 36;
-            while (this.board.photo_beside && shots[0].aspect < 1 && many < 3 && many * (wide + 8) - 8 < empty - 24)
-                many++;
-            if (many > 1)
-                wide = Math.min(most, Math.max(empty, many * (wide + 8) - 8));
-            return {width: Math.max(least, wide + 36) * s, height: (tall + 22) * s, inner: tall,
-                    cards: [{width: wide, shot: this.beside(shots[0], many)}]};
+            let laid = this.lay(shots[0], Math.max(wide, least - 36), tall, shots[0].aspect < 1 ? 3 : 1, 0.98);
+            return {width: Math.max(least, laid.width + 36) * s, height: (tall + 22) * s, inner: tall, cards: [laid]};
         }
-        let others = page.cards.filter(card => card.type !== "photo");
-        let flex = others.reduce((sum, c) => sum + CARDS[c.type][1], 0);
-        let taken = page.cards.reduce((sum, c, i) => sum + (shots[i] ?
-            Math.max(180, Math.min(520, inner * shots[i].aspect)) : CARDS[c.type][0]), 0);
-        // a page without pictures has the width all such pages share; one with pictures, what they ask for
-        let width = shots.some(shot => shot) ? Math.max(least, Math.min(widest, taken + gaps + 36))
-                                             : Math.max(least, this.width / s);
-        let room = width - 36 - gaps, spare = room - taken;
+        let rest = others.reduce((sum, c) => sum + CARDS[c.type][0], 0), flex = others.reduce((sum, c) => sum + CARDS[c.type][1], 0);
+        let same = this.board.photo_fit === "same", width = Math.max(least, this.width / s), laid;
+        if (same || !shots.some(shot => shot)) {            // the width all pages without pictures share
+            let each = Math.max(120, (width - 36 - gaps - rest) / Math.max(1, page.cards.length - others.length));
+            laid = shots.map(shot => shot && this.lay(shot, each, inner, 3, 0.86));
+        } else {                                            // what the pictures ask for
+            laid = shots.map(shot => shot && this.lay(shot, 520, inner, 1, 1));
+            width = Math.max(least, Math.min(widest, laid.reduce((sum, one) => sum + (one ? one.width : 0), rest) + gaps + 36));
+        }
+        let room = width - 36 - gaps, taken = laid.reduce((sum, one) => sum + (one ? one.width : 0), 0), spare = room - taken - rest;
+        if (spare < 0 && taken) {       // too many cards for the width: all of them narrower, the pictures still whole
+            let k = room / (taken + rest);
+            laid = laid.map((one, i) => one && this.lay(shots[i], one.width * k, inner, one.shot.parts ? one.shot.parts.length : 1, 0));
+            taken *= k;
+        }
         return {width: width * s, height: BODY_H * s, inner: inner, cards: page.cards.map((card, i) => {
-            let natural = shots[i] ? Math.max(180, Math.min(520, inner * shots[i].aspect)) : CARDS[card.type][0];
-            let extra = spare <= 0 || shots[i] || !flex ? 0 : spare * CARDS[card.type][1] / flex;
-            return {width: Math.floor(spare < 0 ? natural * room / taken : natural + extra), shot: shots[i]};
+            let [natural, part] = CARDS[card.type];
+            return laid[i] || {width: Math.floor(spare < 0 ? natural * (room - taken) / rest : natural + spare * part / flex), shot: null};
         })};
     }
 
@@ -2655,31 +2647,42 @@ class Shell {
                 album: /\/macmint\/albums\//.test(path || "")};
     }
 
-    // how many upright pictures side by side fill a card with the least of them cut off
-    howMany(shown, w, h) {
-        if (!this.board.photo_beside || !shown.path || shown.aspect >= 1)
-            return 1;
-        let cut = n => Math.abs(Math.log((w - 8 * (n - 1)) / n / h / shown.aspect));
-        return [1, 2, 3].reduce((best, n) => cut(n) < cut(best) ? n : best);
-    }
-
-    // the picture with upright ones of the same folder beside it; where there are no others, itself again
-    beside(shown, many) {
-        if (many < 2)
-            return shown;
-        let files = this.photosIn(shown.source), more = [], last = shown.pick;
-        this.sizes = this.sizes || {};
-        for (let i = 1; i < Math.min(files.length, 60) && more.length < many - 1; i++) {
-            let at = (shown.pick + i) % files.length, path = files[at];
-            let size = this.sizes[path] = this.sizes[path] || this.pictureSize(path);
-            if (size[0] < size[1]) {
-                more.push(path);
-                last = at;
+    // A picture in a room so wide and high, whole: nothing of it is cut off. Beside it as many others of its folder as
+    // still fit, up to `many` in all, each in its own shape; for an upright one upright ones, and where there are no
+    // others, itself again. shrink: how much lower the row may get to take one more (1: not at all)
+    lay(shown, room, high, many, shrink) {
+        if (!shown.path)
+            return {width: Math.min(room, CARDS.photo[0]), shot: shown};
+        let row = [[shown.path, shown.aspect]], last = shown.pick, sum = shown.aspect, gap = 8;
+        let fits = aspect => (sum + aspect) * high * shrink + gap * row.length <= room;
+        if (many > 1 && this.board.photo_beside) {
+            let files = this.photosIn(shown.source), upright = false;
+            this.sizes = this.sizes || {};
+            for (let i = 1; i < Math.min(files.length, 60) && row.length < many; i++) {
+                let at = (shown.pick + i) % files.length, path = files[at];
+                let [w, h] = this.sizes[path] = this.sizes[path] || this.pictureSize(path);
+                if (shown.aspect < 1 && w >= h)
+                    continue;
+                upright = true;
+                if (fits(w / h)) {
+                    row.push([path, w / h]);
+                    sum += w / h;
+                    last = at;
+                }
+            }
+            while (shown.aspect < 1 && !upright && row.length < many && fits(shown.aspect)) {
+                row.push(row[0]);
+                sum += shown.aspect;
             }
         }
-        for (let i = 0; more.length < many - 1; i++)
-            more.push([shown.path, ...more][i]);
-        return Object.assign({}, shown, {beside: [shown.path, ...more], next: last + 1});
+        let tall = Math.min(high, (room - gap * (row.length - 1)) / sum);
+        gap = Math.max(gap, Math.min(18, (room - sum * tall) / (row.length + 1)));      // some of what is left goes between them
+        let x = 0, parts = row.map(([path, aspect]) => {
+            let part = {path: path, x: x, y: (high - tall) / 2, w: tall * aspect, h: tall};
+            x += part.w + gap;
+            return part;
+        });
+        return {width: x - gap, shot: Object.assign({}, shown, {parts: parts, next: row.length > 1 ? last + 1 : undefined})};
     }
 
     nextPhoto(shown) {
@@ -2747,13 +2750,13 @@ class Shell {
     photoCard(shown, w, h, room) {
         let c = this.colors, s = this.scale, width = Math.floor(w * s), height = Math.floor(h * s);
         let path = shown.path;
-        if (shown.beside) {
-            let row = new St.Widget({width: width, height: height}), many = shown.beside.length, wide = (w - 8 * (many - 1)) / many;
-            shown.beside.forEach((one, i) => {
-                let part = this.photoCard(Object.assign({}, shown, {path: one, beside: null}), wide, h, row);
-                part.set_position(Math.round(i * (wide + 8) * s), 0);
+        if (shown.parts) {
+            let row = new St.Widget({width: width, height: height});
+            for (let one of shown.parts) {
+                let part = this.photoCard(Object.assign({}, shown, {path: one.path, parts: null}), one.w, one.h, row);
+                part.set_position(Math.round(one.x * s), Math.round(one.y * s));
                 row.add_child(part);
-            });
+            }
             return row;
         }
         if (!path) {

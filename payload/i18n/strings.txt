@@ -7013,3 +7013,63 @@ Hai hoặc ba tấm một lúc, khi một tấm để trống nhiều chỗ
 1 枚では余白が空くとき、2～3 枚を並べます
 一张会留空时，同时显示两三张
 한 장으로 자리가 남을 때 두세 장을 함께 표시
+
+Choose
+Chọn
+選択
+选择
+선택
+
+Choose a picture
+Chọn một ảnh
+写真を選択
+选择一张图片
+사진 선택
+
+Liquid Glass frame
+Khung kính lỏng
+リキッドグラスの枠
+液态玻璃边框
+리퀴드 글라스 테두리
+
+Glass around windows
+Viền kính quanh cửa sổ
+ウインドウを囲むガラス
+窗口周围的玻璃
+창을 두르는 유리
+
+Shown at once, no need to apply · a window that fills the screen has none
+Hiện ngay, không cần bấm áp dụng · cửa sổ phóng to hết màn hình thì không có viền
+適用を押さなくてもすぐ表示 · 画面いっぱいのウインドウには付きません
+立即显示，无需点应用 · 占满屏幕的窗口没有边框
+적용하지 않아도 바로 표시 · 화면을 가득 채운 창에는 없음
+
+Window in use
+Cửa sổ đang dùng
+使用中のウインドウ
+正在使用的窗口
+사용 중인 창
+
+All windows
+Mọi cửa sổ
+すべてのウインドウ
+所有窗口
+모든 창
+
+Frame width
+Độ dày khung
+枠の太さ
+边框宽度
+테두리 두께
+
+Look of the glass
+Kiểu kính
+ガラスの見た目
+玻璃外观
+유리 모양
+
+On the Liquid Glass page, for everything that follows it
+Ở trang Kính lỏng, chung cho mọi thứ dùng theo nó
+リキッドグラスのページで、それに従うものすべてに共通
+在液态玻璃页面，适用于所有跟随它的项目
+리퀴드 글라스 페이지에서, 이를 따르는 모든 항목에 적용

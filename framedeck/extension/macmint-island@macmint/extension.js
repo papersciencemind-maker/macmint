@@ -225,6 +225,7 @@ class Island extends Shell {
         this.dwell = 0;
         this.hands();
         this.zoneLoop();
+        this.watch(global.stage, "captured-event", (stage, event) => this.onPress(event));      // at the edge above the island
         this.blinkSoon();
     }
 
@@ -1071,7 +1072,17 @@ class Island extends Shell {
 
     zone() {
         let p = this.place_ || {x: 0, y: 0, w: 0, h: 0}, m = this.area;
-        return this.tucked ? {x: p.x, width: p.w, y: m.y, height: 2} : {x: p.x, width: p.w, y: p.y, height: p.h};
+        return {x: p.x, width: p.w, y: m.y, height: this.tucked ? 2 : p.y + p.h - m.y};
+    }
+
+    // from the edge of the screen down, for a pointer thrown there stops above the island; and at the edge it may miss it a little
+    inZone(x, y) {
+        let p = this.place_, m = this.area, s = this.scale;
+        if (p && y <= m.y + 1 && y >= m.y) {
+            let more = Math.max(24 * s, (240 * s - p.w) / 2);
+            return x >= p.x - more && x <= p.x + p.w + more;
+        }
+        return super.inZone(x, y);
     }
 
     watchZone() {
@@ -1099,6 +1110,9 @@ class Island extends Shell {
         this.opens++;
         this.pictures = 0;
         this.pieces = [];
+        // the pointer may be beside the island, at the edge of the screen: that counts until the Dashboard has grown under it
+        let p = this.place_, more = Math.max(24 * this.scale, (240 * this.scale - p.w) / 2);
+        this.held = {x: p.x - more, y: this.area.y, w: p.w + 2 * more, h: p.y + p.h - this.area.y};
         this.width = this.panelWidth();
         this.behind(this.width);            // before anything on it gets its colours
         sheet.set_pivot_point(0, 0);

@@ -3,6 +3,7 @@ arrangements and every setting — on the Lock screen page and, side by side, in
 import os
 
 from gi.repository import Gdk, GLib, Gtk
+import mmpick
 
 
 class LockLook:
@@ -122,17 +123,9 @@ class LockLook:
             same.set_sensitive(bool(self.now["picture"]))
 
         def pick(*_):
-            d = Gtk.FileChooserNative(title="Choose a picture", transient_for=parent, action=Gtk.FileChooserAction.OPEN)
-            f = Gtk.FileFilter()
-            f.set_name("Pictures")
-            f.add_pixbuf_formats()
-            d.add_filter(f)
-            pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
-            if pictures:
-                d.set_current_folder(pictures)
-            if d.run() == Gtk.ResponseType.ACCEPT:
-                self.set(picture=d.get_filename())
-            d.destroy()
+            found = parent.pick("Choose a picture", only=mmpick.PICTURES, start=GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES))
+            if found:
+                self.set(picture=found[0])
         choose.connect("clicked", pick)
         same.connect("clicked", lambda *_: self.set(picture=""))
         box = Gtk.Box(spacing=8)

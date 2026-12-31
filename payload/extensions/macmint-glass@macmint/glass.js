@@ -221,6 +221,19 @@ void pane() {
     cogl_color_out = vec4(clamp(c, 0.0, 1.0), there * cover) * vec4(vec3(1.0), cogl_color_in.a);
 }
 `;
+// A frame of glass round something that covers the rest: only a ring is drawn, so wide
+const FRAME = PANE + GUARD + LIT + `
+uniform float band; uniform float bend; uniform float ring;
+void pane() {
+    vec2 one = dot_size(), at = on_card(one), way, half_size = vec2(card_w, card_h) * 0.5;
+    float d = reach(at - half_size, way);
+    vec4 all = vec4(0.0);
+    if (d < 0.5 && d > -ring - 0.5)
+        all = vec4(edge(at, one, d, clamp(1.0 + d / band, 0.0, 1.0), way, at / half_size - 1.0, bend, bevel, 1.0),
+                   clamp(0.5 - d, 0.0, 1.0) * clamp(d + ring + 0.5, 0.0, 1.0));
+    cogl_color_out = vec4(clamp(all.rgb, 0.0, 1.0), all.a) * vec4(vec3(1.0), cogl_color_in.a);
+}
+`;
 // Pieces of clearer glass set into a pane: each bends what is behind at its own edge, and casts a little shadow on the pane
 const TILES = 32;
 const INLAY = PANE + GUARD + LIT + `
@@ -305,9 +318,9 @@ function paneEffect(source) {
     return new PaneEffects[source]();
 }
 
-const SHADERS = {glass: [[BLUR, BLUR]], liquid: [[LENS]], mist: [[BLUR, BLUR], [RIM]]};
+const SHADERS = {glass: [[BLUR, BLUR]], liquid: [[LENS]], mist: [[BLUR, BLUR], [RIM]], frame: [[FRAME]]};
 
-// A pane of one kind ("glass" is Frosted, "liquid" Glass, "mist" Liquid Glass). Its actor goes under what stands on it;
+// A pane of one kind ("glass" is Frosted, "liquid" Glass, "mist" Liquid Glass, "frame" only its edge, `ring` wide). Its actor goes under what stands on it;
 // fill() says what is behind, place() where the pane is on the screen, shape() its size and how it looks.
 var Pane = class {
     constructor(kind) {
@@ -338,8 +351,11 @@ var Pane = class {
             for (let child of copies.get_children())
                 child.destroy();
             for (let source of sources) {
+                let part = Array.isArray(source) ? source : [source, null];     // [actor, the one it stands in]
+                source = part[0];
                 let copy = new Clutter.Clone({source: source});
                 copy.from = source;
+                copy.within = part[1];
                 let id = source.connect("destroy", () => {      // a window closed, a video wallpaper stopped
                     copy.from = null;
                     copy.destroy();
@@ -361,7 +377,7 @@ var Pane = class {
         for (let {copies} of this.layers)
             for (let copy of copies.get_children())
                 if (copy.from)
-                    copy.set_position(copy.from.x - x, copy.from.y - y);
+                    copy.set_position(copy.from.x + (copy.within ? copy.within.x : 0) - x, copy.from.y + (copy.within ? copy.within.y : 0) - y);
     }
 
     // w, h, corner (as long as it is on a side), squircle (or power: of the corner's curve), unit (pixels to one of the design's), dark (white letters on it),
@@ -371,7 +387,7 @@ var Pane = class {
     // line of text, whose rim would else be a white ring: finer, and more of a glint than a line
     shape(o) {
         if (o.tiles && o.tiles.length && this.kind === "mist" && this.layers.length < 3) {
-            let behind = this.layers[0].copies.get_children().map(copy => copy.from).filter(a => a);
+            let behind = this.layers[0].copies.get_children().map(copy => copy.within ? [copy.from, copy.within] : copy.from).filter(a => a);
             this.layer([INLAY]);
             this.fill(behind);
         }
@@ -389,7 +405,7 @@ var Pane = class {
             this.layers[0].effects[0].give(Object.assign(all, {band: Math.min(half * 0.5, 20 * unit), white: o.dark ? 1 : 0}));
             return;
         }
-        if (this.kind === "mist") {
+        if (this.kind === "mist" || this.kind === "frame") {
             let m = mistOf(o.mist), v = {};
             for (let key in m)
                 v[key] = m[key] / 100;
@@ -404,6 +420,11 @@ var Pane = class {
                 guard: Math.min(1, v.strength / 0.3), light: 2 * v.rim, dim: Math.min(1, v.shadow / 0.3), grain: v.grain <= 0.5 ? 2 * v.grain : 1 + 14 * (v.grain - 0.5),
                 gleam: o.gleam || 0,
             });
+            if (this.kind === "frame") {        // the whole of its edge has to fit into the ring
+                this.layers[0].effects[0].give(Object.assign(all, {ring: o.ring, band: o.ring * 1.5, bevel: o.ring * 1.3,
+                                                                   bend: Math.min(half, 6 * o.ring * v.refraction)}));
+                return;
+            }
             let small = o.small || 0;
             all.light *= 1 - 0.45 * small;
             if (this.layers[2]) {
