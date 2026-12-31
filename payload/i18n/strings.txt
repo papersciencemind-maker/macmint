@@ -7127,3 +7127,21 @@ Pictures and videos
 写真と動画
 图片和视频
 사진과 동영상
+
+One picture or video
+Một ảnh hoặc video
+1枚の写真または1本の動画
+一张图片或一个视频
+사진 또는 동영상 하나
+
+The picture or video
+Ảnh hoặc video
+写真または動画
+图片或视频
+사진 또는 동영상
+
+A video plays over and over, without sound · it rests while windows cover it
+Video chiếu đi chiếu lại, không có tiếng · tạm nghỉ khi bị cửa sổ che kín
+動画は音声なしで繰り返し再生 · ウインドウに隠れている間は休止します
+视频无声循环播放 · 被窗口完全遮住时暂停
+동영상은 소리 없이 반복 재생 · 창에 가려지면 쉽니다
