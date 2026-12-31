@@ -82,6 +82,7 @@ def tab(name):
 Gio.Settings.new("org.cinnamon").set_strv("enabled-extensions", [mmglass_ui.ISLAND]); Gio.Settings.sync()
 win = mod.Win(); win.resize(1100, 1000); win.go("dashboard"); settle(1.5)
 whole("the page opens")
+check("the new tabs come to an older file", [p["name"] for p in win.board_read()["pages"]][-2:] == ["Clips", "Workspaces"])
 for name in ("Media", "Performance", "Photo", "Dashboard"):
     tab(name); whole("tab " + name)
 for kind, label in win.BOARD_CARDS:
@@ -106,20 +107,29 @@ sheet = pick.get_popover().get_child(); sheet.select_month(1, 2027); sheet.selec
 check("  written down", any(c.get("date") == "2027-02-06" for c in saved()["pages"][win.board_at]["cards"]) and "2027" in label(), label())
 tab("Media"); settle(); tab("Dashboard"); settle(); pick = next(w for w in inside(win.board_list, Gtk.MenuButton))
 check("  and shown again", "6" in label() and pick.get_popover().get_child().get_date() == (2027, 1, 6), label())
-press("Add a tab"); whole("add a tab"); check("  written down", names()[-1] == "Tab 5" and win.board_at == 4, names())
-next(w for w in inside(win.board_list, Gtk.Entry) if w.get_text() == "Tab 5").set_text("Mine"); whole("name it"); check("  written down", names()[-1] == "Mine", names())
-press("Move earlier"); whole("the tab earlier"); check("  written down", names()[3] == "Mine", names())
+press("Add a tab"); whole("add a tab"); check("  written down", names()[-1] == "Tab 7" and win.board_at == 6, names())
+next(w for w in inside(win.board_list, Gtk.Entry) if w.get_text() == "Tab 7").set_text("Mine"); whole("name it"); check("  written down", names()[-1] == "Mine", names())
+press("Move earlier"); whole("the tab earlier"); check("  written down", names()[5] == "Mine", names())
 press("Remove this tab"); whole("take the tab away"); check("  written down", "Mine" not in names(), names())
-press("Back to the usual three"); whole("the usual three"); check("  written down", names() == ["Dashboard", "Media", "Performance"], names())
+press("Back to the usual tabs"); whole("the usual tabs"); check("  written down", names() == ["Dashboard", "Media", "Performance", "Clips", "Workspaces"], names())
 page = win.stack.get_visible_child()
 switches = inside(page, Gtk.Switch)
 adjust = next(w for w in inside(page, Gtk.Button) if w.get_label() == "Adjust…")
-check("Liquid Glass on can be adjusted", adjust.get_mapped())
-for n, key in enumerate(("island_title", "island_music", "island_eyes", "island_glass"), 1):
-    switches[n].set_active(False); settle(); check(key + " off is written down", saved()[key] is False)
-    if n < 4:
-        switches[n].set_active(True); settle(); check("  and on", saved()[key] is True)
-check("Liquid Glass off cannot", not adjust.get_mapped())
+choice = lambda has: next(w for w in inside(page, Gtk.ComboBoxText) if has in [row[0] for row in w.get_model()])
+look, own = choice("Same as the menu bar"), inside(page, Gtk.ColorButton)[0]
+check("Liquid Glass on can be adjusted", look.get_active_id() == "glass" and adjust.get_mapped() and not own.get_mapped())
+for n, key in enumerate(("island_title", "island_music", "island_eyes"), 1):
+    for on in (False, True):
+        switches[n].set_active(on); settle(); check(f"{key} {on} is written down", saved()[key] is on)
+for key, _label in win.ISLAND_LOOKS:
+    look.set_active_id(key); settle()
+    check(f"island {key} is written down", saved()["island_look"] == key and own.get_mapped() == (key == "own") and adjust.get_mapped() == (key == "glass"), saved()["island_look"])
+for n, key in ((4, "drop_shelf"), (5, "drop_spaces")):
+    for on in (False, True):
+        switches[n].set_active(on); settle(); check(f"{key} {on} is written down", saved()[key] is on)
+keep = choice("For an hour")
+keep.set_active_id("restart"); settle(); check("how long clips are kept is written down", saved()["clips_clear"] == "restart" and saved()["added"] == 1)
+look.set_active_id("bar"); settle()
 wait = next(w for w in inside(page, Gtk.Scale) if w.get_adjustment().get_upper() == 1)
 wait.set_value(0.6); settle(); check("the wait is written down", saved()["dashboard_wait"] == 0.6, saved())
 way = lambda name: next(w for w in inside(page, Gtk.ToggleButton) if w.get_label() == name)
@@ -128,7 +138,7 @@ way("Hover").clicked(); settle(); check("the pointer opens it: written down, wit
 next(w for w in inside(page, Gtk.Button) if w.get_label() == "Open" and w.get_mapped()).clicked(); settle()
 bars = [w for w in inside(win.stack.get_visible_child(), Gtk.Label) if w.get_text() == "Music bars on the desktop"]
 check("Open leads to the music bars", win.stack.get_visible_child_name() == "desktop" and bars and bars[0].get_mapped())
-win.go("dashboard"); settle(); switches[4].set_active(True); settle(); adjust.clicked(); settle()
+win.go("dashboard"); settle(); look.set_active_id("glass"); settle(); adjust.clicked(); settle()
 check("Adjust leads to Liquid Glass", win.stack.get_visible_child_name() == "glass", win.stack.get_visible_child_name())
 win.go("menubar"); settle()
 seen = lambda words: any(w.get_mapped() for w in inside(win.stack.get_visible_child(), Gtk.Label) if w.get_text().startswith(words))
@@ -143,8 +153,8 @@ style = lambda: open(os.path.expanduser("~/.config/macmint/panelbg.style")).read
 check("  no border with glass", not seen("Accent border"))
 check("  the bar's value has it", win.panelbg_value()["islands_glass"] is True)
 check("  Liquid Glass knows", not os.path.exists(os.path.expanduser("~/.config/macmint/panelbg.json")) or bar()["islands_glass"] is True and " mm-ig" in style() and ("Menu bar", True) in mmglass_ui.users())
-win.go("dashboard"); settle(); check("  the island goes with the bar", seen("Liquid Glass") and not switches[4].get_mapped())
-win.pb_glass.set_active(False); settle(); check("  and chooses for itself again", switches[4].get_mapped())
+win.go("dashboard"); settle(); look.set_active_id("bar"); settle(); check("  an island like the bar has it too", adjust.get_mapped() and ("Island", True) in mmglass_ui.users())
+win.pb_glass.set_active(False); settle(); check("  and is solid again", not adjust.get_mapped() and ("Island", True) not in mmglass_ui.users())
 whole("  the tabs stay")
 switches[0].set_active(False); settle(); check("island off: the tabs go", not win.board_list.get_visible() and not wait.get_mapped() and not switches[1].get_mapped() and not mmglass_ui.island())
 switches[0].set_active(True); whole("island on: they are back"); tab("Media"); whole("  and a tab opens")

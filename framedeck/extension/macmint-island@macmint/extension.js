@@ -148,6 +148,7 @@ class Island extends Shell {
             this.mood();
         });
         this.dwell = 0;
+        this.hands();
         this.zoneLoop();
         this.blinkSoon();
     }
@@ -162,6 +163,7 @@ class Island extends Shell {
             monitor.cancel();
         for (let id of this.told)
             Gio.DBus.session.signal_unsubscribe(id);
+        this.handsOff();
         this.gone = true;
         this.stopSound();
         this.dropVisualizer();
@@ -191,7 +193,7 @@ class Island extends Shell {
 
     readColors() {
         let own = readJson(CONF + "config.json"), dark = this.dark !== false;
-        let paint = this.pane ? null : rgb(this.barPaint()), mix = part => hex(paint.map(v => v + ((dark ? 1 : 0) - v) * part));
+        let paint = this.pane ? null : rgb(this.paint_()), mix = part => hex(paint.map(v => v + ((dark ? 1 : 0) - v) * part));
         if (paint)
             dark = this.dark = 0.2126 * paint[0] + 0.7152 * paint[1] + 0.0722 * paint[2] < 0.5;
         this.colors = Object.assign(paint ?
@@ -199,11 +201,25 @@ class Island extends Shell {
             {surface: "#1c1c1e", raised: "#2c2c2e", soft: "rgba(255,255,255,0.17)", text: "#f5f5f7", dim: "rgba(245,245,247,0.74)"} :
             {surface: "#f5f5f7", raised: "#ffffff", soft: "rgba(0,0,0,0.12)", text: "#1c1c1e", dim: "rgba(28,28,30,0.72)"},
             {accent: /^#[0-9a-f]{6}$/i.test(own.accent) ? own.accent : "#0a84ff", mode: dark ? "dark" : "light"});
+        if (paint) {
+            let light = color => rgb(color).map(v => v <= 0.04 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
+                .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+            let [a, b] = [light(this.colors.accent), light(this.colors.raised)];
+            if (Math.max(a, b) / Math.min(a, b) < 2)            // it would hardly show on that colour
+                this.colors.accent = this.colors.text;
+        }
         let [r, g, b] = rgb(this.colors.accent);
         this.colors.on_accent = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 ? "#1c1c1e" : "#ffffff";
     }
 
     showTitle() {
+    }
+
+    // what the solid island is painted with: a colour of its own, or the menu bar's
+    paint_() {
+        let own = this.board.island_look, accent = readJson(CONF + "config.json").accent;
+        return {black: "#000000", white: "#f5f5f7", accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#0a84ff",
+                own: this.board.island_color}[own] || this.barPaint();
     }
 
     // the menu bar's own colour, as a solid one. A see-through bar has none: dark under white letters, light under black ones
@@ -297,10 +313,15 @@ class Island extends Shell {
         this.root = null;
     }
 
+    // the bar's shapes are Liquid Glass, and float
+    barGlass(panel) {
+        return this.shapes(panel) && panel.actor.has_style_class_name("mm-ig");
+    }
+
     // its own choice, or that of the menu bar's shapes it stands between
     glassy() {
         let panel = this.panelAt(true);
-        return this.board.island_glass || this.shapes(panel) && panel.actor.has_style_class_name("mm-ig");
+        return this.board.island_look === "glass" || this.board.island_look === "bar" && this.barGlass(panel);
     }
 
     makePane() {
@@ -335,7 +356,9 @@ class Island extends Shell {
         }
         let still = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
         let desk = a => a.meta_window && a.meta_window.get_window_type() === Meta.WindowType.DESKTOP;
-        let windows = global.get_window_actors().filter(a => a.visible && a.width > 1 && (this.panel || desk(a) || this.over(a)));
+        // menus, and the windows of the shelf and the clips, lie on the glass, not behind it
+        let windows = global.get_window_actors().filter(a => a.visible && a.width > 1 && (this.panel || desk(a) || this.over(a)) &&
+            a.get_parent() !== global.top_window_group);
         this.pane.fill(still.filter(a => a).concat(windows));
         for (let a of windows) {
             this.around.push([a, a.connect("notify::position", () => this.pane && this.pane.place(this.pane.x, this.pane.y))]);
@@ -463,14 +486,14 @@ class Island extends Shell {
         let crowded = this.crowded(panel, hidden);
         if (crowded)                                // something else stands in the middle of the bar
             this.pillY = m.y + Math.round(panel.actor.height) + 6 * s;
-        this.hang = !this.pane && !crowded && this.shapes(panel);       // one of the bar's own shapes
+        this.hang = !this.pane && !crowded && this.shapes(panel) && !(this.barGlass(panel) && !this.rest.due);     // one of the bar's own shapes
         if (this.hang) {
             this.pillY = m.y;
             this.pillH = high = Math.round(panel.actor.height);
         }
         this.hangFrom = this.hang && bare ? high : 0;
 
-        let look = [bare, this.hang, this.pane ? "" : this.barPaint(), bare ? this.panelInk() : "", this.letters()].join();
+        let look = [bare, this.hang, this.pane ? "" : this.paint_(), bare ? this.panelInk() : "", this.letters()].join();
         if (look !== this.look_) {
             this.look_ = look;
             this.bare = bare;
@@ -889,8 +912,11 @@ class Island extends Shell {
 
     // Liquid Glass was switched on or off in Settings
     boardChanged() {
+        let look = [this.board.island_look, this.board.island_color].join();
         super.boardChanged();
         this.mood();
+        if (this.panel && look !== [this.board.island_look, this.board.island_color].join())
+            this.close(true);           // painted in the old colours: it opens again in the new ones
     }
 
     // from solid to glass, or back
@@ -939,6 +965,7 @@ class Island extends Shell {
         if (this.panel || !this.root)
             return;
         this.dropSheet();
+        this.sheets = this.pages();
         let s = this.scale, bar = TABS * s, sheet = new St.Widget({reactive: false});
         this.swipe = {sum: 0, at: 0, done: false};
         this.opens++;
@@ -966,6 +993,8 @@ class Island extends Shell {
             if (within(r))
                 this.held = null;
             this.away = within(r) || within(this.held) ? 0 : this.away + 1;
+            if (this.busyHands(x, y))
+                return;
             if (this.away > 2 || global.menuStackLength > 0)
                 this.close(false);
         });
@@ -1002,9 +1031,18 @@ class Island extends Shell {
         this.aim(this.full.w, this.full.h);
     }
 
+    steady() {
+        return super.steady() && !this.clock.is_playing();
+    }
+
+    pressed_() {
+        return this.root;
+    }
+
     close(at_once) {
         for (let name of ["watch", "live", "tab"])
             this.stop(name);
+        this.leaveCards(true);
         this.bars = null;
         this.ticks = [];
         if (!this.panel) {

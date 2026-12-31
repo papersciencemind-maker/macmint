@@ -29,7 +29,7 @@ Bundles everything from your hand-made setup into one pack:
 
 <p align="center"><img src="docs/images/halo-dashboard.jpg" width="720" alt="Halo with the Dashboard open: clock, calendar and a picture"></p>
 
-- **Dashboard**: up to six tabs, each with the cards you pick: clock, calendar, picture, music, system load, favorite apps, a note, a countdown, about you. **Settings → Dashboard** arranges them.
+- **Dashboard**: up to eight tabs, each with the cards you pick: clock, calendar, picture, music, system load, favorite apps, a note, a countdown, about you, a shelf for files on their way, clips of words and pictures, and your workspaces with their windows to drag about. Drag a file or a window to the middle of the bar and it opens for it. **Settings → Dashboard** arranges them.
 - **Notifications** come out of the frame at the top right; the bell lists the ones you missed.
 - **Music bars** can dance along the edges of the desktop or in a ring.
 - It speaks the language chosen in MacMint Settings.

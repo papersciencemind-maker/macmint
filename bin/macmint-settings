@@ -1900,17 +1900,25 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     # ---- what FrameDeck's dashboard shows: kept in its own file, changes are seen at once
     BOARD_CARDS = [("clock", "Clock"), ("calendar", "Calendar"), ("photo", "Picture frame"), ("media", "Now playing"),
                    ("system", "System load"), ("apps", "Favourite apps"), ("note", "Note"),
-                   ("countdown", "Countdown"), ("about", "About you")]
+                   ("countdown", "Countdown"), ("about", "About you"),
+                   ("shelf", "Shelf"), ("clips", "Clips"), ("workspaces", "Workspaces")]
     BOARD_PAGES = [{"name": "Dashboard", "cards": [{"type": "clock"}, {"type": "calendar"}, {"type": "photo"}]},
                    {"name": "Media", "cards": [{"type": "media"}]},
-                   {"name": "Performance", "cards": [{"type": "system"}]}]
+                   {"name": "Performance", "cards": [{"type": "system"}]},
+                   {"name": "Clips", "cards": [{"type": "clips"}]},
+                   {"name": "Workspaces", "cards": [{"type": "workspaces"}]}]
+    BOARD_TABS = 8          # as many as fit
+    ISLAND_LOOKS = [("bar", "Same as the menu bar"), ("glass", "Liquid Glass"), ("black", "Black"), ("white", "White"),
+                    ("accent", "Accent color"), ("own", "My own color")]
+    CLIPS_KEPT = [("never", "Until I remove them"), ("restart", "Until the computer restarts"), ("hour", "For an hour"),
+                  ("day", "For a day"), ("week", "For a week")]
 
     BAR_PLACES = [("bottom", "Bottom"), ("top", "Top"), ("left", "Left"), ("right", "Right"), ("circle", "Ring")]
 
     @staticmethod
     def tab_name(name):
         """The tabs that came with it are shown translated, as on the Dashboard; a name the user typed stays."""
-        return i18n.tr(name) if i18n and name in ("Dashboard", "Media", "Performance", "Apps") else name
+        return i18n.tr(name) if i18n and name in ("Dashboard", "Media", "Performance", "Apps", "Shelf", "Clips", "Workspaces") else name
 
     def board_path(self):
         return os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "dashboard.json")
@@ -1930,15 +1938,21 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             names = {"dashboard": "Dashboard", "media": "Media", "performance": "Performance", "apps": "Apps"}
             pages = [{"name": names[k], "cards": old[k]} for k in saved["tabs"] if k in old]
         known = dict(self.BOARD_CARDS)
+        if isinstance(pages, list) and saved.get("added") != 1:     # from before 1.135: the tabs that came with it, once
+            there = {c.get("type") for page in pages if isinstance(page, dict) for c in (page.get("cards") or []) if isinstance(c, dict)}
+            pages = pages + [json.loads(json.dumps(one)) for one in self.BOARD_PAGES[3:] if one["cards"][0]["type"] not in there]
         clean = []
         for page in pages if isinstance(pages, list) else []:
             cards = [dict(c) for c in (page.get("cards") or []) if isinstance(c, dict) and c.get("type") in known]
             if cards:
                 clean.append({"name": str(page.get("name") or "Tab")[:24], "cards": cards[:8]})
-        return {"pages": clean[:6] or json.loads(json.dumps(self.BOARD_PAGES)),
+        return {"added": 1, "pages": clean[:self.BOARD_TABS] or json.loads(json.dumps(self.BOARD_PAGES)),
                 "visualizer": saved.get("visualizer") is True,
-                "island_glass": saved.get("island_glass") is not False,
-                **{key: saved.get(key) is not False for key in ("island_title", "island_music", "island_eyes")},
+                "island_look": saved["island_look"] if saved.get("island_look") in dict(self.ISLAND_LOOKS) else
+                               "bar" if saved.get("island_glass") is False else "glass",
+                "island_color": saved["island_color"] if re.fullmatch("#[0-9a-fA-F]{6}", str(saved.get("island_color"))) else "#0a84ff",
+                "clips_clear": saved["clips_clear"] if saved.get("clips_clear") in dict(self.CLIPS_KEPT) else "never",
+                **{key: saved.get(key) is not False for key in ("island_title", "island_music", "island_eyes", "drop_shelf", "drop_spaces")},
                 "dashboard_open": "click" if saved.get("dashboard_open") == "click" else "hover",
                 "dashboard_wait": min(1, max(0.1, saved["dashboard_wait"])) if isinstance(saved.get("dashboard_wait"), (int, float)) else 0.1,
                 "visualizer_places": [p for p, _n in self.BAR_PLACES if p in (saved.get("visualizer_places") or ["bottom"])] or ["bottom"],
@@ -2041,22 +2055,38 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             w = Gtk.Switch(active=now[key], valign=Gtk.Align.CENTER)
             w.connect("notify::active", lambda w, _p: self.board_write(**{key: w.get_active()}))
             return w
-        glass = kept("island_glass")
+        look = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
+        for key, label in self.ISLAND_LOOKS:
+            look.append(key, label)
+        look.set_active_id(now["island_look"])
+        start = Gdk.RGBA(); start.parse(now["island_color"])
+        own = Gtk.ColorButton(rgba=start, valign=Gtk.Align.CENTER)
+        own.connect("color-set", lambda w: self.board_write(island_color="#%02x%02x%02x" % tuple(
+            round(v * 255) for v in (w.get_rgba().red, w.get_rgba().green, w.get_rgba().blue))))
         adjust = Gtk.Button(label="Adjust…", valign=Gtk.Align.CENTER); adjust.get_style_context().add_class("mm-soft")
         adjust.connect("clicked", lambda *_: self.go("glass"))
-        adjust.show(); adjust.set_no_show_all(True); adjust.set_visible(glass.get_active())
-        glass.connect("notify::active", lambda w, _p: adjust.set_visible(w.get_active()))
-        glasses = Gtk.Box(spacing=12); glasses.pack_start(adjust, False, False, 0); glasses.pack_start(glass, False, False, 0)
+        for w in (own, adjust):
+            w.show(); w.set_no_show_all(True)
+
+        def looks(*_):
+            """Beside the choice only what belongs to it."""
+            bar = self.pb_glass.get_active() and self.get_pbshape() == "islands"
+            own.set_visible(look.get_active_id() == "own")
+            adjust.set_visible(look.get_active_id() == "glass" or look.get_active_id() == "bar" and bar)
+
+        def looked(w):
+            self.board_write(island_look=w.get_active_id()); looks()
+        look.connect("changed", looked)
+        colours = Gtk.Box(spacing=8)
+        for w in (adjust, own, look):
+            colours.pack_start(w, False, False, 0)
         shows = [self.row("Window title", kept("island_title"), "Of the window you are using"),
                  self.row("Music", kept("island_music"), "Bars that move while something plays, beside the title or alone"),
                  self.row("Cat's eyes", kept("island_eyes"), "When there is nothing else to show")]
         alone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(alone, False, False, 0)
         self.card(alone, [self.row("Island in the menu bar", switch,
                                    "It stands where the title is, and opens into the Dashboard"),
-                          *shows, glass_row := self.row("Liquid Glass", glasses, "Off: solid, in the color and shape of the menu bar"),
-                          with_bar := self.row("Liquid Glass", to_bar := Gtk.Button(label="Open", valign=Gtk.Align.CENTER), "Together with the menu bar, on its own page")])
-        to_bar.get_style_context().add_class("mm-soft")
-        to_bar.connect("clicked", lambda *_: self.go("menubar"))
+                          *shows, look_row := self.row("Color of the island", colours, "The Dashboard that opens from it has it too")])
         opens, chosen, ways = self.segmented([("hover", "Hover"), ("click", "Click")], now["dashboard_open"])
         opens.set_valign(Gtk.Align.CENTER)
         wait = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.1, 1, 0.1)
@@ -2073,6 +2103,15 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         opening = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(opening, False, False, 0)
         self.card(opening, [self.row("Open the Dashboard", opens, "With the pointer on the middle of the menu bar"), wait_row,
                             self.row("Music bars on the desktop", bars, "On the Desktop page, with their size, place and color")])
+        kept_for = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
+        for key, label in self.CLIPS_KEPT:
+            kept_for.append(key, label)
+        kept_for.set_active_id(now["clips_clear"])
+        kept_for.connect("changed", lambda w: self.board_write(clips_clear=w.get_active_id()))
+        carried = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(carried, False, False, 0)
+        self.card(carried, [self.row("Drag files to the Dashboard", kept("drop_shelf"), "It opens with a Shelf: drop them on Copy or Move, and drag them out where you need them"),
+                            self.row("Drag windows to the Dashboard", kept("drop_spaces"), "It opens with your workspaces: let go over the one the window should go to"),
+                            self.row("Keep clips", kept_for, "Words and pictures on the Clips tab")])
 
         def way(b):
             if b.get_active():
@@ -2090,11 +2129,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             on = mmglass_ui.island()
             switch.set_active(on)
             self.vis(alone, not self.framed())
-            together = self.pb_glass.get_active() and self.get_pbshape() == "islands"
-            for part, seen in ((glass_row, not together), (with_bar, together), *((r, True) for r in shows)):
-                self.vis(part, on and seen)
+            looks()
+            for part in (look_row, *shows):
+                self.vis(part, on)
             self.vis(wait_row, chosen() == "hover")
-            for part in (opening, what, self.board_list):
+            for part in (opening, carried, what, self.board_list):
                 self.vis(part, on or self.framed())
         self.resyncs.append(with_dashboard)
         self.island_watch = Gio.Settings.new("org.cinnamon")
@@ -2126,7 +2165,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                    "photo": ("image-x-generic-symbolic", 3), "media": ("audio-x-generic-symbolic", 4),
                    "system": ("utilities-system-monitor-symbolic", 4), "apps": ("view-app-grid-symbolic", 3),
                    "note": ("accessories-text-editor-symbolic", 2), "countdown": ("alarm-symbolic", 2),
-                   "about": ("avatar-default-symbolic", 2)}
+                   "about": ("avatar-default-symbolic", 2), "shelf": ("folder-download-symbolic", 3),
+                   "clips": ("edit-paste-symbolic", 3), "workspaces": ("focus-windows-symbolic", 4)}
     board_at = 0            # the tab being edited
     board_was = None        # the pages before something was removed
 
@@ -2165,7 +2205,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         def add_tab():
             self.board_at = len(pages)
             self.board_change(lambda pg: pg.append({"name": "Tab %d" % (len(pg) + 1), "cards": [{"type": "photo"}]}))
-        bar.pack_start(self.board_button("list-add-symbolic", "Add a tab", add_tab, len(pages) < 6), False, False, 0)
+        bar.pack_start(self.board_button("list-add-symbolic", "Add a tab", add_tab, len(pages) < self.BOARD_TABS), False, False, 0)
         holder.pack_start(bar, False, False, 0)
 
         # the tab picked
@@ -2220,7 +2260,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             high.set_size_request(180, -1)
             self.card(holder, [self.row("Tallest a picture page opens", high, "For a tab that holds one picture and nothing else")])
         foot = Gtk.Box(spacing=8)
-        reset = Gtk.Button(label="Back to the usual three"); reset.get_style_context().add_class("mm-soft")
+        reset = Gtk.Button(label="Back to the usual tabs"); reset.get_style_context().add_class("mm-soft")
 
         def put_all(new, undo):
             self.board_change(lambda pg: pg.__setitem__(slice(None), json.loads(json.dumps(new))), undo=undo)

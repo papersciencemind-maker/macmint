@@ -5202,7 +5202,7 @@ Thêm tab
 添加标签页
 탭 추가
 
-Back to the usual three
+Back to the usual tabs
 Về ba tab mặc định
 標準の3つに戻す
 恢复默认三页
@@ -6605,3 +6605,141 @@ Hoặc bấm vào ghi chú trên desktop rồi viết ngay ở đó
 デスクトップのメモをクリックして直接書くこともできます
 也可以在桌面上点击便签直接书写
 또는 데스크톱의 메모를 클릭해 바로 쓸 수 있습니다
+
+Clips
+Mẩu ghi
+クリップ
+剪贴
+클립
+
+Color of the island
+Màu của island
+アイランドの色
+岛的颜色
+아일랜드 색상
+
+The Dashboard that opens from it has it too
+Dashboard mở ra từ đó cũng cùng màu
+そこから開くダッシュボードも同じ色です
+从它展开的仪表板也是同样的颜色
+여기서 열리는 대시보드도 같은 색입니다
+
+Same as the menu bar
+Giống menu bar
+メニューバーと同じ
+与菜单栏相同
+메뉴 막대와 같게
+
+My own color
+Màu tự chọn
+自分で選んだ色
+自选颜色
+직접 고른 색
+
+Until I remove them
+Đến khi tôi xóa
+自分で削除するまで
+直到我删除
+내가 지울 때까지
+
+Until the computer restarts
+Đến khi khởi động lại máy
+コンピューターを再起動するまで
+直到重启电脑
+컴퓨터를 다시 시작할 때까지
+
+For an hour
+Trong một giờ
+1 時間
+一小时
+한 시간 동안
+
+For a day
+Trong một ngày
+1 日
+一天
+하루 동안
+
+For a week
+Trong một tuần
+1 週間
+一周
+일주일 동안
+
+Drag files to the Dashboard
+Kéo file lên Dashboard
+ファイルをダッシュボードへドラッグ
+把文件拖到仪表板
+파일을 대시보드로 끌기
+
+It opens with a Shelf: drop them on Copy or Move, and drag them out where you need them
+Dashboard mở ra với Kệ: thả vào Copy hoặc Move, rồi kéo ra nơi cần dùng
+シェルフが開きます。「コピー」か「移動」に置き、必要な場所へドラッグして取り出します
+会打开暂存架：放到“复制”或“移动”上，再拖到需要的地方
+선반이 열립니다. 복사 또는 이동에 놓고, 필요한 곳으로 끌어내세요
+
+Drag windows to the Dashboard
+Kéo cửa sổ lên Dashboard
+ウィンドウをダッシュボードへドラッグ
+把窗口拖到仪表板
+창을 대시보드로 끌기
+
+It opens with your workspaces: let go over the one the window should go to
+Dashboard mở ra với các workspace: thả cửa sổ vào workspace muốn chuyển đến
+ワークスペースが開きます。移したい所でウィンドウを放してください
+会打开你的工作区：在目标工作区上松开窗口
+작업 공간이 열립니다. 창을 보낼 곳에서 놓으세요
+
+Keep clips
+Giữ mẩu ghi
+クリップを残す期間
+保留剪贴
+클립 보관
+
+Words and pictures on the Clips tab
+Chữ và hình trong tab Mẩu ghi
+「クリップ」タブの文字と画像
+“剪贴”标签中的文字和图片
+클립 탭의 글과 그림
+
+Write or paste here, Enter keeps it
+Viết hoặc dán vào đây, Enter để giữ lại
+ここに書くか貼り付け、Enter で保存
+在此书写或粘贴，按 Enter 保存
+여기에 쓰거나 붙여넣고 Enter로 보관
+
+Keep
+Giữ lại
+保存
+保存
+보관
+
+Paste
+Dán
+貼り付け
+粘贴
+붙여넣기
+
+Keeps what was copied last: words, a picture or files
+Giữ lại thứ vừa copy: chữ, hình hoặc file
+最後にコピーした文字、画像、ファイルを保存します
+保存最近复制的内容：文字、图片或文件
+마지막으로 복사한 글, 그림, 파일을 보관합니다
+
+Drop words or pictures here, and drag them out when you need them
+Thả chữ hoặc hình vào đây, khi cần thì kéo ra
+文字や画像をここに置き、必要なときにドラッグして取り出します
+把文字或图片放到这里，需要时再拖出来
+글이나 그림을 여기에 놓고, 필요할 때 끌어내세요
+
+Click to copy, drag to take it out
+Bấm để copy, kéo để lấy ra
+クリックでコピー、ドラッグで取り出し
+点击复制，拖动取出
+눌러서 복사, 끌어서 꺼내기
+
+Remove all
+Xóa hết
+すべて削除
+全部删除
+모두 삭제

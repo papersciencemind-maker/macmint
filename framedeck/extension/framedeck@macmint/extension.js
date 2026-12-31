@@ -25,13 +25,17 @@ const SHADOW = 22, SHADOW_STRENGTH = 45;       // unless set: how far the frame'
 const SOFTNESS = 50;                            // unless set: how early it thins out, of 100
 // what a card can be: how wide it likes to be, and how much of any spare room it takes
 const CARDS = {clock: [170, 1.2], calendar: [260, 1.2], about: [180, 0.6], system: [190, 1], media: [240, 2],
-               apps: [280, 1.5], photo: [250, 3], note: [220, 1], countdown: [170, 0.8]};
+               apps: [280, 1.5], photo: [250, 3], note: [220, 1], countdown: [170, 0.8],
+               shelf: [320, 2], clips: [340, 2], workspaces: [440, 3]};
 // what is shown until the user has chosen (MacMint Settings writes ~/.config/framedeck/dashboard.json)
 const PAGES = [{name: "Dashboard", cards: [{type: "clock"}, {type: "calendar"}, {type: "photo"}]},
                {name: "Media", cards: [{type: "media"}]},
-               {name: "Performance", cards: [{type: "system"}]}];
+               {name: "Performance", cards: [{type: "system"}]},
+               {name: "Clips", cards: [{type: "clips"}]},
+               {name: "Workspaces", cards: [{type: "workspaces"}]}];
 const MARKS = {media: "audio-x-generic-symbolic", system: "power-profile-performance-symbolic",
-               apps: "view-grid-symbolic", photo: "image-x-generic-symbolic", note: "accessories-text-editor-symbolic"};
+               apps: "view-grid-symbolic", photo: "image-x-generic-symbolic", note: "accessories-text-editor-symbolic",
+               shelf: "folder-download-symbolic", clips: "edit-paste-symbolic", workspaces: "focus-windows-symbolic"};
 const PLAYERS = ["spotify", "spotify_spotify", "com.spotify.Client", "org.gnome.Rhythmbox3", "rhythmbox", "vlc",
                  "io.github.celluloid_player.Celluloid", "org.gnome.Lollypop", "org.strawberrymusicplayer.strawberry"];
 const DEFAULT = {surface: "#161318", raised: "#241f27", soft: "#3b3142", text: "#eae4ee", dim: "#a9a2ae",
@@ -46,35 +50,40 @@ const SAY = {
          "No pictures there yet", "Desktop bars: on", "Desktop bars: off", "Good morning", "Good afternoon", "Good evening",
          "Unknown title", "A quiet desktop", "Last played", "Play something in any app and it shows up here",
          "Nothing playing", "CPU", "Memory", "Disk /", "Memory of {}", "No notifications", "1 notification",
-         "{} notifications", "Clear all", "Notification settings", "Open", "now", "{} min", "{} h", "{} d"],
+         "{} notifications", "Clear all", "Notification settings", "Open", "now", "{} min", "{} h", "{} d",
+         "Shelf", "Clips", "Workspaces", "Rename", "Remove", "Add a workspace"],
     vi: ["Dashboard", "Nhạc", "Hiệu năng", "Ứng dụng", "Tab {}", "đã bật {} giờ {} phút", "Viết ghi chú trong MacMint Settings",
          "Chọn ngày trong MacMint Settings", "ngày nữa", "ngày đã qua", "là hôm nay",
          "Thêm mục yêu thích trong menu của Mint để hiện ở đây", "Mở bằng {}", "Mở thư mục chứa ảnh", "Đặt làm hình nền",
          "Chưa có ảnh nào", "Vạch nhạc: bật", "Vạch nhạc: tắt", "Chào buổi sáng", "Chào buổi chiều", "Chào buổi tối",
          "Không rõ tên bài", "Màn hình đang yên tĩnh", "Nghe gần đây", "Phát nhạc ở bất kỳ ứng dụng nào, bài sẽ hiện ở đây",
          "Không có gì đang phát", "CPU", "Bộ nhớ", "Ổ đĩa /", "Bộ nhớ, tổng {}", "Không có thông báo", "1 thông báo",
-         "{} thông báo", "Xóa hết", "Cài đặt thông báo", "Mở", "vừa xong", "{} phút", "{} giờ", "{} ngày"],
+         "{} thông báo", "Xóa hết", "Cài đặt thông báo", "Mở", "vừa xong", "{} phút", "{} giờ", "{} ngày",
+         "Kệ", "Mẩu ghi", "Workspace", "Đổi tên", "Xóa", "Thêm workspace"],
     ja: ["ダッシュボード", "メディア", "パフォーマンス", "アプリ", "タブ {}", "稼働 {} 時間 {} 分", "MacMint Settings でメモを書けます",
          "MacMint Settings で日付を設定", "日後", "日経過", "今日です",
          "Mint メニューでお気に入りを追加すると表示されます", "{} で開く", "フォルダーで表示", "壁紙に設定",
          "写真がまだありません", "デスクトップのバー: オン", "デスクトップのバー: オフ", "おはようございます", "こんにちは", "こんばんは",
          "不明なタイトル", "静かなデスクトップ", "最近の再生", "どのアプリで再生してもここに表示されます",
          "再生していません", "CPU", "メモリ", "ディスク /", "メモリ (全 {})", "通知はありません", "通知 1 件",
-         "通知 {} 件", "すべて消去", "通知の設定", "開く", "たった今", "{} 分", "{} 時間", "{} 日"],
+         "通知 {} 件", "すべて消去", "通知の設定", "開く", "たった今", "{} 分", "{} 時間", "{} 日",
+         "シェルフ", "クリップ", "ワークスペース", "名前を変更", "削除", "ワークスペースを追加"],
     zh: ["仪表板", "媒体", "性能", "应用", "标签 {}", "已运行 {} 小时 {} 分", "在 MacMint Settings 中写便签",
          "在 MacMint Settings 中设置日期", "天后", "天前", "就是今天",
          "在 Mint 菜单中添加收藏后会显示在这里", "用 {} 打开", "在文件夹中显示", "设为壁纸",
          "还没有图片", "桌面音乐条：开", "桌面音乐条：关", "早上好", "下午好", "晚上好",
          "未知标题", "安静的桌面", "最近播放", "在任意应用中播放，就会显示在这里",
          "未在播放", "CPU", "内存", "磁盘 /", "内存，共 {}", "没有通知", "1 条通知",
-         "{} 条通知", "全部清除", "通知设置", "打开", "刚刚", "{} 分钟", "{} 小时", "{} 天"],
+         "{} 条通知", "全部清除", "通知设置", "打开", "刚刚", "{} 分钟", "{} 小时", "{} 天",
+         "暂存架", "剪贴", "工作区", "重命名", "删除", "添加工作区"],
     ko: ["대시보드", "미디어", "성능", "앱", "탭 {}", "가동 {}시간 {}분", "MacMint Settings에서 메모를 쓰세요",
          "MacMint Settings에서 날짜를 정하세요", "일 남음", "일 지남", "오늘입니다",
          "Mint 메뉴에서 즐겨찾기를 추가하면 여기에 표시됩니다", "{}(으)로 열기", "폴더에서 보기", "배경화면으로 설정",
          "아직 사진이 없습니다", "바탕화면 막대: 켬", "바탕화면 막대: 끔", "좋은 아침입니다", "안녕하세요", "좋은 저녁입니다",
          "알 수 없는 제목", "조용한 바탕화면", "최근 재생", "어느 앱에서든 재생하면 여기에 표시됩니다",
          "재생 중인 항목 없음", "CPU", "메모리", "디스크 /", "메모리, 전체 {}", "알림 없음", "알림 1개",
-         "알림 {}개", "모두 지우기", "알림 설정", "열기", "방금", "{}분", "{}시간", "{}일"]
+         "알림 {}개", "모두 지우기", "알림 설정", "열기", "방금", "{}분", "{}시간", "{}일",
+         "선반", "클립", "작업 공간", "이름 바꾸기", "삭제", "작업 공간 추가"]
 };
 // day names from Monday, their short form, and how a date and a month are written (%s: the numbers or the month's name)
 const DATES = {
@@ -91,7 +100,11 @@ const DATES = {
 };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-const STANDARD = ["Dashboard", "Media", "Performance", "Apps"];          // tab names that came with FrameDeck
+// the island in the menu bar (macmint-island): the bar's own colour or glass, Liquid Glass, or a colour of its own
+const ISLAND_LOOKS = ["bar", "glass", "black", "white", "accent", "own"];
+const BOARD = "org.macmint.Board", BOARD_PATH = "/org/macmint/Board";       // macmint-board: the shelf and the clips, which are real windows
+
+const STANDARD = ["Dashboard", "Media", "Performance", "Apps", "Shelf", "Clips", "Workspaces"];          // tab names that came with FrameDeck
 
 let language = "en";
 
@@ -325,6 +338,7 @@ class Shell {
             this.lost = lost;
         });
         this.dwell = 0;
+        this.hands();
         this.zoneLoop();
         this.watch(global.stage, "captured-event", (stage, event) => this.onPress(event));
 
@@ -411,6 +425,7 @@ class Shell {
             GLib.source_remove(this.tabsDue);
         this.tabsDue = 0;
         GLib.unlink(this.run + "/casts");
+        this.handsOff();
         for (let [object, id] of this.signals)
             object.disconnect(id);
         this.signals = [];
@@ -495,14 +510,20 @@ class Shell {
             let names = {dashboard: "Dashboard", media: "Media", performance: "Performance", apps: "Apps"};
             pages = saved.tabs.filter(k => k in old).map(k => ({name: names[k], cards: old[k]}));
         }
+        if (Array.isArray(pages) && saved.added !== 1)          // from before 1.135: the tabs that came with it, until Settings writes them down
+            pages = pages.concat(PAGES.slice(3).filter(one => !pages.some(page => page && Array.isArray(page.cards) &&
+                page.cards.some(card => card && card.type === one.cards[0].type))));
         pages = (Array.isArray(pages) ? pages : PAGES).map((page, i) => ({
             name: String(page && page.name || say("Tab {}", i + 1)).slice(0, 24),
             cards: (page && Array.isArray(page.cards) ? page.cards : []).filter(card => card && card.type in CARDS).slice(0, 8)
-        })).filter(page => page.cards.length).slice(0, 6);
+        })).filter(page => page.cards.length).slice(0, 8);
         let number = (value, low, high, unset) => Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : unset;
         let places = (Array.isArray(saved.visualizer_places) ? saved.visualizer_places : ["bottom"])
             .filter((p, i, all) => ["bottom", "top", "left", "right", "circle"].indexOf(p) >= 0 && all.indexOf(p) === i);
-        return {pages: pages.length ? pages : PAGES, visualizer: saved.visualizer === true, island_glass: saved.island_glass !== false,
+        return {pages: pages.length ? pages : PAGES, visualizer: saved.visualizer === true,
+                island_look: ISLAND_LOOKS.includes(saved.island_look) ? saved.island_look : saved.island_glass === false ? "bar" : "glass",
+                island_color: /^#[0-9a-f]{6}$/i.test(saved.island_color) ? saved.island_color : "#0a84ff",
+                drop_shelf: saved.drop_shelf !== false, drop_spaces: saved.drop_spaces !== false,
                 click: saved.dashboard_open === "click", wait: number(saved.dashboard_wait, 0.1, 1, 0.1),
                 island_title: saved.island_title !== false, island_music: saved.island_music !== false, island_eyes: saved.island_eyes !== false,
                 visualizer_places: places.length ? places : ["bottom"],
@@ -535,10 +556,14 @@ class Shell {
         let now = this.readBoard(), before = this.board;
         if (JSON.stringify(now) === JSON.stringify(before))
             return;
+        let asked = this.wantsBoard();
         this.board = now;
+        if (!asked && this.wantsBoard())
+            this.startBoard();
         // only how strong the bars look: fade what is there, or a slider would start them again at every step
         // (and what nothing on show depends on)
-        let rest = board => JSON.stringify(Object.assign({}, board, {visualizer_opacity: 0, click: 0, wait: 0, island_title: 0, island_music: 0, island_eyes: 0}));
+        let rest = board => JSON.stringify(Object.assign({}, board, {visualizer_opacity: 0, click: 0, wait: 0, island_title: 0, island_music: 0, island_eyes: 0,
+                                                                   island_look: 0, island_color: 0, drop_shelf: 0, drop_spaces: 0}));
         if (rest(now) === rest(before)) {
             for (let area of this.viz || [])
                 area.opacity = Math.round(now.visualizer_opacity * 2.55);
@@ -555,7 +580,7 @@ class Shell {
 
     // one width for every page, or the tabs would move from under the pointer
     panelWidth() {
-        let widest = Math.max(...this.board.pages.map(page => page.cards.reduce((sum, c) => sum + CARDS[c.type][0] + 10, 26)));
+        let widest = Math.max(...(this.sheets || this.board.pages).map(page => page.cards.reduce((sum, c) => sum + CARDS[c.type][0] + 10, 26)));
         return Math.min(Math.max(PANEL_W, widest), this.area.width / this.scale - 80) * this.scale;
     }
 
@@ -1596,6 +1621,8 @@ class Shell {
         let busy = global.menuStackLength > 0 || (mods & Clutter.ModifierType.BUTTON1_MASK) || Main.overview.visible ||
                    Main.expo.visible || (global.display.focus_window && global.display.focus_window.is_fullscreen());
         let now = GLib.get_monotonic_time() / 1e6;
+        if (this.dropZone(x, y, mods & Clutter.ModifierType.BUTTON1_MASK, now))
+            return;
         if (this.panel || busy || this.board.click || !this.inZone(x, y))
             this.dwell = 0;
         else if (!this.dwell)
@@ -1624,6 +1651,7 @@ class Shell {
     open() {
         if (this.panel)
             return;
+        this.sheets = this.pages();
         let c = this.colors, s = this.scale, m = this.area;
         let width = this.width = this.panelWidth(), height = BODY_H * s;
         let barH = Math.max(this.thickness()[0], 34 * s), drop = this.thickness()[0];
@@ -1706,6 +1734,8 @@ class Shell {
                 this.held = null;               // back on it: only where it is now counts
             let inside = within(panel) || within(this.held) || this.inZone(x, y);
             this.away = inside ? 0 : this.away + 1;
+            if (this.busyHands(x, y))
+                return;
             if (this.away > 1 || global.menuStackLength > 0)    // a tenth of a second: gone as soon as the pointer is
                 this.close(false);
         });
@@ -1726,11 +1756,11 @@ class Shell {
                                      y_align: Clutter.ActorAlign.CENTER, y_expand: true});
         this.tabButtons = [];
         pickLanguage();
-        if (this.tab >= this.board.pages.length)
+        if (this.tab >= this.sheets.length)
             this.tab = 0;
         let born = GLib.get_monotonic_time(), at = global.get_pointer();
         let pad = Math.max(1, Math.min(6, Math.floor((barH / s - 24) / 2)));
-        this.board.pages.forEach((page, key) => {
+        this.sheets.forEach((page, key) => {
             let inner = new St.BoxLayout({style: "spacing: 6px;"});
             let ink = () => this.tab === key ? c.on_accent : c.text;
             let symbol = MARKS[page.cards[0].type] || "view-app-grid-symbolic";
@@ -1739,7 +1769,7 @@ class Shell {
             mark.y_align = words.y_align = Clutter.ActorAlign.CENTER;
             inner.add_child(mark);
             inner.add_child(words);
-            let b = button(inner, `padding: ${pad}px 18px;`, () => this.showTab(key));
+            let b = button(inner, `padding: ${pad}px ${this.sheets.length > 5 ? 11 : 18}px;`, () => this.showTab(key));
             // resting on a tab picks it; one that appears under a resting pointer does not
             b.connect("enter-event", () => {
                 let [x, y] = global.get_pointer();
@@ -1769,6 +1799,7 @@ class Shell {
         this.stop("watch");
         this.stop("live");
         this.stop("tab");
+        this.leaveCards(true);
         this.bars = null;
         this.ticks = [];
         this.syncSound();
@@ -1817,7 +1848,7 @@ class Shell {
         swipe.sum += step;
         if (!swipe.done && Math.abs(swipe.sum) >= 1.5) {
             swipe.done = true;
-            let count = this.board.pages.length, way = swipe.sum > 0 ? 1 : -1;
+            let count = this.sheets.length, way = swipe.sum > 0 ? 1 : -1;
             this.showTab((this.tab + way + count) % count, way);
         }
         return Clutter.EVENT_STOP;
@@ -1828,6 +1859,7 @@ class Shell {
             return;
         if (way === undefined && key !== this.tab)
             way = Math.sign(key - this.tab);
+        this.leaveCards();
         this.tab = key;
         this.tabButtons.forEach(holder => {
             holder.ink();
@@ -1839,9 +1871,9 @@ class Shell {
         this.pictures = 0;
         this.body.destroy_all_children();
         this.shown = this.stamp();
-        let layout = this.measurePage(this.board.pages[key]);
+        let layout = this.measurePage(this.sheets[key]);
         this.resize(layout.width, layout.height);
-        let page = this.page(this.board.pages[key], layout);
+        let page = this.page(this.sheets[key], layout);
         this.body.set_child(page);
         this.syncSound();
         if (way) {              // the new page comes in from the side it was fetched from
@@ -1853,9 +1885,11 @@ class Shell {
 
     // what a page shows that changes it, to tell when it is out of date
     stamp() {
-        let types = this.board.pages[this.tab].cards.map(card => card.type);
+        let types = this.sheets[this.tab].cards.map(card => card.type);
+        let spaces = types.includes("workspaces") ? this.naming || this.carrying ? this.spaces_ : this.spacesNow() : "";
+        this.spaces_ = spaces;
         let media = types.indexOf("media") >= 0 ? JSON.stringify(this.player()) : "";
-        return media + GLib.DateTime.new_now_local().format(types.some(t => t === "clock") ? "%F %H:%M" : "%F");
+        return media + spaces + GLib.DateTime.new_now_local().format(types.some(t => t === "clock") ? "%F %H:%M" : "%F");
     }
 
     card(vertical) {
@@ -1894,7 +1928,7 @@ class Shell {
             Math.max(180, Math.min(520, inner * shots[i].aspect)) : CARDS[c.type][0]), 0);
         // a page without pictures has the width all such pages share; one with pictures, what they ask for
         let width = shots.some(shot => shot) ? Math.max(least, Math.min(widest, taken + gaps + 36))
-                                             : this.width / s;
+                                             : Math.max(least, this.width / s);
         let room = width - 36 - gaps, spare = room - taken;
         return {width: width * s, height: BODY_H * s, inner: inner, cards: page.cards.map((card, i) => {
             let natural = shots[i] ? Math.max(180, Math.min(520, inner * shots[i].aspect)) : CARDS[card.type][0];
@@ -2039,6 +2073,478 @@ class Shell {
                                            days < 0 ? "days since" : "it is today"), c.dim, 10)));
         if (card.title)
             box.add_child(this.middle(text(String(card.title).slice(0, 40), c.text, 11, true)));
+    }
+
+    // -- the shelf and the clips. Files can only be dropped on a real window: macmint-board shows its own in the room these cards
+    // leave free, over the Dashboard. Presses there are let through to it.
+
+    shelfCard(box, w, h) {
+        this.slot("shelf", box, w, h);
+    }
+
+    clipsCard(box, w, h) {
+        this.slot("clips", box, w, h);
+    }
+
+    slot(kind, box, w, h) {
+        let s = this.scale, room = new St.Widget();
+        box.set_style("padding: 6px;");
+        room.set_size(Math.floor((w - 12) * s), Math.floor((h - 12) * s));
+        box.add_child(room);
+        let one = {kind: kind, room: room};
+        this.slots = (this.slots || []).concat(one);
+        room.connect("destroy", () => this.slots = this.slots.filter(o => o !== one));
+        this.every("slots", 50, () => this.fitSlots());
+    }
+
+    // nothing slides or grows any more
+    steady() {
+        let page = this.body && this.body.get_child();
+        return !!page && page.translation_x === 0 && !(this.slide && this.slide.translation_y !== 0);
+    }
+
+    // the actor that takes the presses on the Dashboard
+    pressed_() {
+        return this.panel;
+    }
+
+    fitSlots() {
+        if (!this.panel || !this.slots.length)
+            return;
+        if (!this.steady())
+            return;
+        let places = this.slots.map(({kind, room}) => {
+            let [x, y] = room.get_transformed_position();
+            return {kind: kind, x: Math.round(x), y: Math.round(y), w: Math.round(room.width), h: Math.round(room.height)};
+        });
+        let key = JSON.stringify([places, this.colors]);
+        if (key === this.seated)
+            return;
+        this.unslot();
+        this.seated = key;
+        this.cutHoles(places);
+        this.askBoard("Show", new GLib.Variant("(s)", [JSON.stringify({panes: places, colors: this.colors, scale: this.scale})]), key);
+    }
+
+    // it may not run yet, or have been stopped: started, and asked again
+    askBoard(method, args, key, again = 0) {
+        Gio.DBus.session.call(BOARD, BOARD_PATH, BOARD, method, args, null, Gio.DBusCallFlags.NO_AUTO_START, 3000, null, (bus, result) => {
+            try {
+                bus.call_finish(result);
+            } catch (e) {
+                if (!key || key !== this.seated || again > 12)
+                    return;
+                if (!again)
+                    this.startBoard();
+                this.later("board-again", 300, () => key === this.seated && this.askBoard(method, args, key, again + 1));
+            }
+        });
+    }
+
+    startBoard() {
+        if (have("macmint-board"))
+            spawn("macmint-board");
+    }
+
+    // presses go to what lies under Cinnamon's own things only where those take none: the panel is told in strips round the rooms
+    cutHoles(places) {
+        let main = this.pressed_(), x0 = main.x, y0 = main.y, x1 = x0 + main.width, y1 = y0 + main.height;
+        let top = Math.min(...places.map(p => p.y)), foot = Math.max(...places.map(p => p.y + p.h)), at = x0, parts = [];
+        parts.push([x0, y0, x1 - x0, top - y0], [x0, foot, x1 - x0, y1 - foot]);
+        for (let p of places.slice().sort((a, b) => a.x - b.x)) {
+            parts.push([at, top, p.x - at, foot - top]);
+            at = p.x + p.w;
+        }
+        parts.push([at, top, x1 - at, foot - top]);
+        let how = {affectsStruts: false, visibleInFullscreen: false};
+        this.rims = parts.filter(p => p[2] > 0 && p[3] > 0).map(([x, y, w, h]) => {
+            let strip = new St.Widget({reactive: false});
+            strip.set_position(x, y);
+            strip.set_size(w, h);
+            Main.layoutManager.addChrome(strip, how);
+            return strip;
+        });
+        Main.layoutManager.untrackChrome(main);
+        this.holed = main;
+    }
+
+    unslot() {
+        if (!this.seated)
+            return;
+        this.seated = null;
+        this.askBoard("Hide", null);
+        for (let strip of this.rims || []) {
+            Main.layoutManager.removeChrome(strip);
+            strip.destroy();
+        }
+        this.rims = [];
+        if (this.holed)
+            Main.layoutManager.addChrome(this.holed, {affectsStruts: false, visibleInFullscreen: false, doNotAdd: true});
+        this.holed = null;
+    }
+
+    // what the page on show has under way ends with it
+    leaveCards(closing) {
+        this.stop("slots");
+        this.unslot();
+        this.endNaming();
+        this.dropGhost();
+        this.thumbs = [];
+        if (closing && this.panel) {
+            if (this.back !== undefined)
+                this.tab = this.back;
+            this.guest = this.back = undefined;
+            this.sheets = null;
+        }
+    }
+
+    // -- things carried to the Dashboard: a file finds the shelf, a window the workspaces, on a tab of their own if they have none
+
+    hands() {
+        let bus = Gio.DBus.session, hear = (name, action) =>
+            bus.signal_subscribe(BOARD, BOARD, name, BOARD_PATH, null, Gio.DBusSignalFlags.NONE, (c, from, path, face, signal, args) =>
+                action(args.deepUnpack()[0]));
+        this.ears = [hear("Drag", on => this.filing = on), hear("Busy", on => this.boardBusy = on)];
+        this.watch(global.display, "grab-op-begin", (...a) => {
+            let op = a[a.length - 1], win = a[a.length - 2];
+            this.carried = win && (op & ~1024) === Meta.GrabOp.MOVING ? {win: win, from: win.get_frame_rect(), full: win.get_maximized ? win.get_maximized() : 0} : null;
+        });
+        this.watch(global.display, "grab-op-end", () => {
+            let one = this.carried, [x, y] = global.get_pointer(), to = one && this.panel ? this.thumbAt(x, y) : -1;
+            this.carried = null;
+            this.lightThumb(-1);
+            if (to >= 0)
+                this.later("let-go", 30, () => {        // Cinnamon is done with the window first
+                    let r = one.from;
+                    if (one.win.get_compositor_private && one.win.get_compositor_private())
+                        this.sendTo(one.win, to, () => one.full ? one.win.maximize(one.full) : one.win.move_frame(true, r.x, r.y));
+                });
+            else if (one && this.panel && this.guest === "workspaces")
+                this.close(false);          // it only came for this
+        });
+        this.later("hands", 2500, () => this.wantsBoard() && this.startBoard());        // it takes a second copy as a call to the first
+    }
+
+    handsOff() {
+        if (this.wantsBoard())
+            this.askBoard("Quit", null);
+        for (let id of this.ears || [])
+            Gio.DBus.session.signal_unsubscribe(id);
+        this.ears = [];
+    }
+
+    hasCard(type) {
+        return this.board.pages.some(page => page.cards.some(card => card.type === type));
+    }
+
+    wantsBoard() {
+        return this.board.drop_shelf || this.hasCard("shelf") || this.hasCard("clips");
+    }
+
+    // is anything lying on the shelf?
+    parked() {
+        try {
+            return JSON.parse(readText(GLib.get_user_state_dir() + "/macmint/board-shelf.json")).length > 0;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    pages() {
+        let own = this.board.pages, has = type => this.hasCard(type);
+        let more = [];
+        if (!has("shelf") && (this.guest === "shelf" || this.board.drop_shelf && this.parked()))
+            more.push({name: "Shelf", cards: [{type: "shelf"}]});
+        if (!has("workspaces") && this.guest === "workspaces")
+            more.push({name: "Workspaces", cards: [{type: "workspaces"}]});
+        return own.concat(more);
+    }
+
+    summon(kind) {
+        let place = () => (this.sheets || []).findIndex(page => page.cards.some(card => card.type === kind));
+        if (this.panel && place() >= 0) {
+            if (place() !== this.tab)
+                this.showTab(place());
+            return;
+        }
+        if (this.panel)
+            this.close(true);
+        this.guest = kind;
+        this.sheets = this.pages();
+        this.back = this.tab;
+        this.tab = place();
+        this.open();
+    }
+
+    // -> is something being carried here?
+    dropZone(x, y, held, now) {
+        let kind = !held || this.carrying ? null : this.filing === "files" && this.board.drop_shelf ? "shelf" :
+                   this.filing === "words" && this.hasCard("clips") ? "clips" :
+                   this.carried && this.board.drop_spaces ? "workspaces" : null;
+        let front = global.display.focus_window, taken = Main.overview.visible || Main.expo.visible || !!front && front.is_fullscreen();
+        if (!kind || !this.panel && (taken || !this.inZone(x, y))) {
+            this.over_ = 0;
+            return !!kind;
+        }
+        this.over_ = this.over_ || now;
+        if (now - this.over_ >= (kind === "workspaces" && !this.panel ? 0.45 : 0.12))      // a window on its way to the edge, to fill the screen, passes
+            this.summon(kind);
+        return true;
+    }
+
+    // the Dashboard stays while something is carried about in it, or a menu of the shelf is open
+    busyHands(x, y) {
+        if (this.boardBusy && this.away > 2 && !this.filing && global.get_pointer()[2] & Clutter.ModifierType.BUTTON1_MASK)
+            this.boardBusy = false;
+        if (this.carried || this.carrying)
+            this.lightThumb(this.thumbAt(x, y));
+        if (this.carrying)
+            this.away = 0;
+        return !!this.carrying || !!(this.boardBusy && this.seated);
+    }
+
+    // -- the workspaces: small pictures of them; a window is dragged from one to another, a name is clicked to change it
+
+    spaceWindows(index) {
+        let space = global.workspace_manager.get_workspace_by_index(index);
+        return global.get_window_actors().filter(a => {
+            let w = a.meta_window;
+            return w && !w.minimized && !w.is_override_redirect() && [0, 3, 4].includes(w.get_window_type()) && !w.is_skip_taskbar() &&
+                w.get_monitor() === Main.layoutManager.primaryIndex && (w.is_on_all_workspaces() || w.get_workspace() === space);
+        });
+    }
+
+    spacesNow() {
+        let manager = global.workspace_manager, all = [manager.get_active_workspace_index()];
+        for (let i = 0; i < manager.n_workspaces; i++)
+            all.push(Main.getWorkspaceName(i), this.spaceWindows(i).map(a => [a.meta_window.get_stable_sequence(), a.x, a.y, a.width, a.height]));
+        return JSON.stringify(all);
+    }
+
+    workspacesCard(box, w, h) {
+        let c = this.colors, s = this.scale, m = this.area, manager = global.workspace_manager, n = manager.n_workspaces;
+        let gap = 12, plus = n < 10 ? 34 : 0, aspect = m.width / m.height, best = [0, 1];
+        box.set_style("padding: 8px; spacing: 0px;");
+        for (let rows of [1, 2, 3]) {
+            let each = Math.ceil(n / rows);
+            let wide = Math.min((w - 16 - plus - gap * each) / each, ((h - 16) / rows - 34) * aspect);
+            if (wide > best[0])
+                best = [wide, rows];
+        }
+        let wide = Math.floor(best[0] * s), high = Math.floor(best[0] * s / aspect), each = Math.ceil(n / best[1]);
+        let lines = new St.BoxLayout({vertical: true, style: "spacing: 6px;", x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
+        this.thumbs = [];
+        for (let i = 0, line = null; i < n; i++) {
+            if (i % each === 0) {
+                line = new St.BoxLayout({style: `spacing: ${gap}px;`, x_align: Clutter.ActorAlign.CENTER});
+                lines.add_child(line);
+            }
+            line.add_child(this.thumb(i, wide, high));
+            if (i === n - 1 && plus) {
+                let more = button(icon("list-add-symbolic", 15, c.text), `width: 30px; height: 30px; border-radius: 15px; background-color: ${c.soft};`, () => {
+                    Main._addWorkspace();
+                    this.showTab(this.tab);
+                });
+                more.accessible_name = say("Add a workspace");
+                more.set_y_align(Clutter.ActorAlign.CENTER);        // of the button itself, not of what is in it
+                line.add_child(more);
+            }
+        }
+        box.add_child(this.middle(lines));
+    }
+
+    thumb(index, wide, high) {
+        let c = this.colors, s = this.scale, m = this.area, manager = global.workspace_manager, k = wide / m.width;
+        let whole = new St.BoxLayout({vertical: true, style: "spacing: 3px;", reactive: true, track_hover: true});
+        let here = index === manager.get_active_workspace_index();
+        let rim = new St.Bin({x_fill: true, y_fill: true});
+        let dress = lit => rim.set_style(`border-radius: 9px; padding: 3px; background-color: ${lit ? c.text : here ? c.accent : c.soft};`);
+        dress(false);
+        let view = new St.Widget({reactive: true, clip_to_allocation: true});
+        view.set_size(wide, high);
+        let still = (global.get_background_actors ? global.get_background_actors() : [global.background_actor]).filter(a => a)
+            .concat(global.get_window_actors().filter(a => a.visible && a.meta_window && a.meta_window.get_window_type() === Meta.WindowType.DESKTOP));
+        let copy = (actor, reactive) => {
+            let one = new Clutter.Clone({source: actor, reactive: reactive});
+            one.set_position((actor.x - m.x) * k, (actor.y - m.y) * k);
+            one.set_scale(k, k);
+            let gone = actor.connect("destroy", () => {
+                gone = 0;
+                one.destroy();
+            });
+            one.connect("destroy", () => gone && actor.disconnect(gone));
+            view.add_child(one);
+            return one;
+        };
+        for (let actor of still)
+            copy(actor, false);
+        for (let actor of this.spaceWindows(index)) {
+            let one = copy(actor, true);
+            one.connect("button-press-event", (a, event) => {
+                if (event.get_button() !== 1)
+                    return Clutter.EVENT_PROPAGATE;
+                this.carry(actor.meta_window, one, index);
+                return Clutter.EVENT_STOP;
+            });
+        }
+        view.connect("button-press-event", () => {
+            manager.get_workspace_by_index(index).activate(global.get_current_time());
+            this.later("spaces", 60, () => this.panel && this.showTab(this.tab));
+            return Clutter.EVENT_STOP;
+        });
+        rim.set_child(view);
+        whole.add_child(rim);
+        this.thumbs.push({at: index, view: whole, dress: dress});        // its name counts as well
+
+        let foot = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
+        let label = text(Main.getWorkspaceName(index), c.text, 9.5, here);
+        label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        label.style += ` max-width: ${Math.floor(wide / s - 34)}px;`;
+        let name = button(label, "padding: 2px 8px; border-radius: 7px;", () => this.nameSpace(index, name, foot, wide));
+        name.accessible_name = say("Rename");
+        name.set_x_align(Clutter.ActorAlign.CENTER);        // of the button itself, not of what is in it
+        name.x_expand = true;
+        name.connect("notify::hover", () => name.set_style(`padding: 2px 8px; border-radius: 7px;${name.hover ? ` background-color: ${c.soft};` : ""}`));
+        foot.add_child(name);
+        if (manager.n_workspaces > 1) {
+            let cross = button(icon("window-close-symbolic", 11, c.dim), "padding: 3px;", () => {
+                Main._removeWorkspace(manager.get_workspace_by_index(index));
+                this.showTab(this.tab);
+            });
+            cross.accessible_name = say("Remove");
+            cross.set_x_align(Clutter.ActorAlign.END);        // of the button itself, not of what is in it
+            cross.set_y_align(Clutter.ActorAlign.CENTER);        // of the button itself, not of what is in it
+            cross.x_expand = true;
+            cross.opacity = 0;
+            whole.connect("notify::hover", () => cross.ease({opacity: whole.hover ? 255 : 0, duration: 100, mode: Clutter.AnimationMode.EASE_OUT_QUAD}));
+            foot.add_child(cross);
+        }
+        whole.add_child(foot);
+        return whole;
+    }
+
+    thumbAt(x, y) {
+        let on = (this.thumbs || []).find(({view}) => {
+            let [vx, vy] = view.get_transformed_position();
+            return x >= vx && x <= vx + view.width && y >= vy && y <= vy + view.height;
+        });
+        return on ? on.at : -1;
+    }
+
+    lightThumb(at) {
+        if (at === (this.lit === undefined ? -1 : this.lit))
+            return;
+        this.lit = at;
+        for (let one of this.thumbs || [])
+            one.dress(one.at === at);
+    }
+
+    sendTo(win, index, before) {
+        let space = global.workspace_manager.get_workspace_by_index(index);
+        if (!space)
+            return;
+        if (before)
+            before();
+        if (win.get_workspace() !== space)
+            win.change_workspace(space);
+        this.later("spaces", 60, () => this.panel && this.showTab(this.tab));
+    }
+
+    // a small window in the hand: let go over another workspace it goes there; only pressed, it is gone to
+    carry(win, from, index) {
+        let [x0, y0] = global.get_pointer(), [ax, ay] = from.get_transformed_position(), s = this.scale;
+        this.dropGhost();
+        this.carrying = {win: win, ghost: null};
+        this.every("carry", 16, () => {
+            let one = this.carrying, [x, y, mods] = global.get_pointer();
+            if (!one)
+                return;
+            if (!one.ghost && Math.hypot(x - x0, y - y0) > 6 * s) {
+                let source = win.get_compositor_private && win.get_compositor_private();
+                if (!source) {
+                    this.dropGhost();
+                    return;
+                }
+                one.ghost = new Clutter.Clone({source: source, reactive: false, opacity: 215});
+                one.ghost.set_scale(from.scale_x, from.scale_y);
+                Main.uiGroup.add_child(one.ghost);
+                from.opacity = 70;
+            }
+            if (one.ghost)
+                one.ghost.set_position(ax + x - x0, ay + y - y0);
+            if (mods & Clutter.ModifierType.BUTTON1_MASK)
+                return;
+            let moved = !!one.ghost, to = this.thumbAt(x, y);
+            this.dropGhost();
+            this.lightThumb(-1);
+            if (!moved) {
+                this.close(false);
+                Main.activateWindow(win, global.get_current_time());
+            } else if (to >= 0 && to !== index) {
+                this.sendTo(win, to);
+            } else if (this.panel) {
+                this.showTab(this.tab);
+            }
+        });
+    }
+
+    dropGhost() {
+        this.stop("carry");
+        if (this.carrying && this.carrying.ghost)
+            this.carrying.ghost.destroy();
+        this.carrying = null;
+    }
+
+    nameSpace(index, name, foot, wide) {
+        this.endNaming();
+        let c = this.colors, entry = new St.Entry({text: Main.hasDefaultWorkspaceName(index) ? "" : Main.getWorkspaceName(index), can_focus: true,
+            x_align: Clutter.ActorAlign.CENTER, x_expand: true, hint_text: Main.getWorkspaceName(index),
+            style: `font-size: 9.5pt; color: ${c.text}; caret-color: ${c.text}; background-color: ${c.soft}; background-gradient-direction: none; border: none;` +
+                   ` border-image: none; box-shadow: none; border-radius: 7px; padding: 2px 8px; margin: 0; min-height: 0; width: ${Math.floor(wide / this.scale - 20)}px;`});
+        name.hide();
+        foot.add_child(entry);
+        this.naming = {index: index, entry: entry};
+        let words = entry.clutter_text;
+        words.max_length = 40;
+        let end = () => {
+            if (this.naming && this.naming.entry === entry) {
+                this.endNaming();
+                if (this.panel)
+                    this.showTab(this.tab);
+            }
+        };
+        words.connect("activate", end);
+        words.connect("key-press-event", (a, event) => {
+            if (event.get_key_symbol() !== Clutter.KEY_Escape)
+                return Clutter.EVENT_PROPAGATE;
+            this.naming.old = true;
+            end();
+            return Clutter.EVENT_STOP;
+        });
+        global.set_stage_input_mode(Cinnamon.StageInputMode.FOCUSED);
+        words.grab_key_focus();
+        words.set_selection(0, -1);
+        words.connect("key-focus-out", () => this.later("named", 10, end));
+    }
+
+    endNaming() {
+        let one = this.naming;
+        if (!one)
+            return;
+        let im = Main.inputMethod, half = im && im._preeditVisible && im._preeditStr;       // a word Unikey has not handed over yet
+        let words = one.entry.get_text(), at = one.entry.clutter_text.cursor_position;
+        if (half && global.stage.get_key_focus() === one.entry.clutter_text) {
+            let letters = [...words];
+            letters.splice(at < 0 ? letters.length : at, 0, half);
+            words = letters.join("");
+        }
+        this.naming = null;
+        if (!one.old)
+            Main.setWorkspaceName(one.index, words.trim());
+        if (global.stage.get_key_focus() === one.entry.clutter_text)
+            global.stage.set_key_focus(null);
+        if (global.stage_input_mode === Cinnamon.StageInputMode.FOCUSED)
+            global.set_stage_input_mode(Cinnamon.StageInputMode.NORMAL);
     }
 
     // the programs Mint keeps as favourites

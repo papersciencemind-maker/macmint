@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""MacMint Board — the Shelf and the Clips of the Dashboard.
+
+Cinnamon's own drawings cannot be given a file from another program, so these two are real windows without a frame or a
+background, laid over the room their cards leave free in the Dashboard. The Dashboard starts this and tells it where (Show, Hide);
+it tells the Dashboard when something is being dragged anywhere on the screen (Drag), and when it must stay open (Busy).
+
+  macmint-board            wait for the Dashboard (a second copy ends at once)
+"""
+import ctypes, importlib.machinery, importlib.util, json, os, secrets, sys, time
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.dont_write_bytecode = True
+_l = importlib.machinery.SourceFileLoader("macmint_shelf", os.path.join(HERE, "macmint-shelf"))
+shelf = importlib.util.module_from_spec(importlib.util.spec_from_loader("macmint_shelf", _l)); _l.exec_module(shelf)
+import gi
+gi.require_version("GdkX11", "3.0")
+from gi.repository import Gtk, Gdk, GLib, Gio, GdkPixbuf, GdkX11, Pango
+Item, Tray = shelf.Item, shelf.Tray
+
+STATE = os.path.join(GLib.get_user_state_dir() if hasattr(GLib, "get_user_state_dir") else os.path.expanduser("~/.local/state"), "macmint")
+BOARD = os.path.join(GLib.get_user_config_dir(), "framedeck", "dashboard.json")
+FACE = """<node><interface name="org.macmint.Board">
+  <method name="Show"><arg type="s" direction="in"/></method><method name="Hide"/><method name="Quit"/>
+  <signal name="Drag"><arg type="s"/></signal><signal name="Busy"><arg type="b"/></signal>
+</interface></node>"""
+KEEP = {"hour": 3600, "day": 86400, "week": 7 * 86400}      # how long a clip is kept; besides: never cleared, or at a restart
+MOST = 100
+CSS = """
+window.mm-board, window.mm-board > * { background: transparent; background-image: none; border: none; box-shadow: none; }
+.mm-board .mm-in, .mm-board .mm-in label { color: %(text)s; }      /* not the menus */
+.mm-board .mm-shelf-zone { border: 1px dashed %(dim)s; border-radius: 12px; padding: 6px; }
+.mm-board .mm-shelf-zone.mm-over, .mm-board .mm-clips.mm-over { border: 1px solid %(accent)s; background: %(soft)s; }
+.mm-board .mm-in .mm-shelf-hint, .mm-board .mm-in label.mm-shelf-hint { color: %(dim)s; opacity: 1; }
+.mm-board .mm-shelf-all { background: %(soft)s; }
+.mm-board .mm-shelf-item:hover { background: %(soft)s; }
+.mm-board scrolledwindow, .mm-board viewport, .mm-board flowbox, .mm-board flowboxchild { background: transparent; border: none; box-shadow: none; }
+.mm-board flowboxchild { padding: 0; outline: none; }
+.mm-board .mm-clips { border: 1px solid transparent; border-radius: 12px; padding: 4px; }
+.mm-board .mm-field { background: %(soft)s; border-radius: 10px; padding: 7px 10px; }
+.mm-board textview, .mm-board textview text { background: transparent; color: %(text)s; caret-color: %(text)s; font-size: 13px; }
+.mm-board textview text selection { background: %(accent)s; color: %(on_accent)s; }
+.mm-board .mm-in button { background: %(soft)s; background-image: none; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
+                   border-radius: 9px; min-height: 26px; padding: 0 10px; color: %(text)s; }
+.mm-board .mm-in button:hover { background: %(accent)s; color: %(on_accent)s; }
+.mm-board .mm-in button:hover label { color: %(on_accent)s; }
+.mm-board .mm-clip { background: %(soft)s; border-radius: 10px; padding: 7px 9px; }
+.mm-board .mm-clip.mm-photo { padding: 4px; }
+.mm-board .mm-clip.mm-lit { box-shadow: inset 0 0 0 1px %(accent)s; }
+.mm-board .mm-clip label { font-size: 12px; }
+.mm-board .mm-clip.mm-done { background: %(accent)s; }
+.mm-board .mm-in .mm-clip.mm-done label { color: %(on_accent)s; }
+.mm-board .mm-in button.mm-off { min-width: 18px; min-height: 18px; padding: 0; border-radius: 99px; background: alpha(black, 0.55); color: white; }
+"""
+
+
+def read(path, unset):
+    try:
+        with open(path, encoding="utf-8") as f:
+            found = json.load(f)
+        return found if isinstance(found, type(unset)) else unset
+    except (OSError, ValueError):
+        return unset
+
+
+def write(path, what):
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            json.dump(what, f, ensure_ascii=False)
+        os.replace(path + ".new", path)
+    except OSError as e:
+        print(e, file=sys.stderr)
+
+
+def boot():
+    try:
+        with open("/proc/sys/kernel/random/boot_id") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+class Keys:
+    """The keyboard for a window the window manager does not look after: taken at a press, given back when it goes."""
+
+    def __init__(self):
+        x = self.x = ctypes.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype = ctypes.c_void_p
+        x.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+        x.XGetInputFocus.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_int)]
+        x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self.trap = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda *_: 0)     # the window may be gone by now
+        x.XSetErrorHandler.restype = ctypes.c_void_p
+        x.XSetErrorHandler.argtypes = [ctypes.c_void_p]
+        self.on = x.XOpenDisplay(None)
+        self.before = 0
+
+    def now(self):
+        at, how = ctypes.c_ulong(), ctypes.c_int()
+        self.x.XGetInputFocus(self.on, ctypes.byref(at), ctypes.byref(how))
+        return at.value
+
+    def give(self, xid):
+        old = self.x.XSetErrorHandler(ctypes.cast(self.trap, ctypes.c_void_p))
+        self.x.XSetInputFocus(self.on, xid, 2, 0)        # RevertToParent, CurrentTime
+        self.x.XSync(self.on, 0)
+        self.x.XSetErrorHandler(old)
+
+    def take(self, xid):
+        if self.on and self.now() != xid:
+            self.before = self.now()
+            self.give(xid)
+
+    def back(self, xid):
+        if self.on and self.before > 1 and self.now() == xid:
+            self.give(self.before)
+        self.before = 0
+
+
+class Pane(Gtk.Window):
+    """One card's window."""
+
+    def __init__(self, app):
+        Gtk.Window.__init__(self, type=Gtk.WindowType.POPUP, title="MacMint Board", application=app)
+        self.app = app
+        self.set_type_hint(Gdk.WindowTypeHint.TOOLTIP)      # over the Dashboard, and not a menu, for which Cinnamon would let go of all presses
+        vis = self.get_screen().get_rgba_visual()
+        if vis:
+            self.set_visual(vis)
+        self.set_app_paintable(True)
+        self.get_style_context().add_class("mm-board")
+        self.away = False
+
+    def place(self, at):
+        s = self.get_scale_factor()
+        w, h = max(40, at["w"] // s), max(40, at["h"] // s)
+        self.away = False
+        self.set_size_request(w, h); self.resize(w, h); self.move(at["x"] // s, at["y"] // s)
+        if not self.get_mapped():
+            self.set_opacity(0)
+            self.show()
+            begun = time.monotonic()
+
+            def fade():
+                part = min(1, (time.monotonic() - begun) / 0.12)
+                self.set_opacity(part)
+                return part < 1
+            GLib.timeout_add(16, fade)
+        self.move(at["x"] // s, at["y"] // s)
+
+    def leave(self):
+        """Out of the way at once. A window something is being dragged out of has to live until that is over."""
+        if self.get_mapped() and self.get_window():
+            self.app.keys.back(self.get_window().get_xid())
+        if getattr(self, "dragging_out", False):
+            self.away = True
+            self.move(-4000, -4000)
+        else:
+            self.hide()
+
+    def drag_over(self):
+        if self.away:
+            self.away = False
+            self.hide()
+
+    def menu_open(self, menu):
+        self.app.busy("menu", True)
+        menu.connect("deactivate", lambda *_: GLib.timeout_add(250, lambda: self.app.busy("menu", False)) and None)
+
+
+class ShelfPane(Tray, Pane):
+    LINE = 8
+    TALL = -1
+    menu_open = Pane.menu_open
+
+    def __init__(self, app):
+        Pane.__init__(self, app)
+        self.empty_tray()
+        self.path = os.path.join(STATE, "board-shelf.json")
+        kept = read(self.path, []) if read(os.path.join(STATE, "board-boot.json"), {}).get("boot") == boot() else []
+        self.items = [Item(uri=k.get("uri"), text=k.get("text"), copy=k.get("copy") is not False)
+                      for k in kept if isinstance(k, dict) and (k.get("uri") or k.get("text"))]
+        self.add(self.halves())
+        self.get_child().get_style_context().add_class("mm-in")
+        self.get_child().show_all()
+        self.refresh()
+
+    def settled(self):
+        write(self.path, [{"uri": i.uri, "copy": i.copy} if i.uri else {"text": i.text, "copy": i.copy} for i in self.items])
+
+    def drag_done(self):
+        self.drag_over()
+
+    def dismiss(self):
+        self.close_preview()
+        self.items = []
+        self.refresh()
+
+
+class Clips(Pane):
+    """Words and pictures to have at hand: written, pasted or dropped here; a click copies one, dragging takes it out."""
+
+    def __init__(self, app):
+        Pane.__init__(self, app)
+        self.dragging_out = False
+        self.folder = os.path.join(STATE, "clips")
+        self.path = os.path.join(STATE, "board-clips.json")
+        self.clips = [c for c in read(self.path, []) if isinstance(c, dict) and c.get("id") and
+                      (isinstance(c.get("text"), str) or c.get("uri") or c.get("file") and os.path.exists(self.file(c)))]
+        self.edited = None
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6); box.get_style_context().add_class("mm-clips"); box.get_style_context().add_class("mm-in")
+        top = Gtk.Box(spacing=6)
+        field = Gtk.Overlay(); plate = Gtk.Box(); plate.get_style_context().add_class("mm-field"); plate.pack_start(field, True, True, 0)
+        self.view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
+        roll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=38, max_content_height=38)
+        roll.add(self.view); field.add(roll)
+        self.hint = Gtk.Label(label="Write or paste here, Enter keeps it", xalign=0, yalign=0, ellipsize=Pango.EllipsizeMode.END)
+        self.hint.get_style_context().add_class("mm-shelf-hint")
+        field.add_overlay(self.hint); field.set_overlay_pass_through(self.hint, True)
+        top.pack_start(plate, True, True, 0)
+        keep = Gtk.Button(label="Keep", valign=Gtk.Align.CENTER); keep.connect("clicked", lambda *_: self.keep())
+        paste = Gtk.Button(label="Paste", valign=Gtk.Align.CENTER, tooltip_text="Keeps what was copied last: words, a picture or files")
+        paste.connect("clicked", lambda *_: self.paste())
+        both = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, homogeneous=True)
+        both.pack_start(keep, True, True, 0); both.pack_start(paste, True, True, 0)
+        top.pack_start(both, False, False, 0)
+        box.pack_start(top, False, False, 0)
+        self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=2, max_children_per_line=8, homogeneous=True,
+                                row_spacing=6, column_spacing=6, valign=Gtk.Align.START)
+        self.roll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER); self.roll.add(self.flow)
+        self.none = Gtk.Label(label="Drop words or pictures here, and drag them out when you need them", wrap=True, justify=Gtk.Justification.CENTER)
+        self.none.get_style_context().add_class("mm-shelf-hint")
+        box.pack_start(self.none, True, True, 0); box.pack_start(self.roll, True, True, 0)
+        self.add(box); box.show_all()
+
+        self.view.get_buffer().connect("changed", lambda b: self.hint.set_visible(b.get_char_count() == 0))
+        self.view.connect("button-press-event", lambda *_: self.app.keys.take(self.get_window().get_xid()) and False)
+        self.view.connect("key-press-event", self.key)
+        self.view.connect("preedit-changed", lambda _v, half: self.hint.set_visible(not half and self.view.get_buffer().get_char_count() == 0))
+        self.connect("focus-in-event", lambda *_: self.app.busy("words", True))
+        self.connect("focus-out-event", lambda *_: self.app.busy("words", False))
+        # a drop on the field would go into the text as an address: the whole pane takes it, the field nothing
+        self.view.drag_dest_unset()
+        listed = Gtk.TargetList.new([]); listed.add_uri_targets(0); listed.add_image_targets(2, False); listed.add_text_targets(1)
+        self.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY); self.drag_dest_set_target_list(listed)
+        self.connect("drag-motion", lambda *_: box.get_style_context().add_class("mm-over"))
+        self.connect("drag-leave", lambda *_: box.get_style_context().remove_class("mm-over"))
+        self.connect("drag-data-received", self.dropped)
+        self.sweep(); self.fill()
+
+    def file(self, clip):
+        return os.path.join(self.folder, os.path.basename(str(clip["file"])))
+
+    # ---- in
+    def key(self, _w, ev):
+        if self.view.im_context_filter_keypress(ev):        # a word still being put together with Unikey
+            return True
+        if ev.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not ev.state & Gdk.ModifierType.SHIFT_MASK:
+            self.keep()
+            return True
+        if ev.keyval == Gdk.KEY_Escape:
+            self.app.keys.back(self.get_window().get_xid())
+            return True
+        if ev.keyval in (Gdk.KEY_v, Gdk.KEY_V) and ev.state & Gdk.ModifierType.CONTROL_MASK:
+            board = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            if not board.wait_is_text_available() and (board.wait_is_image_available() or board.wait_is_uris_available()):
+                self.paste()
+                return True
+        return False
+
+    def keep(self):
+        """What was written becomes a clip."""
+        self.view.reset_im_context()
+        buffer = self.view.get_buffer(); words = buffer.get_text(*buffer.get_bounds(), False)
+        one, self.edited = self.edited, None
+        if words.strip():
+            if one in self.clips:
+                one["text"] = words; self.save()
+            else:
+                self.take(text=words)
+        buffer.set_text("")
+
+    def paste(self):
+        board = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        uris = board.wait_for_uris() if board.wait_is_uris_available() else None
+        if uris:
+            self.take_uris(uris)
+        elif board.wait_is_image_available():
+            self.take(picture=board.wait_for_image())
+        else:
+            self.take(text=board.wait_for_text())
+
+    def dropped(self, _w, ctx, _x, _y, data, _info, _t):
+        if self.dragging_out:                               # one of its own, let go where it came from
+            return
+        picture = None if data.get_uris() else data.get_pixbuf()
+        if data.get_uris():
+            self.take_uris(data.get_uris())
+        elif picture:
+            self.take(picture=picture)
+        else:
+            self.take(text=data.get_text())
+
+    def take_uris(self, uris):
+        """A picture is copied, so that it stays when the file goes; of anything else the address is kept."""
+        for uri in uris:
+            path = Item(uri=uri).path
+            if path and os.path.isfile(path) and (Gio.content_type_guess(path, None)[0] or "").startswith("image/") and os.path.getsize(path) < 60_000_000:
+                try:
+                    os.makedirs(self.folder, mode=0o700, exist_ok=True)
+                    name = secrets.token_hex(6) + os.path.splitext(path)[1].lower()[:6]
+                    with open(path, "rb") as a, open(os.open(os.path.join(self.folder, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as b:
+                        b.write(a.read())
+                    self.put({"file": name})
+                    continue
+                except OSError as e:
+                    print(e, file=sys.stderr)
+            self.put({"uri": uri} if path else {"text": uri})
+
+    def take(self, text=None, picture=None):
+        if picture is not None:
+            try:
+                os.makedirs(self.folder, mode=0o700, exist_ok=True)
+                name = secrets.token_hex(6) + ".png"
+                picture.savev(os.path.join(self.folder, name), "png", [], [])
+                os.chmod(os.path.join(self.folder, name), 0o600)
+                self.put({"file": name})
+            except (OSError, GLib.Error) as e:
+                print(e, file=sys.stderr)
+        elif text and text.strip():
+            self.put({"text": text[:200_000]})
+
+    def put(self, clip):
+        for old in [c for c in self.clips if ("text" in clip and c.get("text") == clip["text"]) or ("uri" in clip and c.get("uri") == clip["uri"])]:
+            self.clips.remove(old)                          # the same again: it comes to the front
+        self.clips.insert(0, {**clip, "id": secrets.token_hex(4), "at": int(time.time())})
+        for old in self.clips[MOST:]:
+            self.lose(old)
+        self.save()
+
+    # ---- keeping
+    def save(self):
+        write(self.path, self.clips); self.fill()
+
+    def lose(self, clip):
+        if clip in self.clips:
+            self.clips.remove(clip)
+        if clip.get("file"):
+            try:
+                os.unlink(self.file(clip))
+            except OSError:
+                pass
+
+    def remove(self, clip):
+        self.lose(clip); self.save()
+
+    def sweep(self, restarted=False):
+        """What has been kept for as long as was asked for goes."""
+        rule = read(BOARD, {}).get("clips_clear")
+        old = [c for c in self.clips if restarted and rule == "restart" or rule in KEEP and time.time() - c.get("at", 0) > KEEP[rule]]
+        for clip in old:
+            self.lose(clip)
+        if old:
+            self.save()
+
+    # ---- view
+    def fill(self):
+        for child in self.flow.get_children():
+            child.destroy()
+        for clip in self.clips:
+            self.flow.add(self.tile(clip))
+        self.flow.show_all()
+        self.none.set_visible(not self.clips); self.roll.set_visible(bool(self.clips))
+
+    def tile(self, clip):
+        item = Item(uri=GLib.filename_to_uri(self.file(clip)) if clip.get("file") else clip.get("uri"), text=clip.get("text"))
+        outer = Gtk.Overlay()
+        eb = Gtk.EventBox(); plate = Gtk.Box(); look = plate.get_style_context(); look.add_class("mm-clip")
+        if clip.get("file"):
+            look.add_class("mm-photo")
+            try:
+                inside = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(item.path, 120, 58).apply_embedded_orientation())
+            except GLib.Error:
+                inside = item.picture()
+        else:
+            inside = Gtk.Label(xalign=0, yalign=0, wrap=True, lines=3, ellipsize=Pango.EllipsizeMode.END, width_chars=12, max_width_chars=14)
+            inside.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            Gtk.Label.set_text(inside, item.name if clip.get("uri") else clip["text"].strip()[:300])
+        plate.pack_start(inside, True, True, 0); eb.set_size_request(120, 66); eb.add(plate); outer.add(eb)
+        off = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU); off.get_style_context().add_class("mm-off")
+        off.set_halign(Gtk.Align.END); off.set_valign(Gtk.Align.START); off.set_margin_top(4); off.set_margin_end(4); off.set_tooltip_text("Remove")
+        off.connect("clicked", lambda *_: self.remove(clip)); off.set_opacity(0); outer.add_overlay(off)
+        eb.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        eb.connect("enter-notify-event", lambda *_: (off.set_opacity(1), look.add_class("mm-lit")) and False); off.connect("enter-notify-event", lambda *_: off.set_opacity(1))
+        eb.connect("leave-notify-event", lambda _w, e: e.detail != Gdk.NotifyType.INFERIOR and (off.set_opacity(0), look.remove_class("mm-lit")) and False)
+        eb.set_tooltip_text("Click to copy, drag to take it out")
+
+        eb.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
+        targets = Gtk.TargetList.new([])
+        if item.uri:
+            targets.add_uri_targets(0)
+        if clip.get("file"):
+            targets.add_image_targets(2, True)
+        if not clip.get("file"):
+            targets.add_text_targets(1)
+        eb.drag_source_set_target_list(targets)
+
+        def begin(_w, ctx):
+            self.dragging_out = True
+            if clip.get("file") and inside.get_pixbuf():
+                Gtk.drag_set_icon_pixbuf(ctx, inside.get_pixbuf(), 10, 10)
+            else:
+                Gtk.drag_set_icon_name(ctx, "text-x-generic", 10, 10)
+
+        def give(_w, _ctx, data, info, _t):
+            if info == 0:
+                data.set_uris([item.uri])
+            elif info == 2:
+                data.set_pixbuf(GdkPixbuf.Pixbuf.new_from_file(item.path))
+            else:
+                data.set_text(item.text if item.text is not None else item.path or item.uri, -1)
+
+        def end(*_):
+            self.dragging_out = False
+            self.drag_over()
+        eb.connect("drag-begin", begin); eb.connect("drag-data-get", give); eb.connect("drag-end", end)
+        eb.connect("button-press-event", lambda _w, e: e.button == 3 and (self.menu(clip, item, e) or True))
+        eb.connect("button-release-event", lambda _w, e: e.button == 1 and not self.dragging_out and self.copy(clip, item, look) or False)
+        return outer
+
+    def copy(self, clip, item, look):
+        board = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        if clip.get("file"):
+            try:
+                board.set_image(GdkPixbuf.Pixbuf.new_from_file(item.path))
+            except GLib.Error:
+                return
+        else:
+            board.set_text(item.text if item.text is not None else item.path or item.uri, -1)
+        look.add_class("mm-done"); GLib.timeout_add(350, lambda: look.remove_class("mm-done") and False)
+
+    def menu(self, clip, item, ev):
+        m = Gtk.Menu()
+
+        def edit():
+            self.view.get_buffer().set_text(clip["text"]); self.edited = clip
+            self.app.keys.take(self.get_window().get_xid()); self.view.grab_focus()
+        each = [("Copy", lambda: self.copy(clip, item, self.get_style_context()))]
+        if "text" in clip:
+            each.append(("Edit", edit))
+        else:
+            each.append(("Open", lambda: Gio.AppInfo.launch_default_for_uri(item.uri, None)))
+        each += [("Remove", lambda: self.remove(clip)), ("Remove all", lambda: ([self.lose(c) for c in list(self.clips)], self.save()))]
+        for label, act in each:
+            mi = Gtk.MenuItem(label=label); mi.connect("activate", lambda _m, f=act: f()); m.append(mi)
+        m.attach_to_widget(self, None); self.menu_open(m); m.show_all(); m.popup_at_pointer(ev)
+
+
+class Board(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.macmint.Board", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.panes, self.reasons, self.told, self.polling = {}, set(), False, 0
+        self.age = os.stat(os.path.realpath(__file__)).st_mtime
+
+    def do_dbus_register(self, bus, path):
+        if not Gtk.Application.do_dbus_register(self, bus, path):
+            return False
+        bus.register_object("/org/macmint/Board", Gio.DBusNodeInfo.new_for_xml(FACE).interfaces[0], self.called, None, None)
+        return True
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        self.hold()
+        os.makedirs(STATE, mode=0o700, exist_ok=True)
+        self.keys = Keys()
+        self.css = Gtk.CssProvider()
+        base = Gtk.CssProvider(); base.load_from_data(shelf.CSS)
+        for p, more in ((base, 0), (self.css, 1)):
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + more)
+        self.panes = {"shelf": ShelfPane(self), "clips": Clips(self)}
+        seen = os.path.join(STATE, "board-boot.json")
+        if read(seen, {}).get("boot") != boot():
+            self.panes["clips"].sweep(restarted=True)
+            write(seen, {"boot": boot()})
+        GLib.timeout_add_seconds(60, self.minute)
+        # Cinnamon restarted: the Dashboard these lay on is gone
+        Gio.bus_watch_name(Gio.BusType.SESSION, "org.Cinnamon", Gio.BusNameWatcherFlags.NONE, None, lambda *_: self.put_away())
+        # a drag announces itself by taking this selection, so nothing runs until one starts
+        self.xdnd = Gtk.Clipboard.get(Gdk.atom_intern("XdndSelection", False))
+        self.xdnd.connect("owner-change", self.drag_started)
+
+    def do_activate(self):
+        pass
+
+    def called(self, _bus, _who, _path, _face, method, args, answer):
+        if method == "Show":
+            try:
+                self.show(json.loads(args.unpack()[0]))
+            except (ValueError, KeyError, TypeError) as e:
+                print(e, file=sys.stderr)
+        elif method == "Hide":
+            self.put_away()
+        answer.return_value(None)
+        if method == "Quit":
+            GLib.idle_add(self.quit)
+
+    def show(self, what):
+        colours = {k: Gdk.RGBA() for k in ("text", "dim", "soft", "accent", "on_accent")}
+        for k, c in colours.items():
+            if not c.parse(str(what["colors"].get(k))):
+                c.parse("#808080")
+        self.css.load_from_data((CSS % {k: c.to_string() for k, c in colours.items()}).encode())
+        wanted = {p["kind"]: p for p in what["panes"]}
+        for kind, pane in self.panes.items():
+            if kind in wanted:
+                if kind == "clips":
+                    pane.sweep()
+                pane.place(wanted[kind])
+            else:
+                pane.leave()
+
+    def put_away(self):
+        for pane in self.panes.values():
+            pane.leave()
+        self.reasons.clear(); self.tell()
+
+    def busy(self, why, on):
+        (self.reasons.add if on else self.reasons.discard)(why)
+        self.tell()
+        return False
+
+    def tell(self):
+        if bool(self.reasons) != self.told:
+            self.told = bool(self.reasons)
+            self.say("Busy", "(b)", self.told)
+
+    def say(self, signal, kind, value):
+        self.get_dbus_connection().emit_signal(None, "/org/macmint/Board", "org.macmint.Board", signal, GLib.Variant(kind, (value,)))
+
+    def minute(self):
+        self.panes["clips"].sweep()
+        try:                        # a newer one was installed: go on as that
+            if os.stat(os.path.realpath(__file__)).st_mtime != self.age and not any(p.get_mapped() for p in self.panes.values()):
+                os.execv(sys.executable, [sys.executable, os.path.realpath(__file__)])
+        except OSError:
+            pass
+        return True
+
+    def drag_started(self, *_):
+        if self.polling or any(p.dragging_out for p in self.panes.values()):
+            return
+        pointer = Gdk.Display.get_default().get_default_seat().get_pointer()
+        root = Gdk.get_default_root_window()
+
+        def poll():
+            if root.get_device_position(pointer)[3] & Gdk.ModifierType.BUTTON1_MASK:
+                return True
+            self.polling = 0
+            self.say("Drag", "(s)", "")
+            return False
+        self.polling = GLib.timeout_add(40, poll)
+
+        def offered(_c, atoms, count, *_):
+            names = {a.name() for a in atoms or []}
+            if self.polling and names:
+                self.say("Drag", "(s)", "files" if "text/uri-list" in names else "words")
+        self.xdnd.request_targets(offered)
+
+
+if __name__ == "__main__":
+    sys.exit(Board().run(sys.argv[:1]))
