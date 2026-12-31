@@ -319,6 +319,19 @@ def choose_decoder(Gst, second):
             own.set_rank(Gst.Rank.PRIMARY + 20)
 
 
+def other_decoder(Gst):
+    """Some videos (AV1 above all) are more than the usual decoder can read: use another one, for this video only."""
+    registry = Gst.Registry.get()
+    for codec in ("h264", "h265", "vp8", "vp9", "av1", "mpeg2", "jpeg"):
+        for name in ("va%sdec" % codec, "vaapi%sdec" % codec, "msdk%sdec" % codec, "qsv%sdec" % codec):
+            feature = registry.lookup_feature(name)
+            if feature:
+                feature.set_rank(Gst.Rank.NONE)
+        feature = registry.lookup_feature("nv%sdec" % codec)
+        if feature:
+            feature.set_rank(Gst.Rank.PRIMARY + 20)
+
+
 def back_to_first_card():
     """The other card cannot play it: start over on the usual one, rather than leave no wallpaper."""
     print("the separate card failed; using the integrated one", file=sys.stderr, flush=True)
@@ -438,11 +451,15 @@ def frames(path, width, height):
             "videorate drop-only=true max-rate=%d ! videoconvert ! videoscale ! %s%s" % (rate, out, tail)]
     if not Gst.ElementFactory.find("vapostproc") or os.environ.get("MACMINT_LIVEWALL_NO_GL"):
         del ways[0]
+    spare = [ways[-1]]          # once more, with another decoder
     loop = GLib.MainLoop()
     parent = os.getppid()
     play, resting = [None], [False]
 
     def begin():
+        if not ways and spare:
+            other_decoder(Gst)
+            ways.append(spare.pop())
         if not ways:
             loop.quit()
             return
@@ -461,6 +478,7 @@ def frames(path, width, height):
             elif m.type == Gst.MessageType.ERROR:
                 print(m.parse_error()[0].message, file=sys.stderr, flush=True)
                 p.set_state(Gst.State.NULL)
+                bus.remove_signal_watch()
                 begin()                          # the next way of doing it
         bus = p.get_bus()
         bus.add_signal_watch()
@@ -552,12 +570,16 @@ def film(video, path, area, over, start):
             rate + "videoflip video-direction=auto ! videoscale ! videoconvert ! " + out + tail]
     if not Gst.ElementFactory.find("vapostproc") or os.environ.get("MACMINT_LIVEWALL_NO_GL"):
         del ways[0]
+    spare = [ways[-1]]          # once more, with another decoder
 
     def run():
         if play[0] is not None and state["ready"]:
             play[0].set_state(Gst.State.PAUSED if state["pause"] or state["rest"] else Gst.State.PLAYING)
 
     def begin():
+        if not ways and spare:
+            other_decoder(Gst)
+            ways.append(spare.pop())
         if not ways:
             code[0] = 1
             loop.quit()
@@ -581,7 +603,7 @@ def film(video, path, area, over, start):
                     state["start"] = 0
                 run()
             elif m.type == Gst.MessageType.EOS:
-                if state["loop"]:
+                if state["loop"] and count[0]:
                     p.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0)
                 else:
                     if count[0]:

@@ -5520,12 +5520,6 @@ Tên nơi bạn gõ được gửi tới open-meteo.com để lấy dự báo
 您输入的地点会发送到 open-meteo.com 以获取预报
 입력한 위치는 예보를 받기 위해 open-meteo.com 으로 전송됩니다
 
-Folder of pictures
-Thư mục ảnh
-写真フォルダ
-图片文件夹
-사진 폴더
-
 Another picture every
 Đổi ảnh sau mỗi
 写真の切り替え間隔
@@ -7092,29 +7086,11 @@ Tự chuyển hình
 自动切换
 자동으로 바꾸기
 
-Off: one picture stays, and a video plays over and over
-Tắt: chỉ giữ một hình, còn video thì chiếu đi chiếu lại
-オフ：写真は1枚のまま、動画は繰り返し再生します
-关闭：只保留一张图片，视频则循环播放
-끄면 사진 한 장만 두고, 동영상은 반복 재생합니다
-
 A video is shown to its end · a click shows another one at once
 Video được chiếu đến hết · bấm vào hình để đổi ngay
 動画は最後まで再生 · クリックするとすぐ次に切り替わります
 视频会播放到结尾 · 点击可立即切换
 동영상은 끝까지 재생 · 클릭하면 바로 바뀝니다
-
-The one that stays
-Hình được giữ
-表示しておくもの
-保留的那一张
-계속 보여 줄 것
-
-Or click the picture on the desktop until the right one shows
-Hoặc bấm vào hình ngoài màn hình đến khi hiện đúng hình muốn giữ
-またはデスクトップの写真をクリックして選びます
-或在桌面上点击图片，直到出现想要的那张
-또는 원하는 것이 나올 때까지 바탕화면의 사진을 클릭하세요
 
 Choose a picture or a video
 Chọn ảnh hoặc video
@@ -7145,3 +7121,27 @@ Video chiếu đi chiếu lại, không có tiếng · tạm nghỉ khi bị c�
 動画は音声なしで繰り返し再生 · ウインドウに隠れている間は休止します
 视频无声循环播放 · 被窗口完全遮住时暂停
 동영상은 소리 없이 반복 재생 · 창에 가려지면 쉽니다
+
+Folder of pictures and videos
+Thư mục ảnh và video
+写真と動画のフォルダー
+图片和视频文件夹
+사진과 동영상 폴더
+
+Or just one picture or video
+Hoặc chỉ một ảnh hay video
+または1つの写真か動画だけ
+或只选一张图片或一个视频
+또는 사진이나 동영상 하나만
+
+A video then plays over and over
+Video khi đó sẽ chiếu đi chiếu lại
+動画は繰り返し再生されます
+视频将循环播放
+동영상은 반복 재생됩니다
+
+Off: one picture stays until you click it, and a video plays over and over
+Tắt: giữ một hình đến khi bạn bấm vào nó, còn video thì chiếu đi chiếu lại
+オフ：クリックするまで1枚のまま、動画は繰り返し再生します
+关闭：保留一张图片直到您点击它，视频则循环播放
+끄면 클릭할 때까지 한 장만 두고, 동영상은 반복 재생합니다
