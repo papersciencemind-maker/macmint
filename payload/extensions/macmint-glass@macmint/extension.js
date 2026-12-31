@@ -356,7 +356,10 @@ class Service {
             let w = this.windows.get(xid);
             if (!w)
                 this.windows.set(xid, w = new Window(xid, invocation.get_sender()));
-            w.show(JSON.parse(json));
+            let o = JSON.parse(json);
+            // the app has already chosen between MacMint's look and its own (liquid.py): not to be asked again here
+            o.mist = Object.assign({}, o.mist, {follow: false, seen: Number.MAX_SAFE_INTEGER});
+            w.show(o);
             invocation.return_value(null);
         } catch (e) {
             global.logError(e);

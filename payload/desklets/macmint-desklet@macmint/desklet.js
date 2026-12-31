@@ -19,6 +19,7 @@ const {getCurrentExtension} = imports.ui.extension;
 const Glass = getCurrentExtension ? getCurrentExtension().imports.glass : require("./glass");       // Cinnamon 6.8, 6.6
 
 const ALL = new Set();              // every MacMint desklet on the desktop, for lining them up
+const FRESH = new Set();            // copies of a note made here, to be written in as soon as they are on the desktop
 
 const CONF = GLib.build_filenamev([GLib.get_user_config_dir(), "macmint"]);
 const STORE = GLib.build_filenamev([CONF, "desklets.json"]);
@@ -30,15 +31,15 @@ const GAP = 16, NEAR = 22;          // between cards set side by side; how close
 const LOOKS = ["card", "glass", "liquid", "mist", "clear"];     // Solid, Frosted, Glass, Liquid Glass, Clear
 const TINTS = {glass: 58, liquid: 0};       // % of the theme's own white or black over it, until it is set
 const WORDS = {
-    en: {lumi: "Open with Lumi", folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
+    en: {write: "Click to write", copy: "Duplicate", lumi: "Open with Lumi", folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
          sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
-    vi: {lumi: "Mở với Lumi", folder: "Mở thư mục chứa ảnh", wallpaper: "Đặt làm hình nền", choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", fetching: "Đang tải album…",
+    vi: {write: "Bấm để viết", copy: "Nhân bản", lumi: "Mở với Lumi", folder: "Mở thư mục chứa ảnh", wallpaper: "Đặt làm hình nền", choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", fetching: "Đang tải album…",
          sky: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"]},
-    ja: {lumi: "Lumi で開く", folder: "フォルダーで表示", wallpaper: "壁紙に設定", choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", fetching: "アルバムを取得中…",
+    ja: {write: "クリックして入力", copy: "複製", lumi: "Lumi で開く", folder: "フォルダーで表示", wallpaper: "壁紙に設定", choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", fetching: "アルバムを取得中…",
          sky: ["快晴", "晴れ時々曇り", "曇り", "霧", "霧雨", "雨", "雪", "雷雨"]},
-    zh: {lumi: "用 Lumi 打开", folder: "在文件夹中显示", wallpaper: "设为壁纸", choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", fetching: "正在获取相册…",
+    zh: {write: "点击书写", copy: "复制一份", lumi: "用 Lumi 打开", folder: "在文件夹中显示", wallpaper: "设为壁纸", choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", fetching: "正在获取相册…",
          sky: ["晴", "多云", "阴", "雾", "毛毛雨", "雨", "雪", "雷雨"]},
-    ko: {lumi: "Lumi로 열기", folder: "폴더에서 보기", wallpaper: "배경화면으로 설정", choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", fetching: "앨범 가져오는 중…",
+    ko: {write: "클릭하여 입력", copy: "복제", lumi: "Lumi로 열기", folder: "폴더에서 보기", wallpaper: "배경화면으로 설정", choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", fetching: "앨범 가져오는 중…",
          sky: ["맑음", "구름 조금", "흐림", "안개", "이슬비", "비", "눈", "뇌우"]},
 };
 
@@ -337,8 +338,8 @@ class MacMintDesklet extends Desklet.Desklet {
         this.id = String(id);
         noteVersion(metadata.path);
         this.setHeader("MacMint");
-        this.timer = this.pending = this.look_timer = this.live = 0;
-        this.resizing = null;
+        this.timer = this.pending = this.look_timer = this.live = this.saving = this.halves = 0;
+        this.resizing = this.editing = this.copier = null;
         this.signals = [];
         this.monitors = [];
         for (let path of [STORE, GLib.build_filenamev([CONF, "config.json"]),
@@ -397,7 +398,11 @@ class MacMintDesklet extends Desklet.Desklet {
                 asWallpaper(this.files[this.at]);
         });
         this._menu.addMenuItem(wall);
+        let copy = new PopupMenu.PopupMenuItem(words().copy);
+        copy.connect("activate", () => this.copy());
+        this._menu.addMenuItem(copy);
         this.watch(this._menu, "open-state-changed", () => {
+            copy.actor.visible = this.type === "note";
             open.actor.visible = folder.actor.visible = wall.actor.visible = this.type === "photo";
             if (first)
                 first.actor.visible = this.type === "photo";
@@ -419,6 +424,18 @@ class MacMintDesklet extends Desklet.Desklet {
                 this.align();
                 return GLib.SOURCE_REMOVE;
             }));
+    }
+
+    // Cinnamon hands presses only to the desklets it knew when the pointer last came onto the desktop. One that is let go
+    // there, out of Settings, would not feel the pointer until that had been over a window.
+    on_desklet_added_to_desktop() {
+        if (DeskletManager.mouseTrackEnabled)
+            this._trackMouse();
+        if (FRESH.delete(this.id))
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {       // the last word written in the first one may still be on its way
+                this.write(true);
+                return GLib.SOURCE_REMOVE;
+            });
     }
 
     edge() {
@@ -481,10 +498,13 @@ class MacMintDesklet extends Desklet.Desklet {
     on_desklet_removed() {
         this.gone = true;
         ALL.delete(this);
-        for (let name of ["timer", "pending", "look_timer", "look_every"])
+        if (this.editing && global.stage_input_mode === Cinnamon.StageInputMode.FOCUSED)
+            global.set_stage_input_mode(Cinnamon.StageInputMode.NORMAL);
+        this.editing = null;
+        for (let name of ["timer", "pending", "look_timer", "look_every", "saving", "halves"])
             if (this[name])
                 GLib.source_remove(this[name]);
-        this.timer = this.pending = this.look_timer = this.look_every = 0;
+        this.timer = this.pending = this.look_timer = this.look_every = this.saving = this.halves = 0;
         if (this.resizing)
             this.resizing.stop();
         this.resizing = null;
@@ -639,11 +659,12 @@ class MacMintDesklet extends Desklet.Desklet {
 
     // soft: the same card at another size - what stood on it gives way to the new without a blink
     build(soft) {
-        if (this.resizing) {            // news in the middle of a drag waits for its end
+        if (this.resizing || this.editing) {        // news in the middle of a drag, or of writing, waits for its end
             this.missed = true;
             return;
         }
         this.missed = false;
+        this.copier = null;
         let old = soft && this.holder, before = this.k;
         if (old)
             this.root.remove_child(old);
@@ -719,6 +740,10 @@ class MacMintDesklet extends Desklet.Desklet {
         this.back.set_size(w + 2 * m, h + 2 * m);
         this.back.queue_repaint();
         this.sizePane(this.corner());
+        if (this.copier) {
+            this.copier.set_size(this.px(26), this.px(26));
+            this.copier.set_position(m + w - this.px(26 + 8), m + this.px(8));
+        }
         for (let [way, grip] of Object.entries(this.grips)) {
             let [left, right, top, bottom] = [..."lrtb"].map(one => way.includes(one));
             if (way.length === 2) {
@@ -881,6 +906,7 @@ class MacMintDesklet extends Desklet.Desklet {
     drag(way) {
         if (this.resizing)
             return;
+        this.written();
         let [x0, y0] = global.get_pointer(), [ax, ay] = this.actor.get_position();
         let start = this.k, width = this.px(this.w), height = this.px(this.h), k = start;
         let me = this.rect(), others = this.others(), near = 14 * this.s, gap = Math.round(GAP * this.s);
@@ -1396,11 +1422,14 @@ class MacMintDesklet extends Desklet.Desklet {
         return this.o.framed === false ? 0 : Math.max(0, Math.min(40, Number.isFinite(this.o.border) ? this.o.border : 0));
     }
 
-    // a click on a picture frame shows another picture (moving it or resizing it is not a click)
+    // a click on a picture frame shows another picture, one on a note writes in it (moving or resizing is not a click)
     on_desklet_clicked(event) {
-        if (this.type === "photo" && this.nextPicture && !this.resizing && GLib.get_monotonic_time() - (this.resized || 0) > 400000 &&
-            event.get_button() === 1)
+        if (this.resizing || GLib.get_monotonic_time() - (this.resized || 0) <= 400000 || event.get_button() !== 1)
+            return;
+        if (this.type === "photo" && this.nextPicture)
             this.nextPicture();
+        else if (this.type === "note")
+            this.write();
     }
 
     mediaFace() {
@@ -1561,16 +1590,156 @@ class MacMintDesklet extends Desklet.Desklet {
     noteFace() {
         let line = new St.BoxLayout({style: `padding: ${this.css(4)}px ${this.css(22)}px; spacing: ${this.css(14)}px;`});
         line.add_child(new St.Widget({width: this.px(4), style: `background-color: ${this.c.accent}; border-radius: ${this.css(3)}px;`}));
-        let label = this.text(this.o.text || "✎", 19, this.ink);
+        let label = this.text(this.o.text || "✎  " + words().write, 19, this.o.text ? this.ink : this.faint);
         label.x_align = Clutter.ActorAlign.START;
         label.clutter_text.line_wrap = true;
+        label.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
         label.clutter_text.ellipsize = 0;
         label.width = this.px(this.w - 66);
         line.add_child(label);
         this.box.add_child(line);
-        // the card is as tall as the words need
-        let tall = label.clutter_text.get_preferred_height(label.width)[1] / (this.k * this.s);
+        this.line = line;
+        this.words = label;
+        let image = new St.Icon({icon_name: "edit-copy-symbolic", icon_type: St.IconType.SYMBOLIC, icon_size: Math.round(15 * this.k),
+                                 style: `color: ${rgba(this.ink, 0.8)};`});
+        let copier = this.copier = new St.Button({child: image, reactive: true, opacity: 0});
+        copier.connect("clicked", () => this.copy());
+        this.root.add_child(copier);
+        this.root.connect("notify::hover", () => copier.ease({opacity: this.root.hover ? 255 : 0, duration: 120,
+                                                              mode: Clutter.AnimationMode.EASE_OUT_QUAD}));
+        copier.opacity = this.root.hover ? 255 : 0;
+        this.asTall(label);
+    }
+
+    // the card is as tall as the words need
+    asTall(label) {
+        let tall = label.clutter_text.get_preferred_height(this.px(this.w - 66))[1] / (this.k * this.s);
         this.fit(this.w, Math.max(96, Math.ceil(tall) + 48));
+    }
+
+    // Writing in the note where it is. The keyboard goes to Cinnamon until a window is clicked, or Escape.
+    write(all) {
+        if (this.type !== "note" || this.editing || this.resizing || this.gone || !this.words)
+            return;
+        let ink = rgba(this.ink, this.ink === this.faint ? this.faintness : 1), entry = this.editing = new St.Entry({text: this.o.text || "", can_focus: true, x_align: Clutter.ActorAlign.START,
+            style: `font-size: ${(19 * this.k).toFixed(1)}px; color: ${ink}; caret-color: ${ink}; caret-size: ${Math.max(1, Math.round(2 * this.s))}px;` +
+                   ` selected-color: ${ink}; selection-background-color: ${rgba(this.accent, 0.4)}; background-color: transparent;` +
+                   " background-gradient-direction: none; border: none; border-image: none; box-shadow: none; border-radius: 0;" +
+                   " padding: 0; margin: 0; min-height: 0; width: auto;" + this.shade});
+        let text = entry.clutter_text;
+        text.single_line_mode = text.activatable = false;
+        text.line_wrap = true;
+        text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+        text.ellipsize = 0;
+        text.max_length = 2000;
+        entry.width = this.px(this.w - 66);
+        this.line.replace_child(this.words, entry);
+        this.words.destroy();
+        this.words = entry;
+        this.asTall(entry);
+        text.connect("text-changed", () => {
+            this.asTall(entry);
+            if (!this.saving)
+                this.saving = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
+                    this.saving = 0;
+                    this.saveWords();
+                    return GLib.SOURCE_REMOVE;
+                });
+        });
+        text.connect("key-press-event", (actor, event) => {
+            if (event.get_key_symbol() !== Clutter.KEY_Escape)
+                return Clutter.EVENT_PROPAGATE;
+            this.written();
+            return Clutter.EVENT_STOP;
+        });
+        global.set_stage_input_mode(Cinnamon.StageInputMode.FOCUSED);
+        text.grab_key_focus();
+        text.set_selection(all ? 0 : -1, -1);
+        this.half = null;
+        this.halves = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 80, () => {      // nothing tells when an unfinished word changes
+            if (global.stage.get_key_focus() === text) {
+                let ready = entry.get_text(), whole = this.wholeText();
+                this.half = whole === ready ? null : [ready, whole];
+            }
+            return GLib.SOURCE_CONTINUE;
+        });
+        text.connect("key-focus-out", () => {
+            let whole = this.wholeText();
+            if (this.half && this.half[0] === whole)        // the unfinished word has been dropped already
+                whole = this.half[1];
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                if (this.editing === entry && global.stage.get_key_focus() !== text)
+                    this.written(whole);
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+    }
+
+    // what has been written, with the word an input method (Unikey, Pinyin...) has not handed over yet
+    wholeText() {
+        let text = this.editing.get_text(), im = Main.inputMethod, word = im && im._preeditVisible && im._preeditStr;
+        if (!word || global.stage.get_key_focus() !== this.editing.clutter_text)
+            return text;
+        let letters = [...text], at = this.editing.clutter_text.cursor_position;
+        letters.splice(at < 0 ? letters.length : at, 0, word);
+        return letters.join("");
+    }
+
+    saveWords(whole) {
+        let text = this.editing ? whole === undefined ? this.editing.get_text() : whole : null;
+        if (text === null || text === (this.options().text || ""))
+            return;
+        this.keep({text: text});
+    }
+
+    written(whole) {
+        if (!this.editing)
+            return;
+        if (whole === undefined)
+            whole = this.wholeText();
+        for (let name of ["saving", "halves"])
+            if (this[name])
+                GLib.source_remove(this[name]);
+        this.saving = this.halves = 0;
+        this.saveWords(whole);
+        let text = this.editing.clutter_text;
+        this.editing = null;
+        if (global.stage.get_key_focus() === text)
+            global.stage.set_key_focus(null);
+        if (global.stage_input_mode === Cinnamon.StageInputMode.FOCUSED)
+            global.set_stage_input_mode(Cinnamon.StageInputMode.NORMAL);
+        this.build();
+    }
+
+    // another note like this one, beside it, ready to be written in
+    copy() {
+        if (this.gone || this.resizing)
+            return;
+        this.written();
+        let list = global.settings.get_strv("enabled-desklets"), used = list.map(entry => Number(entry.split(":")[1]) + 1);
+        let id = Math.max(global.settings.get_int("next-desklet-id"), ...used.filter(Number.isFinite)), [x, y] = this.beside();
+        let data = readJSON(STORE);
+        data.items = data.items || {};
+        data.items[id] = Object.assign({}, this.options());
+        GLib.file_set_contents(STORE, JSON.stringify(data));        // before Cinnamon builds it
+        FRESH.add(String(id));
+        global.settings.set_int("next-desklet-id", id + 1);
+        global.settings.set_strv("enabled-desklets", list.concat([this.metadata.uuid, id, x, y].join(":")));
+    }
+
+    // a free place next to this card: under it, right, left, over it, then further away
+    beside() {
+        let me = this.rect(), gap = Math.round(GAP * this.s), others = this.others();
+        let index = Main.layoutManager.findMonitorIndexForActor(this.actor);
+        let area = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(index);
+        for (let far = 1; far < 6; far++)
+            for (let [right, down] of [[0, far], [far, 0], [-far, 0], [0, -far]]) {
+                let dx = right * (me.w + gap), dy = down * (me.h + gap), x = me.x + dx, y = me.y + dy;
+                if (x >= area.x && y >= area.y && x + me.w <= area.x + area.width && y + me.h <= area.y + area.height &&
+                    !others.some(o => x < o.x + o.w && o.x < x + me.w && y < o.y + o.h && o.y < y + me.h))
+                    return [Math.round(this.actor.x + dx), Math.round(this.actor.y + dy)];
+            }
+        return [Math.round(this.actor.x + 2 * gap), Math.round(this.actor.y + 2 * gap)];
     }
 }
 

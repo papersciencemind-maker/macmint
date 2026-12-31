@@ -6599,3 +6599,9 @@ Theo thanh menu, chỉnh ở trang của nó
 メニューバーと一緒に、そのページで設定
 随菜单栏一起，在其页面设置
 메뉴 막대와 함께, 해당 페이지에서 설정
+
+Or click the note on the desktop and write there
+Hoặc bấm vào ghi chú trên desktop rồi viết ngay ở đó
+デスクトップのメモをクリックして直接書くこともできます
+也可以在桌面上点击便签直接书写
+또는 데스크톱의 메모를 클릭해 바로 쓸 수 있습니다

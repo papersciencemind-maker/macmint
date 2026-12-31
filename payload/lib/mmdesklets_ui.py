@@ -379,11 +379,35 @@ class DeskletsPage:
                     ident, corner=None if int(sc.get_value()) == usual else int(sc.get_value())))
                 rows.append(self.row("Corner size", level, "The same as MacMint until you change it"))
         elif kind == "note":
-            entry = Gtk.Entry(width_chars=32, max_length=400)
-            entry.set_text(item.get("text", ""))
-            entry.connect("changed", lambda w: self.desklet_set(ident, text=w.get_text()))
-            rows.append(self.row("Words", entry))
+            rows.append(self.row("Text", self.note_text(ident, item.get("text", "")),
+                                 "Or click the note on the desktop and write there"))
         self.card(holder, rows, advanced=more)
+
+    def note_text(self, ident, now):
+        """The words of a note, on several lines; what is written on the desktop meanwhile comes in here too."""
+        view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=8, right_margin=8, top_margin=6, bottom_margin=6, accepts_tab=False)
+        words = view.get_buffer()
+        words.set_text(now)
+        read = lambda: words.get_text(words.get_start_iter(), words.get_end_iter(), True)
+        coming = []
+
+        def changed(_words):
+            if not coming:
+                self.desklet_set(ident, text=read())
+
+        def outside(_m, _f, _g, event):
+            if event not in (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.RENAMED, Gio.FileMonitorEvent.MOVED_IN):
+                return
+            text = read_store().get(ident, {}).get("text", "")
+            if text != read() and not (view.has_focus() and self.is_active()):
+                coming.append(True); words.set_text(text); coming.clear()
+        words.connect("changed", changed)
+        watch = Gio.File.new_for_path(store_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        watch.connect("changed", outside)
+        view.connect("destroy", lambda *_: watch.cancel())
+        frame = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, shadow_type=Gtk.ShadowType.IN, width_request=300, height_request=76)
+        frame.add(view)
+        return frame
 
     # ---- where the weather is for
     def place_search(self, ident, now):

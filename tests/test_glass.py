@@ -11,4 +11,7 @@ assert len(texts) == 1, "the copies of glass.js differ: " + ", ".join(copies)
 line = re.search(r"var MIST = \{(.*?)\}", texts.pop()).group(1)
 assert {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", line)} == mmglass_ui.MIST
 assert mmglass_ui.clean({"blur": 300, "rim": "x", "other": 1}) == {**mmglass_ui.MIST, "blur": 100}
+# the extension draws what the app sent: asked again, "Apply to all" would put MacMint's saved look over it (1.133.0 did)
+service = open(os.path.join(HERE, "..", "payload", "extensions", "macmint-glass@macmint", "extension.js"), encoding="utf-8").read()
+assert re.search(r"o\.mist = Object\.assign\(\{\}, o\.mist, \{follow: false, seen: Number\.MAX_SAFE_INTEGER\}\)", service)
 print("ok")
