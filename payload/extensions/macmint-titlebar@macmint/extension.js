@@ -3,14 +3,18 @@
 // Whether a window has a title bar is for the window to say, in its Motif hints. So those are changed, from outside
 // (xprop), and what they were is noted on the window itself: whoever comes later - this extension after a restart of
 // Cinnamon, too - finds there what to put back. A window that never had a title bar is left alone.
+// On a screen without the menu bar's window buttons a maximized window keeps its title bar: there is nothing instead.
 const Meta = imports.gi.Meta;
 const Gio = imports.gi.Gio;
 const Mainloop = imports.mainloop;
+const Main = imports.ui.main;
+const AppletManager = imports.ui.appletManager;
 
 const HINTS = "_MOTIF_WM_HINTS";
 const NOTE = "_MACMINT_TITLE_BAR";          // the window's own hints; the one number 0 when it had none
 const KINDS = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
 const HAS_DECORATIONS = 2, BORDER = 2;      // flag: "decorations" counts; decorations: only a border
+const BUTTONS = "macmint-menubar@macmint";   // the applet that has them, or the title, in the bar
 const EVERYTHING = [2, 0, 1, 0, 0];         // for a window that had no hints: Cinnamon does not notice them being removed
 
 function xprop(id, args, done) {
@@ -48,6 +52,12 @@ function numbers(out, name) {
     return line ? line.split(" = ")[1].split(",").map(n => Number(n.trim())) : null;
 }
 
+// Are the window buttons of this screen in a bar? With none of them anywhere it is as with one screen: the user wants it so
+function hasButtons(monitor) {
+    let places = (AppletManager.getRunningInstancesForUuid(BUTTONS) || []).filter(a => a && a.panel && a.role !== "title").map(a => a.panel.monitorIndex);
+    return Main.layoutManager.monitors.length < 2 || !places.length || places.includes(monitor);
+}
+
 function windowId(win) {
     let found = /^0x[0-9a-f]+/i.exec(win.get_description() || "");      // none for a Wayland window
     return found ? found[0] : null;
@@ -69,6 +79,12 @@ class TitleBars {
                 moved.forEach(win => this.follow(win));
             }),
         ];
+        // another screen: for the window, or for the bar
+        this.signals.push(global.display.connect("window-entered-monitor", (d, index, win) => this.later(50, () => this.follow(win))));
+        let all = () => [...this.windows.keys()].forEach(win => this.follow(win)), soon = () => this.later(1500, all);
+        this.moves = [[Main.layoutManager, Main.layoutManager.connect("monitors-changed", soon)]]
+            .concat(["enabled-applets", "panels-enabled"].map(key => [global.settings, global.settings.connect("changed::" + key, soon)]));
+        this.later(4000, all);              // the applets are there by then
         // the extension that did this before may just be giving title bars back
         this.later(500, () => global.get_window_actors().forEach(actor => this.watch(actor.meta_window)));
     }
@@ -110,7 +126,8 @@ class TitleBars {
         let state = this.windows.get(win);
         if (!state || state.busy)
             return;
-        let hide = win.get_maximized() === (Meta.MaximizeFlags.HORIZONTAL | Meta.MaximizeFlags.VERTICAL);
+        let hide = win.get_maximized() === (Meta.MaximizeFlags.HORIZONTAL | Meta.MaximizeFlags.VERTICAL) &&
+            hasButtons(win.get_monitor());
         if (hide === state.hidden)
             return;
         if (hide && !win.decorated)
@@ -142,6 +159,7 @@ class TitleBars {
 
     destroy() {
         this.signals.forEach(signal => global.display.disconnect(signal));
+        this.moves.forEach(([on, signal]) => on.disconnect(signal));
         this.timers.forEach(timer => Mainloop.source_remove(timer));
         this.windows.forEach((state, win) => {
             state.signals.forEach(signal => win.disconnect(signal));

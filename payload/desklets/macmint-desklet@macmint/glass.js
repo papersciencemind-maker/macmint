@@ -469,18 +469,42 @@ var Pane = class {
     }
 };
 
+// the number of the screen a point is on, or nearest to
+function screenAt(x, y) {
+    let display = global.display, best = 0, least = Infinity;
+    for (let i = 0; i < display.get_n_monitors(); i++) {
+        let m = display.get_monitor_geometry(i);
+        let far = Math.max(m.x - x, x - m.x - m.width + 1, 0) + Math.max(m.y - y, y - m.y - m.height + 1, 0);
+        if (far < least)
+            [best, least] = [i, far];
+    }
+    return best;
+}
+
+// Cinnamon 6.8 can have a picture for every screen; each says which it is for, by the name of its plug or by number
+function listedFor(listed, screen) {
+    let manager = Meta.MonitorManager && Meta.MonitorManager.get && Meta.MonitorManager.get();
+    let mine = one => one.connector && manager && manager.get_monitor_for_connector ? manager.get_monitor_for_connector(one.connector) === screen
+                                                                                    : one.index === screen;
+    return listed.length > 1 && listed.find(mine) || listed[0] || {};
+}
+
 // how bright is the wallpaper under a rectangle of the screen (0..1), or null when it cannot be told
-let picture = null;         // [path, time written, pixbuf]
+let pictures = new Map();   // path -> [time written, pixbuf]
 function brightness(x, y, w, h) {
     try {
         let source = Gio.SettingsSchemaSource.get_default().lookup("org.cinnamon.desktop.background", true);
         if (!source)
             return null;
         let settings = new Gio.Settings({schema_id: "org.cinnamon.desktop.background"});
-        let option = settings.get_string("picture-options"), uri = "";
+        let option = settings.get_string("picture-options"), uri = "", screen = screenAt(x + w / 2, y + h / 2);
         if (source.has_key("picture-uri-list")) {          // Cinnamon 6.8
             let listed = settings.get_value("picture-uri-list").recursiveUnpack();
-            uri = listed.length ? String(listed[0]["picture-uri"] || listed[0].uri || "") : "";
+            let one = listedFor(listed, screen);
+            uri = String(one["picture-uri"] || one.uri || "");
+            option = one["picture-options"] || option;
+            if (source.has_key("background-mode") && settings.get_string("background-mode") === "spanned")
+                option = "spanned";
         }
         uri = uri || settings.get_string("picture-uri");
         if (option === "none" || !uri.startsWith("file://"))
@@ -488,10 +512,16 @@ function brightness(x, y, w, h) {
         let path = decodeURIComponent(uri.slice(7));
         let info = Gio.File.new_for_path(path).query_info("time::modified", Gio.FileQueryInfoFlags.NONE, null);
         let written = info.get_attribute_uint64("time::modified");
-        if (!picture || picture[0] !== path || picture[1] !== written)
-            picture = [path, written, GdkPixbuf.Pixbuf.new_from_file_at_size(path, 640, 640)];
-        let pb = picture[2], pw = pb.get_width(), ph = pb.get_height();
-        let monitor = global.display.get_monitor_geometry(global.display.get_primary_monitor());
+        let kept = pictures.get(path);
+        if (!kept || kept[0] !== written) {
+            if (pictures.size > 3)
+                pictures.clear();
+            pictures.set(path, kept = [written, GdkPixbuf.Pixbuf.new_from_file_at_size(path, 640, 640)]);
+        }
+        let pb = kept[1], pw = pb.get_width(), ph = pb.get_height();
+        let [all, high] = global.display.get_size(), monitor = {x: 0, y: 0, width: all, height: high};     // one picture across all screens
+        if (option !== "spanned")
+            monitor = global.display.get_monitor_geometry(screen);
         let k = option === "centered" ? 1 : option === "scaled" ? Math.min(monitor.width / pw, monitor.height / ph)
                                                                 : Math.max(monitor.width / pw, monitor.height / ph);
         let left = (monitor.width - pw * k) / 2, top = (monitor.height - ph * k) / 2;

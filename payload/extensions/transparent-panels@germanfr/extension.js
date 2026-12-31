@@ -345,7 +345,8 @@ MyExtension.prototype = {
 
 	// dark letters or light ones: what the wallpaper is like in the middle, where the Dashboard's island looks too
 	_mm_glass_light: function () {
-		let s = this._mm_isl, m = Main.layoutManager.primaryMonitor, scale = global.ui_scale || 1;
+		let s = this._mm_isl, scale = global.ui_scale || 1, screens = Main.layoutManager.monitors;
+		let m = s && s.bars.map(bar => screens[bar.panel.monitorIndex]).find(m => m) || Main.layoutManager.primaryMonitor;
 		if(!s || !s.glass || !m) return;
 		let light = Glass.brightness(m.x + m.width / 2 - 200, m.y, 400, 120 * scale);
 		s.dark = light === null ? this._mm_json(GLib.get_user_config_dir() + "/macmint/config.json").mode !== "light" : light < 0.45;

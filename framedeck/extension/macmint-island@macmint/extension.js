@@ -140,7 +140,7 @@ class Island extends Shell {
         this.viz = [];
         this.scale = global.ui_scale || 1;
         this.run = GLib.build_filenamev([GLib.get_user_runtime_dir(), "framedeck"]);
-        this.area = Main.layoutManager.primaryMonitor;
+        this.area = this.home();
         this.corners = this.readCorners();
         this.board = this.readBoard();
         this.playing = this.music = false;
@@ -185,6 +185,8 @@ class Island extends Shell {
             this.mood();
         }));
         this.watch(Main.layoutManager, "monitors-changed", soon("monitors", 300, () => this.rebuild()));
+        // the bar has gone to another screen
+        this.watch(global.settings, "changed::panels-enabled", soon("moved", 600, () => this.home() !== this.area && this.rebuild()));
         for (let view of [Main.overview, Main.expo])
             for (let signal of ["showing", "hidden"])
                 this.watch(view, signal, mood);
@@ -330,7 +332,7 @@ class Island extends Shell {
 
     rebuild() {
         this.unmake();
-        this.area = Main.layoutManager.primaryMonitor;
+        this.area = this.home();
         this.scale = global.ui_scale || 1;
         this.make();
     }
@@ -451,7 +453,7 @@ class Island extends Shell {
     }
 
     covered() {
-        return global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex);
+        return global.display.get_monitor_in_fullscreen(this.homeIndex());
     }
 
     over(a) {
@@ -527,7 +529,7 @@ class Island extends Shell {
     // -- what it shows
 
     window_() {
-        let w = global.display.focus_window, here = Main.layoutManager.primaryIndex;
+        let w = global.display.focus_window, here = this.homeIndex();
         let real = m => m && !m.minimized && m.showing_on_its_workspace() && m.get_monitor() === here && m.get_window_type() !== Meta.WindowType.DESKTOP &&
             m.get_window_type() !== Meta.WindowType.DOCK && m.get_window_type() <= 10;
         if (w && w.get_monitor() !== here)
@@ -560,8 +562,8 @@ class Island extends Shell {
         }
         let hidden = !!panel && (panel._hidden || !panel.actor.visible);
         let reach = m.y + (panel && !hidden ? panel.actor.height : 0);
-        let windows = global.workspace_manager.get_active_workspace().list_windows().filter(
-            one => !one.minimized && one.showing_on_its_workspace() && one.get_monitor() === Main.layoutManager.primaryIndex && [0, 3, 4].includes(one.get_window_type()));
+        let home = this.homeIndex(), windows = global.workspace_manager.get_active_workspace().list_windows().filter(
+            one => !one.minimized && one.showing_on_its_workspace() && one.get_monitor() === home && [0, 3, 4].includes(one.get_window_type()));
         let touched = windows.some(one => one.get_frame_rect().y <= reach + 1);
         // with the bar there it is part of it; without one it goes out of the way of a window, and comes when the pointer asks
         let bare = !!panel && !hidden && touched, tucked = (!panel || hidden) && windows.some(one => {

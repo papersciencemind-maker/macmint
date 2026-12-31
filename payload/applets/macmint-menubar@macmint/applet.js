@@ -36,6 +36,7 @@ class MenuBar extends Applet.TextIconApplet {
             this.rebuild()
             this.signals.connect(global.display, "notify::focus-window", this.onFocus, this)
             this.signals.connect(global.window_manager, "size-change", this.refresh, this)
+            this.signals.connect(global.display, "window-entered-monitor", this.refresh, this)      // a maximized window sent to another screen
             this.signals.connect(global.screen, "monitors-changed", this.refresh, this)
             this.signals.connect(global.settings, "changed::panel-edit-mode", this.onEditMode, this)
         } catch (e) { global.logError(e) }

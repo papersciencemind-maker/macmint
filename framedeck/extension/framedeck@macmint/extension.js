@@ -374,7 +374,7 @@ class Shell {
             if (!this.panel && !this.leaving)
                 this.showTitle(true);
             let top = this.panelAt(true);
-            let lost = top && !Main.overview.visible && !Main.expo.visible && !global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex) &&
+            let lost = top && !Main.overview.visible && !Main.expo.visible && !global.display.get_monitor_in_fullscreen(this.homeIndex()) &&
                        (!top.actor.visible || top.actor.opacity < 255);
             if (lost && !this.lost)
                 global.log(`framedeck: the top panel is not shown (visible ${top.actor.visible}, opacity ${top.actor.opacity})`);
@@ -459,6 +459,8 @@ class Shell {
             }
         });
         this.watch(Main.layoutManager, "monitors-changed", () => this.later("monitors", 300, () => this.rebuild()));
+        // the bar has gone to another screen
+        this.watch(global.settings, "changed::panels-enabled", () => this.later("moved", 600, () => this.home() !== this.area && this.rebuild()));
     }
 
     disable() {
@@ -690,7 +692,7 @@ class Shell {
     // nothing is listened to while the desktop cannot be seen
     watchVisualizer() {
         if (this.viz && this.viz.length) {
-            let primary = Main.layoutManager.primaryIndex;
+            let primary = this.homeIndex();
             let covered = global.display.get_monitor_in_fullscreen(primary) ||
                 global.workspace_manager.get_active_workspace().list_windows().some(
                     w => !w.minimized && w.showing_on_its_workspace() && w.get_monitor() === primary && w.maximized_horizontally && w.maximized_vertically);
@@ -957,10 +959,22 @@ class Shell {
         this.dressed.clear();
     }
 
-    // the panel on the primary screen's top (or bottom) side, if there is one
+    // the screen the menu bar is on: Cinnamon may have put it on another one than the main screen. No bar: the main screen
+    homeIndex() {
+        let screens = Main.layoutManager.monitors, main = Main.layoutManager.primaryIndex;
+        let bars = Main.panelManager.panels.filter(p => p && screens[p.monitorIndex] && p.actor.height > 0 &&
+            p.actor.y < screens[p.monitorIndex].y + screens[p.monitorIndex].height / 2).map(p => p.monitorIndex);
+        return !bars.length || bars.includes(main) ? main : bars[0];
+    }
+
+    home() {
+        return Main.layoutManager.monitors[this.homeIndex()];
+    }
+
+    // the panel on that screen's top (or bottom) side, if there is one
     panelAt(top) {
-        let m = Main.layoutManager.primaryMonitor;
-        return Main.panelManager.panels.find(p => p && p.monitorIndex === Main.layoutManager.primaryIndex &&
+        let index = this.homeIndex(), m = Main.layoutManager.monitors[index];
+        return Main.panelManager.panels.find(p => p && p.monitorIndex === index &&
                                              p.actor.height > 0 && (p.actor.y < m.y + m.height / 2) === top) || null;
     }
 
@@ -993,7 +1007,7 @@ class Shell {
         if (this.shadow)
             this.shadow.destroy();
         let shape = corner(this.corners.radius * this.scale, this.corners.squircle);
-        this.opening = {x: x, y: y, width: w, height: h, monitor: Main.layoutManager.primaryIndex};
+        this.opening = {x: x, y: y, width: w, height: h, monitor: this.homeIndex()};
         this.openings = [this.opening];
         this.shadow = new St.Widget({reactive: false});
         global.window_group.add_child(this.shadow);
@@ -1511,7 +1525,7 @@ class Shell {
 
     build() {
         let c = this.colors, s = this.scale;
-        let m = Main.layoutManager.primaryMonitor;
+        let m = this.home();
         this.area = m;
         let edge = EDGE * s;
         let [top, bottomSide] = this.thickness();
@@ -1605,7 +1619,7 @@ class Shell {
     buildOthers(shape, round) {
         if (!this.allScreens())
             return;
-        let c = this.colors, edge = EDGE * this.scale, primary = Main.layoutManager.primaryIndex;
+        let c = this.colors, edge = EDGE * this.scale, primary = this.homeIndex();
         let dockToo = readText(GLib.get_user_config_dir() + "/framedeck/dock").indexOf("all") >= 0 && this.dockHasTheEdge();
         Main.layoutManager.monitors.forEach((m, index) => {
             if (index === primary)
@@ -2377,11 +2391,11 @@ class Shell {
     // -- the workspaces: small pictures of them; a window is dragged from one to another, a name is clicked to change it
 
     spaceWindows(index) {
-        let space = global.workspace_manager.get_workspace_by_index(index);
+        let space = global.workspace_manager.get_workspace_by_index(index), home = this.homeIndex();
         return global.get_window_actors().filter(a => {
             let w = a.meta_window;
             return w && !w.minimized && !w.is_override_redirect() && [0, 3, 4].includes(w.get_window_type()) && !w.is_skip_taskbar() &&
-                w.get_monitor() === Main.layoutManager.primaryIndex && (w.is_on_all_workspaces() || w.get_workspace() === space);
+                w.get_monitor() === home && (w.is_on_all_workspaces() || w.get_workspace() === space);
         });
     }
 
