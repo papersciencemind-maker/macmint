@@ -1664,6 +1664,8 @@ class MacMintDesklet extends Desklet.Desklet {
             return GLib.SOURCE_CONTINUE;
         });
         text.connect("key-focus-out", () => {
+            if (this.editing !== entry)         // finished already
+                return;
             let whole = this.wholeText();
             if (this.half && this.half[0] === whole)        // the unfinished word has been dropped already
                 whole = this.half[1];
@@ -1686,7 +1688,7 @@ class MacMintDesklet extends Desklet.Desklet {
     }
 
     saveWords(whole) {
-        let text = this.editing ? whole === undefined ? this.editing.get_text() : whole : null;
+        let text = this.editing ? whole === undefined ? this.wholeText() : whole : null;
         if (text === null || text === (this.options().text || ""))
             return;
         this.keep({text: text});
