@@ -7038,11 +7038,11 @@ Viền kính quanh cửa sổ
 窗口周围的玻璃
 창을 두르는 유리
 
-Shown at once, no need to apply · a window that fills the screen has none
-Hiện ngay, không cần bấm áp dụng · cửa sổ phóng to hết màn hình thì không có viền
-適用を押さなくてもすぐ表示 · 画面いっぱいのウインドウには付きません
-立即显示，无需点应用 · 占满屏幕的窗口没有边框
-적용하지 않아도 바로 표시 · 화면을 가득 채운 창에는 없음
+Shown at once, no need to apply · tiled windows make room for it, a window that fills the screen has none
+Hiện ngay, không cần bấm áp dụng · cửa sổ chia màn hình tự chừa chỗ cho viền, cửa sổ phóng to hết màn hình thì không có viền
+適用を押さなくてもすぐ表示 · 並べたウインドウは枠の分だけ間を空け、画面いっぱいのウインドウには付きません
+立即显示，无需点应用 · 平铺的窗口会为边框留出空间，占满屏幕的窗口没有边框
+적용하지 않아도 바로 표시 · 나란히 놓은 창은 테두리만큼 간격을 두고, 화면을 가득 채운 창에는 없음
 
 Window in use
 Cửa sổ đang dùng

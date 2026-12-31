@@ -1567,7 +1567,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         look = Gtk.Button(label="Adjust…", valign=Gtk.Align.CENTER); look.get_style_context().add_class("mm-soft")
         look.connect("clicked", lambda *_: self.go("glass"))
         frame_rows = [self.row("Frame width", thick), self.row("Look of the glass", look, "On the Liquid Glass page, for everything that follows it")]
-        self.card(box, [self.row("Glass around windows", frames, "Shown at once, no need to apply · a window that fills the screen has none"), *frame_rows])
+        self.card(box, [self.row("Glass around windows", frames, "Shown at once, no need to apply · tiled windows make room for it, a window that fills the screen has none"), *frame_rows])
 
         def frame_changed(*_):
             mmglass_ui.set_window_glass(framed(), int(thick.get_value()))
