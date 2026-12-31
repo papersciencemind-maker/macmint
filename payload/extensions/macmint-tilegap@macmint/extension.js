@@ -395,6 +395,7 @@ class TileGap {
         let T = Meta.TileMode
         let boxes = [T.LEFT, T.RIGHT, T.ULC, T.LLC, T.URC, T.LRC, T.TOP, T.BOTTOM].map(m => this.box(m)).filter(b => b)
         for (let w of global.display.list_windows(0)) try {
+            if (w._mm_box && !w._mm_in) w._mm_box = null     // placed by an older version, before an upgrade
             if (w._mm_box || w.get_window_type() !== Meta.WindowType.NORMAL || w.get_maximized()) continue
             for (let box of boxes) for (let frame of [this.frame, 0]) {
                 if (w._mm_box) break
@@ -458,7 +459,7 @@ class TileGap {
                     if (w.minimized && !w._mm_box || w.get_window_type() !== Meta.WindowType.NORMAL) return
                     let tiled = this.box(w.tile_mode)
                     if (tiled && this.on) return this.place(w, tiled)
-                    if (!w._mm_box || !this.still(w)) return
+                    if (!w._mm_box || !w._mm_in || !this.still(w)) return
                     // each side moves by what its gap changed: a split dragged off the middle stays where it was dragged
                     let now = this.insets(w._mm_box, this.frame), d = now.map((v, i) => v - w._mm_in[i]), o = w._mm_rect
                     if (d.every(v => v === 0)) return
