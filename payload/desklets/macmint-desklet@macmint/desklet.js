@@ -3,6 +3,7 @@
 const Cairo = imports.cairo;
 const Cinnamon = imports.gi.Cinnamon;
 const Clutter = imports.gi.Clutter;
+const Cogl = imports.gi.Cogl;
 const Gdk = imports.gi.Gdk;
 const GdkPixbuf = imports.gi.GdkPixbuf;
 const Gio = imports.gi.Gio;
@@ -15,6 +16,7 @@ const PopupMenu = imports.ui.popupMenu;
 const Util = imports.misc.util;
 const DeskletManager = imports.ui.deskletManager;
 const Main = imports.ui.main;
+const Meta = imports.gi.Meta;
 const {getCurrentExtension} = imports.ui.extension;
 const Glass = getCurrentExtension ? getCurrentExtension().imports.glass : require("./glass");       // Cinnamon 6.8, 6.6
 
@@ -31,15 +33,15 @@ const GAP = 16, NEAR = 22;          // between cards set side by side; how close
 const LOOKS = ["card", "glass", "liquid", "mist", "clear"];     // Solid, Frosted, Glass, Liquid Glass, Clear
 const TINTS = {glass: 58, liquid: 0};       // % of the theme's own white or black over it, until it is set
 const WORDS = {
-    en: {write: "Click to write", copy: "Duplicate", lumi: "Open with Lumi", folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", fetching: "Fetching the album…",
+    en: {write: "Click to write", copy: "Duplicate", lumi: "Open with Lumi", folder: "Show in folder", wallpaper: "Set as wallpaper", choose: "Choose a place in MacMint Settings", feels: "Feels like", today: "Today", quiet: "Nothing playing", open: "Open this picture", play: "Open this video", fetching: "Fetching the album…",
          sky: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"]},
-    vi: {write: "Bấm để viết", copy: "Nhân bản", lumi: "Mở với Lumi", folder: "Mở thư mục chứa ảnh", wallpaper: "Đặt làm hình nền", choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", fetching: "Đang tải album…",
+    vi: {write: "Bấm để viết", copy: "Nhân bản", lumi: "Mở với Lumi", folder: "Mở thư mục chứa ảnh", wallpaper: "Đặt làm hình nền", choose: "Chọn nơi trong MacMint Settings", feels: "Cảm giác", today: "Nay", quiet: "Không có gì đang phát", open: "Mở ảnh này", play: "Mở video này", fetching: "Đang tải album…",
          sky: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"]},
-    ja: {write: "クリックして入力", copy: "複製", lumi: "Lumi で開く", folder: "フォルダーで表示", wallpaper: "壁紙に設定", choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", fetching: "アルバムを取得中…",
+    ja: {write: "クリックして入力", copy: "複製", lumi: "Lumi で開く", folder: "フォルダーで表示", wallpaper: "壁紙に設定", choose: "MacMint Settings で場所を選択", feels: "体感", today: "今日", quiet: "再生していません", open: "この写真を開く", play: "この動画を開く", fetching: "アルバムを取得中…",
          sky: ["快晴", "晴れ時々曇り", "曇り", "霧", "霧雨", "雨", "雪", "雷雨"]},
-    zh: {write: "点击书写", copy: "复制一份", lumi: "用 Lumi 打开", folder: "在文件夹中显示", wallpaper: "设为壁纸", choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", fetching: "正在获取相册…",
+    zh: {write: "点击书写", copy: "复制一份", lumi: "用 Lumi 打开", folder: "在文件夹中显示", wallpaper: "设为壁纸", choose: "请在 MacMint Settings 中选择地点", feels: "体感", today: "今天", quiet: "未在播放", open: "打开这张图片", play: "打开这个视频", fetching: "正在获取相册…",
          sky: ["晴", "多云", "阴", "雾", "毛毛雨", "雨", "雪", "雷雨"]},
-    ko: {write: "클릭하여 입력", copy: "복제", lumi: "Lumi로 열기", folder: "폴더에서 보기", wallpaper: "배경화면으로 설정", choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", fetching: "앨범 가져오는 중…",
+    ko: {write: "클릭하여 입력", copy: "복제", lumi: "Lumi로 열기", folder: "폴더에서 보기", wallpaper: "배경화면으로 설정", choose: "MacMint Settings에서 위치를 선택하세요", feels: "체감", today: "오늘", quiet: "재생 중인 항목 없음", open: "이 사진 열기", play: "이 동영상 열기", fetching: "앨범 가져오는 중…",
          sky: ["맑음", "구름 조금", "흐림", "안개", "이슬비", "비", "눈", "뇌우"]},
 };
 
@@ -176,6 +178,102 @@ function asWallpaper(path) {
         Gio.SubprocessFlags.NONE);
 }
 
+const VIDEO = /\.(mp4|webm|mkv|mov|m4v|avi|ogv)$/i;
+
+// A video for a picture frame. Another program (macmint-livewall --film) plays it, without sound, into a file in memory;
+// here its pictures only go on the screen, so a video that cannot be read does no harm. `image` is what an actor shows.
+// told: {size(w, h), first(), end(), fail()}
+class Film {
+    constructor(path, area, once, start, told) {
+        this.path = path;
+        this.area = area;
+        this.told = told;
+        this.at = start;                // how far it is, in milliseconds
+        this.shown = this.over = this.resting = false;
+        this.once = once;
+        this.image = new Clutter.Image();
+        this.off = new Gio.Cancellable();
+        let file = `${GLib.get_user_runtime_dir()}/macmint-film-${GLib.uuid_string_random()}`;
+        this.player = Gio.Subprocess.new(["macmint-livewall", "--film", path, file, String(Math.round(area)), once ? "once" : "loop", String(Math.round(start))],
+                                         Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        this.orders = this.player.get_stdin_pipe();
+        let lines = new Gio.DataInputStream({base_stream: this.player.get_stdout_pipe()});
+        let read = () => lines.read_line_async(GLib.PRIORITY_DEFAULT, this.off, (stream, result) => {
+            let line;
+            try {
+                line = stream.read_line_finish_utf8(result)[0];
+            } catch (e) {               // stopped
+                return;
+            }
+            if (this.off.is_cancelled())
+                return;
+            if (line === null) {
+                this.over = true;
+                this.ended ? told.end() : told.fail();
+                return;
+            }
+            try {
+                this.hear(line, file);
+            } catch (e) {
+                global.logError(e);
+                this.stop();
+                told.fail();
+                return;
+            }
+            read();
+        });
+        read();
+    }
+
+    hear(line, file) {
+        let [word, a, b] = line.split(" ");
+        if (word === "size") {
+            [this.w, this.h] = [Number(a), Number(b)];
+            let step = this.w * this.h * 4, all = GLib.MappedFile.new(file, false).get_bytes();
+            this.slots = [0, 1].map(i => 16 + i * step).map(at =>       // Cinnamon 6.6, 6.8
+                all.new_from_bytes ? all.new_from_bytes(at, step) : GLib.Bytes.new_from_bytes(all, at, step));
+            Gio.File.new_for_path(file).delete(null);           // both of us have it; nothing is left behind
+            this.told.size(this.w, this.h);
+        } else if (word === "end") {
+            this.ended = true;
+        } else {
+            this.at = Number(a);
+            this.image.set_bytes(this.slots[Number(word) % 2], Cogl.PixelFormat.BGRA_8888, this.w, this.h, this.w * 4);
+            if (!this.shown) {
+                this.shown = true;
+                this.told.first();
+            }
+        }
+    }
+
+    order(word) {
+        try {
+            if (!this.over && !this.off.is_cancelled())
+                this.orders.write_all(word + "\n", null);
+        } catch (e) {                   // it has just ended
+        }
+    }
+
+    rest(on) {
+        if (on !== this.resting)
+            this.order(on ? "pause" : "play");
+        this.resting = on;
+    }
+
+    again(once) {
+        if (once !== this.once)
+            this.order(once ? "once" : "loop");
+        this.once = once;
+    }
+
+    stop() {
+        this.off.cancel();
+        if (!this.over)
+            this.player.send_signal(15);        // it clears away its file
+        this.over = true;
+    }
+}
+
 function albumFolder(link) {
     if (GLib.get_monotonic_time() - (asked.get(link) || -1e12) > 600e6) {
         asked.set(link, GLib.get_monotonic_time());
@@ -188,7 +286,7 @@ function albumFolder(link) {
                                  GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, link, -1)]);
 }
 
-function pictures(source) {
+function pictures(source, videos) {
     let files = [];
     let look = (folder, deeper) => {
         try {
@@ -200,7 +298,7 @@ function pictures(source) {
                 if (info.get_file_type() === Gio.FileType.DIRECTORY) {
                     if (deeper)
                         look(folder.get_child(name), false);
-                } else if (/\.(jpe?g|png|webp|bmp)$/i.test(name)) {
+                } else if (/\.(jpe?g|png|webp|bmp)$/i.test(name) || videos && VIDEO.test(name)) {
                     files.push(folder.get_child(name).get_path());
                 }
             }
@@ -394,7 +492,9 @@ class MacMintDesklet extends Desklet.Desklet {
         this._menu.addMenuItem(folder);
         let wall = new PopupMenu.PopupMenuItem(words().wallpaper);
         wall.connect("activate", () => {
-            if (this.files && this.files.length)
+            if (this.files && this.files.length && VIDEO.test(this.files[this.at]))
+                Util.spawn(["macmint-livewall", "--set", this.files[this.at]]);
+            else if (this.files && this.files.length)
                 asWallpaper(this.files[this.at]);
         });
         this._menu.addMenuItem(wall);
@@ -404,8 +504,10 @@ class MacMintDesklet extends Desklet.Desklet {
         this.watch(this._menu, "open-state-changed", () => {
             copy.actor.visible = this.type === "note";
             open.actor.visible = folder.actor.visible = wall.actor.visible = this.type === "photo";
+            let video = this.type === "photo" && this.files && this.files.length > 0 && VIDEO.test(this.files[this.at]);
+            open.label.set_text(video ? words().play || words().open : words().open);
             if (first)
-                first.actor.visible = this.type === "photo";
+                first.actor.visible = this.type === "photo" && !video;
         });
         ALL.add(this);
         this.rest = new Glass.Rest(another => {
@@ -514,6 +616,7 @@ class MacMintDesklet extends Desklet.Desklet {
             monitor.cancel();
         this.rest.end();
         this.dropPane();
+        this.dropFilm();
     }
 
     // several files change at once: build once, and only if something that shows has changed. What only needs painting
@@ -555,7 +658,7 @@ class MacMintDesklet extends Desklet.Desklet {
             this.reglass();
             return true;
         }
-        if (this.type !== "photo" || !this.art || !this.shot)
+        if (this.type !== "photo" || !this.art && !this.film || !this.shot)
             return false;
         let o = this.options(), c = theme();
         let rest = (options, look) => {
@@ -628,7 +731,8 @@ class MacMintDesklet extends Desklet.Desklet {
             this.onDark = this.darkBehind();
         this.pane.actor.set_position(this.edge(), this.edge());
         this.pane.shape({w: this.px(this.w), h: this.px(this.h), corner: r * (this.c.squircle ? 1.5 : 1), squircle: this.c.squircle,
-                         unit: this.k * this.s, tint: this.tint, shade: this.shadeOf(), dark: this.onDark, mist: this.o.mist});
+                         unit: this.k * this.s, tint: this.tint, shade: this.shadeOf(), dark: this.onDark, mist: this.o.mist,
+                         hollow: this.glassFrame() ? this.px(this.border() + 8) : 0});      // the picture lies over the rest
     }
 
     // a picture with a frame of Liquid Glass round it (while that rests it has a plain one)
@@ -719,6 +823,8 @@ class MacMintDesklet extends Desklet.Desklet {
             this.look = "card";
         this.tint = Math.max(0, Math.min(100, Number.isFinite(o.tint) ? o.tint : TINTS[this.look] || 0)) / 100;
         this.art = null;
+        if (this.type !== "photo")
+            this.dropFilm();
 
         let look = this.look === "card" || this.type === "photo" ? null : this.darkBehind();
         this.onDark = look;
@@ -769,6 +875,7 @@ class MacMintDesklet extends Desklet.Desklet {
         this.back.set_size(w + 2 * m, h + 2 * m);
         this.back.queue_repaint();
         this.sizePane(this.corner());
+        this.sizeFilm();
         if (this.copier) {
             this.copier.set_size(this.px(26), this.px(26));
             this.copier.set_position(m + w - this.px(26 + 8), m + this.px(8));
@@ -826,7 +933,7 @@ class MacMintDesklet extends Desklet.Desklet {
             }
             cr.restore();
         }
-        if (this.type === "photo" && this.art) {
+        if (this.type === "photo" && (this.art || this.film)) {
             let b = this.px(this.border()), inner = Math.max(0, r - b);
             if (b > 0) {
                 inner = r ? Math.max(this.px(6), r - b) : 0;
@@ -842,6 +949,10 @@ class MacMintDesklet extends Desklet.Desklet {
                     outline(0);
                     cr.fill();
                 }
+            }
+            if (!this.art) {                // a video lies over this, see mountFilm()
+                cr.$dispose();
+                return;
             }
             cr.save();
             shapePath(cr, m + b, m + b, w - 2 * b, h - 2 * b, inner, c.squircle);
@@ -1379,17 +1490,31 @@ class MacMintDesklet extends Desklet.Desklet {
         if (link)
             source = albumFolder(link);
         // a change of frame or size builds the card anew: the picture on show stays
-        if (source !== this.source) {
+        let videos = this.o.videos !== false, auto = this.o.auto !== false, pick = this.o.pick;
+        if (source !== this.source || videos !== this.videos) {
+            let showing = source === this.source && this.files.length ? this.files[this.at] : null;
             this.source = source;
-            this.files = pictures(source);
-            this.at = Math.floor(Math.random() * this.files.length);
+            this.videos = videos;
+            this.files = pictures(source, videos);
+            this.at = this.files.indexOf(showing);
+            if (this.at < 0)
+                this.at = Math.floor(Math.random() * this.files.length);
+        }
+        // it does not change by itself: the one chosen in Settings or by clicking, else the one that is there now
+        if (!auto && pick && GLib.file_test(pick, GLib.FileTest.EXISTS)) {
+            if (!this.files.includes(pick))
+                this.files.push(pick);
+            this.at = this.files.indexOf(pick);
+        } else if (!auto && this.files.length) {
+            this.stay();
         }
         if (!this.files.length) {
+            this.dropFilm();
             this.box.add_child(this.text("🖼", 54, this.ink));
             if (link) {             // the first fetch is on its way: look again shortly
                 this.box.add_child(this.text(words().fetching, 13, this.faint));
                 this.every(5, () => {
-                    if (pictures(source).length) {
+                    if (pictures(source, videos).length) {
                         this.source = null;
                         this.build();
                     }
@@ -1398,15 +1523,70 @@ class MacMintDesklet extends Desklet.Desklet {
             return;
         }
         let back = this.back, wanted = 0;
-        let load = () => {
+        // much the same area for a wide picture and a tall one
+        let shape = aspect => [Math.round(Math.sqrt(340 * 240 * aspect)), Math.round(Math.sqrt(340 * 240 / aspect))];
+        let play = path => {
+            let area = Math.min(1300000, 340 * 240 * (this.k * this.s) ** 2), once = auto && this.files.length > 1, now = this.film;
+            if (this.coming && this.coming.path === path && this.coming.area === area)
+                return this.coming.again(once);
+            if (this.coming)
+                this.coming.stop();
+            this.coming = null;
+            let same = now && now.path === path && !now.over;
+            if (same) {
+                now.again(once);
+                if (area < now.area * 1.3 && area > now.area * 0.4)     // drawn a little larger or smaller, it is still good
+                    return;
+            }
+            let ours = () => !this.gone && (this.coming === film || this.film === film);
+            let film = new Film(path, area, once, same ? now.at : 0, {
+                size: (w, h) => film.shot = shape(w / h),
+                first: () => {
+                    if (!ours())
+                        return;
+                    this.coming = null;
+                    this.dropFilm();                // the picture before it stayed until now
+                    this.film = film;
+                    this.art = this.kept = null;
+                    this.shot = film.shot;
+                    this.mountFilm();
+                    this.fit(this.shot[0] + 2 * this.border(), this.shot[1] + 2 * this.border());
+                },
+                end: () => ours() && this.nextPicture(),
+                fail: () => {                       // not one that can be played here
+                    if (!ours())
+                        return;
+                    let shown = this.film === film;
+                    this.coming = null;
+                    this.files = this.files.filter(one => one !== path);
+                    this.at = Math.floor(Math.random() * this.files.length);
+                    if (!this.files.length)
+                        this.build();
+                    else if (auto || !shown)
+                        this.load();
+                },
+            });
+            this.coming = film;
+        };
+        // it is asked for by its name: a video goes on while the card is built anew
+        let load = this.load = () => {
             let path = this.files[this.at], mine = ++wanted;
+            if (VIDEO.test(path)) {
+                if (this.timer)                     // it is shown to its end, however long that takes
+                    GLib.source_remove(this.timer);
+                this.timer = 0;
+                play(path);
+                return;
+            }
+            if (this.coming)
+                this.coming.stop();
+            this.coming = null;
             let [format, fw, fh] = GdkPixbuf.Pixbuf.get_file_info(path);
             if (!format || !fw || !fh)
                 return;
             let turned = turnedSideways(path), aspect = turned ? fh / fw : fw / fh;
             aspect = Math.max(0.5, Math.min(2.4, aspect));
-            // much the same area for a wide picture and a tall one
-            let area = 340 * 240, width = Math.round(Math.sqrt(area * aspect)), height = Math.round(Math.sqrt(area / aspect));
+            let [width, height] = shape(aspect);
             let scale = Math.max(this.px(width) / (turned ? fh : fw), this.px(height) / (turned ? fw : fh));
             Gio.File.new_for_path(path).read_async(GLib.PRIORITY_DEFAULT, null, (file, result) => {
                 let stream;
@@ -1419,6 +1599,7 @@ class MacMintDesklet extends Desklet.Desklet {
                     try {
                         let pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(done);
                         if (mine === wanted && back === this.back && !this.gone) {
+                            this.dropFilm();
                             this.art = pixbuf.apply_embedded_orientation() || pixbuf;
                             this.shot = [width, height];
                             this.kept = {path: path, art: this.art, shot: this.shot};
@@ -1436,27 +1617,115 @@ class MacMintDesklet extends Desklet.Desklet {
         this.nextPicture = () => {
             if (link) {             // the album may have gained or lost pictures
                 albumFolder(link);
-                let showing = this.files[this.at], now = pictures(source);
+                let showing = this.files[this.at], now = pictures(source, videos);
                 if (now.length) {
                     this.files = now;
                     this.at = Math.max(0, now.indexOf(showing));
                 }
             }
-            if (this.files.length < 2)
+            if (this.files.length < 2) {
+                if (this.film && this.film.over)
+                    load();
                 return;
+            }
             this.at = (this.at + 1 + Math.floor(Math.random() * (this.files.length - 1))) % this.files.length;
-            load();
+            if (this.o.auto === false)
+                this.stay();
             turns();
+            load();
         };
-        let turns = () => this.every(Math.max(1, this.o.minutes || 10) * 60, this.nextPicture);
+        let turns = () => auto && this.every(Math.max(1, this.o.minutes || 10) * 60, this.nextPicture);
         // built anew (another size, another theme): the picture on show stays up while it is read again
         if (this.kept && this.kept.path === this.files[this.at]) {
             this.art = this.kept.art;
             this.shot = this.kept.shot;
             this.fit(this.shot[0] + 2 * this.border(), this.shot[1] + 2 * this.border());
+        } else if (this.film) {
+            this.shot = this.film.shot;
+            this.mountFilm();
+            this.fit(this.shot[0] + 2 * this.border(), this.shot[1] + 2 * this.border());
         }
-        load();
         turns();
+        load();
+    }
+
+    // the picture on show is the one that stays, after a new start too
+    stay() {
+        this.keep({pick: this.files[this.at]});
+        this.o = this.options();
+        this.built = JSON.stringify([this.o, theme()]);
+    }
+
+    // ---- a video in the frame
+    mountFilm() {
+        if (this.screen)
+            this.screen.destroy();
+        this.screen = new Clutter.Actor({content: this.film.image});
+        this.screen.set_clip_to_allocation(true);       // for its effect
+        this.round = Glass.rounded();
+        if (this.round)
+            this.screen.add_effect(this.round);
+        this.root.insert_child_above(this.screen, this.back);
+        let mine = this.screen;
+        mine.connect("destroy", () => {
+            if (this.screen === mine)
+                this.screen = this.round = null;
+        });
+        this.sizeFilm();
+        this.back.queue_repaint();
+        if (!this.film_look)
+            this.film_look = GLib.timeout_add(GLib.PRIORITY_LOW, 700, () => {
+                if (this.film)
+                    this.film.rest(this.hidden());
+                return GLib.SOURCE_CONTINUE;
+            });
+    }
+
+    sizeFilm() {
+        if (!this.screen || !this.film)
+            return;
+        let b = this.px(this.border()), w = this.px(this.w) - 2 * b, h = this.px(this.h) - 2 * b, r = this.corner();
+        let inner = b > 0 ? r ? Math.max(this.px(6), r - b) : 0 : r;
+        this.screen.set_position(this.edge() + b, this.edge() + b);
+        this.screen.set_size(w, h);
+        if (this.round)
+            this.round.give({card_w: w, card_h: h, corner: Math.max(1, Math.min(w / 2, h / 2, inner * (this.c.squircle ? 1.5 : 1))),
+                             power: this.c.squircle ? 3 : 2, rise: 0, zoom: 1, glint: 0.22});
+    }
+
+    dropFilm() {
+        for (let film of [this.film, this.coming])
+            if (film)
+                film.stop();
+        this.film = this.coming = null;
+        if (this.screen)
+            this.screen.destroy();
+        if (this.film_look)
+            GLib.source_remove(this.film_look);
+        this.film_look = 0;
+    }
+
+    // nothing of the card can be seen: windows lie over all of it, or the screen is locked
+    hidden() {
+        let lock = Main.screensaverController;
+        if (lock && lock.locked)
+            return true;
+        if (Main.overview.visible || Main.expo.visible)
+            return false;
+        let me = this.rect(), over = [];
+        for (let actor of global.get_window_actors()) {
+            let w = actor.meta_window;
+            if (w && actor.visible && w.get_window_type() !== Meta.WindowType.DESKTOP && !isFilm(actor))
+                over.push(w.get_frame_rect());
+        }
+        for (let i = 0; i <= 6; i++)
+            for (let j = 0; j <= 6; j++) {
+                let x = me.x + 1 + (me.w - 2) * i / 6, y = me.y + 1 + (me.h - 2) * j / 6;
+                let within = r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+                if (Main.layoutManager.monitors.some(within) && !over.some(within))
+                    return false;
+            }
+        return true;
     }
 
     border() {

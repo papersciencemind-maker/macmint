@@ -12,6 +12,7 @@
   macmint-livewall --restart      start the player again (after an update)
   macmint-livewall --status       print the settings
   macmint-livewall --daemon       the player itself (started by --set and at login)
+  macmint-livewall --film VIDEO FILE AREA once|loop START    a video for a desklet, see film()
 
 The video plays in a window below the desktop icons, without sound, over and over. A frame of it becomes the
 ordinary wallpaper, so that blurred panels, the lock screen and the first seconds after login match.
@@ -371,6 +372,26 @@ def screen_off():
         return False
 
 
+def keep_time(Gst, sink):
+    """Some versions of vapostproc hand out pictures without their time, and the video races along: give it back to them."""
+    scale, time = sink.get_by_name("scale"), [None]
+    if scale is None:
+        return
+
+    def comes(_pad, info):
+        buffer = info.get_buffer()
+        time[0] = buffer.pts, buffer.duration
+        return Gst.PadProbeReturn.OK
+
+    def goes(_pad, info):
+        buffer = info.get_buffer()
+        if buffer.pts == Gst.CLOCK_TIME_NONE and time[0]:
+            buffer.pts, buffer.duration = time[0]
+        return Gst.PadProbeReturn.OK
+    scale.get_static_pad("sink").add_probe(Gst.PadProbeType.BUFFER, comes)
+    scale.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, goes)
+
+
 def frames(path, width, height):
     """For the lock screen: the video's pictures written one after another into a file in memory, at the video's
     own size (smaller if the monitor is). The lock screen draws them itself, stretched over the monitor; no
@@ -413,7 +434,7 @@ def frames(path, width, height):
     out = "video/x-raw,format=BGRx,width=%d,height=%d,pixel-aspect-ratio=1/1" % (w, h)
     tail = " ! appsink name=out emit-signals=true max-buffers=1 drop=true sync=true"
     # scaled and turned into BGRx by the graphics card where it can, on the processor otherwise
-    ways = ["videorate drop-only=true max-rate=%d ! vapostproc ! %s%s" % (rate, out, tail),
+    ways = ["videorate drop-only=true max-rate=%d ! vapostproc name=scale ! %s%s" % (rate, out, tail),
             "videorate drop-only=true max-rate=%d ! videoconvert ! videoscale ! %s%s" % (rate, out, tail)]
     if not Gst.ElementFactory.find("vapostproc") or os.environ.get("MACMINT_LIVEWALL_NO_GL"):
         del ways[0]
@@ -427,6 +448,7 @@ def frames(path, width, height):
             return
         p = Gst.ElementFactory.make("playbin", None)
         sink = Gst.parse_bin_from_description(ways.pop(0), True)
+        keep_time(Gst, sink)
         sink.get_by_name("out").connect("new-sample", sample)
         p.set_property("uri", GLib.filename_to_uri(d["video"]))
         p.set_property("flags", 0x1)
@@ -466,6 +488,157 @@ def frames(path, width, height):
     except OSError:
         pass
     return 0
+
+
+def film(video, path, area, over, start):
+    """For a picture desklet: the video's pictures in a file in memory, as in frames(), as large as `area` pixels allow and
+    never larger than the video. Without sound. What happens is told in lines on the standard output:
+        size W H        the file is there                 N MS     picture N is in it, that far into the video
+        end             it has been shown to its end (with "loop" it begins again instead, and this is never said)
+    and orders are taken from the standard input: pause, play, once, loop. When that closes, whoever asked has gone."""
+    if not os.path.isfile(video):
+        return 1
+    try:
+        gi.require_version("Gst", "1.0")
+        from gi.repository import Gst
+    except (ImportError, ValueError):
+        print("GStreamer is missing (gir1.2-gstreamer-1.0)", file=sys.stderr)
+        return 1
+    ctypes.CDLL(None).prctl(1, signal.SIGTERM)
+    os.environ.setdefault("CUDA_DISABLE_PERF_BOOST", "1")
+    size = video_size(video)
+    if not size or min(size) < 2:
+        return 1
+    Gst.init(None)
+    choose_decoder(Gst, None)
+    zoom = min(1, math.sqrt(area / (size[0] * size[1])))
+    w, h = (max(2, int(round(side * zoom / 2)) * 2) for side in size)
+    step = w * h * 4
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+    os.ftruncate(fd, 16 + 2 * step)
+    memory = mmap.mmap(fd, 16 + 2 * step)
+    os.close(fd)
+    memory[:16] = struct.pack("<4sIII", b"MMF1", w, h, 0)
+
+    def tell(text):
+        try:
+            os.write(1, (text + "\n").encode())
+        except OSError:
+            loop.quit()
+    loop, code = GLib.MainLoop(), [0]
+    count, play, state = [0], [None], {"loop": over, "pause": False, "rest": False, "start": start, "ready": False}
+    tell("size %d %d" % (w, h))
+
+    def sample(sink):
+        got = sink.emit("pull-sample")
+        buffer = got.get_buffer()
+        ok, data = buffer.map(Gst.MapFlags.READ)
+        if ok:
+            if data.size >= step:
+                n = count[0] + 1
+                at = 16 + (n % 2) * step
+                memory[at:at + step] = data.data[:step]
+                count[0] = n
+                when = got.get_segment().to_stream_time(Gst.Format.TIME, buffer.pts)
+                tell("%d %d" % (n, when // Gst.MSECOND if when != Gst.CLOCK_TIME_NONE else 0))
+            buffer.unmap(data)
+        return Gst.FlowReturn.OK
+
+    out = "video/x-raw,format=BGRA,width=%d,height=%d,pixel-aspect-ratio=1/1" % (w, h)
+    tail = " ! appsink name=out emit-signals=true max-buffers=1 drop=true sync=true"
+    rate = "videorate drop-only=true max-rate=30 ! "
+    # turned upright, scaled and coloured by the graphics card where it can, on the processor otherwise
+    ways = [rate + "vapostproc name=scale video-direction=auto ! " + out + tail,
+            rate + "videoflip video-direction=auto ! videoscale ! videoconvert ! " + out + tail]
+    if not Gst.ElementFactory.find("vapostproc") or os.environ.get("MACMINT_LIVEWALL_NO_GL"):
+        del ways[0]
+
+    def run():
+        if play[0] is not None and state["ready"]:
+            play[0].set_state(Gst.State.PAUSED if state["pause"] or state["rest"] else Gst.State.PLAYING)
+
+    def begin():
+        if not ways:
+            code[0] = 1
+            loop.quit()
+            return
+        p = Gst.ElementFactory.make("playbin", None)
+        sink = Gst.parse_bin_from_description(ways.pop(0), True)
+        keep_time(Gst, sink)
+        sink.get_by_name("out").connect("new-sample", sample)
+        uri = GLib.filename_to_uri(video)
+        p.set_property("uri", uri)
+        p.set_property("flags", 0x1)
+        p.set_property("video-sink", sink)
+        p.connect("about-to-finish", lambda b: b.set_property("uri", uri) if state["loop"] else None)
+        state["ready"] = False
+
+        def message(_bus, m):
+            if m.type == Gst.MessageType.ASYNC_DONE and not state["ready"]:
+                state["ready"] = True
+                if state["start"]:              # it goes on from where it was, at another size
+                    p.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE, state["start"] * Gst.MSECOND)
+                    state["start"] = 0
+                run()
+            elif m.type == Gst.MessageType.EOS:
+                if state["loop"]:
+                    p.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0)
+                else:
+                    if count[0]:
+                        tell("end")
+                    else:
+                        code[0] = 1
+                    loop.quit()
+            elif m.type == Gst.MessageType.ERROR:
+                print(m.parse_error()[0].message, file=sys.stderr, flush=True)
+                p.set_state(Gst.State.NULL)
+                bus.remove_signal_watch()
+                if count[0]:                    # broken somewhere in its middle
+                    code[0] = 1
+                    loop.quit()
+                else:
+                    begin()                     # the next way of doing it
+        bus = p.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message", message)
+        play[0] = p
+        p.set_state(Gst.State.PAUSED)
+
+    left = [b""]
+
+    def order(fd, condition):
+        data = os.read(fd, 4096) if condition & GLib.IOCondition.IN else b""
+        if not data:
+            loop.quit()
+            return False
+        *lines, left[0] = (left[0] + data).split(b"\n")
+        for line in lines:
+            if line in (b"pause", b"play"):
+                state["pause"] = line == b"pause"
+                run()
+            elif line in (b"once", b"loop"):
+                state["loop"] = line == b"loop"
+        return True
+
+    def watch():
+        rest = (get()["pause_battery"] and on_battery()) or screen_off()
+        if rest != state["rest"]:
+            state["rest"] = rest
+            run()
+        return True
+
+    GLib.unix_fd_add_full(GLib.PRIORITY_DEFAULT, 0, GLib.IOCondition.IN | GLib.IOCondition.HUP, order)
+    GLib.timeout_add_seconds(5, watch)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: loop.quit())
+    GLib.idle_add(lambda: begin() and False)
+    loop.run()
+    if play[0] is not None:
+        play[0].set_state(Gst.State.NULL)
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return code[0]
 
 
 class Mpv:
@@ -813,6 +986,8 @@ def main(a):
         return lockscreen()
     if a[:1] == ["--frames"] and len(a) == 4:
         return frames(a[1], int(a[2]), int(a[3]))
+    if a[:1] == ["--film"] and len(a) == 6 and a[3].isdigit() and a[4] in ("once", "loop") and a[5].isdigit():
+        return film(a[1], a[2], max(4, int(a[3])), a[4] == "loop", int(a[5]))
     if a == ["--restart"]:
         return restart()
     if a == ["--status"]:

@@ -326,9 +326,29 @@ class DeskletsPage:
                 folder = source or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or ""
                 choose = mmpick.FolderButton("Folder of pictures", folder, lambda path: self.desklet_set(ident, source=path), self.said)
                 rows.append(self.row("Folder of pictures", choose))
-            rows.append(self.row("Another picture every", self.desklet_choice(
-                ident, "minutes", [("1", "1 minute"), ("10", "10 minutes"), ("60", "1 hour")], str(item.get("minutes", 10))),
-                "A click on the picture shows another one at once"))
+                videos = Gtk.Switch(active=item.get("videos") is not False, valign=Gtk.Align.CENTER)
+                videos.connect("notify::active", lambda w, _p: self.desklet_set(ident, videos=w.get_active()))
+                rows.append(self.row("Videos too", videos, "Without sound · a video rests while windows cover it"))
+            auto = Gtk.Switch(active=item.get("auto") is not False, valign=Gtk.Align.CENTER)
+            # which one stays is for the desklet to say: the one it shows then
+            auto.connect("notify::active", lambda w, _p: self.desklet_set(ident, True, auto=w.get_active(), pick=""))
+            rows.append(self.row("Change by itself", auto, "Off: one picture stays, and a video plays over and over"))
+            if item.get("auto") is not False:
+                rows.append(self.row("Another picture every", self.desklet_choice(
+                    ident, "minutes", [("1", "1 minute"), ("10", "10 minutes"), ("60", "1 hour")], str(item.get("minutes", 10))),
+                    "A video is shown to its end · a click shows another one at once"))
+            elif not online:
+                one = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
+                one.get_style_context().add_class("mm-soft")
+
+                def pick(_button):
+                    now = read_store().get(ident, {})
+                    found = mmpick.choose(self, "Choose a picture or a video", "Choose", only=("Pictures and videos", ["image/*", "video/*"]),
+                                          start=os.path.dirname(now.get("pick") or "") or folder, words=self.said)
+                    if found:
+                        self.desklet_set(ident, pick=found[0])
+                one.connect("clicked", pick)
+                rows.append(self.row("The one that stays", one, "Or click the picture on the desktop until the right one shows"))
             framed = item.get("framed", item.get("border", 0) > 0)
             frame = Gtk.Switch(active=bool(framed), valign=Gtk.Align.CENTER)
             frame.connect("notify::active", lambda w, _p: (

@@ -44,7 +44,7 @@ Small cards for the desktop, for both themes: clock, analog clock, calendar, wea
 
 - Drag a card and it lines up with its neighbors; drag its edge to resize it.
 - Four looks: Solid, Frosted (blurs the wallpaper behind it), Glass (clear, bends the wallpaper at its edge) and Clear. They take the corners and colors of the rest of the desktop.
-- The photo frame shows a picture, a folder, or a shared online album, changing every so often.
+- The photo frame shows a picture, a video, a folder of both, or a shared online album. It changes every so often (a video plays to its end first, without sound), or stays on the one you like; a video then plays over and over.
 - The weather comes from Open-Meteo; only the place you chose is sent.
 
 ## Video wallpaper

@@ -64,6 +64,7 @@ function frosted(own, how) {
 const PANE = `
 uniform float card_w; uniform float card_h; uniform float corner; uniform float power;
 uniform float hump_x; uniform float hump_h; uniform float hump_flat; uniform float hump_w; uniform float rise; uniform float turn;
+uniform float hollow;       // something covers the pane further in than this many pixels from its edge (0: nothing does)
 uniform float zoom;         // the actor is drawn larger or smaller now: so many pixels of the picture to one of the card
 // The picture an effect is given is up to three pixels larger than the actor, two of them before it
 vec2 dot_size() { return vec2(abs(dFdx(cogl_tex_coord_in[0].x)), abs(dFdy(cogl_tex_coord_in[0].y))); }
@@ -161,6 +162,10 @@ uniform float mist; uniform float band; uniform float colour; uniform float morp
 uniform float dark; uniform float unit; uniform float gleam;
 void pane() {
     vec2 one = dot_size(), at = on_card(one), way;
+    if (hollow > 0.5 && reach(at - vec2(card_w, card_h) * 0.5, way) < -hollow - (1.0 - last) * (18.0 * step_x + 2.0)) {
+        cogl_color_out = vec4(0.0);
+        return;
+    }
     vec3 sum = vec3(0.0); float all = 0.0;
     for (int i = -18; i <= 18; i++) {
         float w = exp(-float(i * i) / 130.0);
@@ -214,7 +219,7 @@ void pane() {
     float d = reach(at - half_size, way);
     float a = clamp(1.0 + d / band, 0.0, 1.0), cover = clamp(0.5 - d, 0.0, 1.0);
     vec3 c = vec3(0.0); float there = 0.0;
-    if (a > 0.0 && cover > 0.0) {
+    if (a > 0.0 && cover > 0.0 && (hollow < 0.5 || d > -hollow)) {
         c = edge(at, one, d, a, way, at / half_size - 1.0, bend, bevel, 1.0);
         there = smoothstep(0.0, fade, a) * (1.0 - morph);
     }
@@ -235,6 +240,16 @@ void pane() {
 }
 `;
 // Pieces of clearer glass set into a pane: each bends what is behind at its own edge, and casts a little shadow on the pane
+// A moving picture with round corners, and a thin light line along its edge
+const ROUND = PANE + `
+uniform float glint;
+void pane() {
+    vec2 one = dot_size(), at = on_card(one), way;
+    float d = reach(at - vec2(card_w, card_h) * 0.5, way);
+    vec3 c = mix(texture2D(cogl_sampler0, cogl_tex_coord_in[0].xy).rgb, vec3(1.0), glint * clamp(1.0 - abs(d + 0.5), 0.0, 1.0));
+    cogl_color_out = vec4(c, clamp(0.5 - d, 0.0, 1.0)) * vec4(vec3(1.0), cogl_color_in.a);
+}
+`;
 const TILES = 32;
 const INLAY = PANE + GUARD + LIT + `
 uniform vec4 tile[${TILES}]; uniform vec4 clip; uniform float tiles; uniform float tile_corner; uniform float morph;
@@ -318,6 +333,11 @@ function paneEffect(source) {
     return new PaneEffects[source]();
 }
 
+// for an actor of its own; none before Cinnamon 6.2
+function rounded() {
+    return paneEffect(ROUND);
+}
+
 const SHADERS = {glass: [[BLUR, BLUR]], liquid: [[LENS]], mist: [[BLUR, BLUR], [RIM]], frame: [[FRAME]]};
 
 // A pane of one kind ("glass" is Frosted, "liquid" Glass, "mist" Liquid Glass, "frame" only its edge, `ring` wide). Its actor goes under what stands on it;
@@ -384,7 +404,7 @@ var Pane = class {
     // tint, shade; mist: the settings of Liquid Glass; wide: how much wider its edge is on a pane much larger than a card;
     // hump: {x, h, flat, w, rise, turn}, see reach(); gleam: see LIT; tiles: [[x, y, w, h]...] pieces of glass set into
     // this one, with corners of tile_corner, seen only within clip [x, y, w, h]; small: 0 to 1, a capsule no taller than a
-    // line of text, whose rim would else be a white ring: finer, and more of a glint than a line
+    // line of text, whose rim would else be a white ring: finer, and more of a glint than a line; hollow: see PANE
     shape(o) {
         if (o.tiles && o.tiles.length && this.kind === "mist" && this.layers.length < 3) {
             let behind = this.layers[0].copies.get_children().map(copy => copy.within ? [copy.from, copy.within] : copy.from).filter(a => a);
@@ -398,7 +418,7 @@ var Pane = class {
                 a.set_size(o.w, o.h);
         this.actor.set_size(o.w, o.h);
         let all = {card_w: o.w, card_h: o.h, corner: Math.max(1, Math.min(half, o.corner)), power: o.power || (o.squircle ? 3 : 2),
-                   tint: o.tint || 0, shade: o.shade || 0, unit: unit, rise: rise, turn: hump.turn || 0,
+                   tint: o.tint || 0, shade: o.shade || 0, unit: unit, rise: rise, turn: hump.turn || 0, hollow: o.hollow || 0,
                    hump_x: hump.x || 0, hump_h: hump.h || 0, hump_flat: hump.flat || 0, hump_w: Math.max(1, hump.w || 1)};
         let step = 1.29 * unit;
         if (this.kind === "liquid") {
@@ -602,4 +622,4 @@ var Rest = class {
 };
 
 if (typeof module !== "undefined" && module)        // Cinnamon 6.6 reads this, 6.8 the names above
-    module.exports = {MIST, clean, follows, mistOf, frosted, brightness, screenLight, Pane, Rest};
+    module.exports = {MIST, clean, follows, mistOf, frosted, brightness, screenLight, rounded, Pane, Rest};
