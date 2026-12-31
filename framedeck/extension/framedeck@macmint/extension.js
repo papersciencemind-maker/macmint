@@ -33,7 +33,7 @@ const PAGES = [{name: "Dashboard", cards: [{type: "clock"}, {type: "calendar"}, 
                {name: "Performance", cards: [{type: "system"}]},
                {name: "Clips", cards: [{type: "clips"}]},
                {name: "Workspaces", cards: [{type: "workspaces"}]}];
-const MARKS = {media: "audio-x-generic-symbolic", system: "power-profile-performance-symbolic",
+const MARKS = {calendar: "x-office-calendar-symbolic", media: "audio-x-generic-symbolic", system: "power-profile-performance-symbolic",
                apps: "view-grid-symbolic", photo: "image-x-generic-symbolic", note: "accessories-text-editor-symbolic",
                shelf: "folder-download-symbolic", clips: "edit-paste-symbolic", workspaces: "focus-windows-symbolic"};
 const PLAYERS = ["spotify", "spotify_spotify", "com.spotify.Client", "org.gnome.Rhythmbox3", "rhythmbox", "vlc",
@@ -51,7 +51,7 @@ const SAY = {
          "Unknown title", "A quiet desktop", "Last played", "Play something in any app and it shows up here",
          "Nothing playing", "CPU", "Memory", "Disk /", "Memory of {}", "No notifications", "1 notification",
          "{} notifications", "Clear all", "Notification settings", "Open", "now", "{} min", "{} h", "{} d",
-         "Shelf", "Clips", "Workspaces", "Rename", "Remove", "Add a workspace"],
+         "Shelf", "Clips", "Workspaces", "Rename", "Remove", "Add a workspace", "Photos", "Calendar", "Notes", "Today"],
     vi: ["Dashboard", "Nhạc", "Hiệu năng", "Ứng dụng", "Tab {}", "đã bật {} giờ {} phút", "Viết ghi chú trong MacMint Settings",
          "Chọn ngày trong MacMint Settings", "ngày nữa", "ngày đã qua", "là hôm nay",
          "Thêm mục yêu thích trong menu của Mint để hiện ở đây", "Mở bằng {}", "Mở thư mục chứa ảnh", "Đặt làm hình nền",
@@ -59,7 +59,7 @@ const SAY = {
          "Không rõ tên bài", "Màn hình đang yên tĩnh", "Nghe gần đây", "Phát nhạc ở bất kỳ ứng dụng nào, bài sẽ hiện ở đây",
          "Không có gì đang phát", "CPU", "Bộ nhớ", "Ổ đĩa /", "Bộ nhớ, tổng {}", "Không có thông báo", "1 thông báo",
          "{} thông báo", "Xóa hết", "Cài đặt thông báo", "Mở", "vừa xong", "{} phút", "{} giờ", "{} ngày",
-         "Kệ", "Mẩu ghi", "Workspace", "Đổi tên", "Xóa", "Thêm workspace"],
+         "Kệ", "Mẩu ghi", "Workspace", "Đổi tên", "Xóa", "Thêm workspace", "Ảnh", "Lịch", "Ghi chú", "Hôm nay"],
     ja: ["ダッシュボード", "メディア", "パフォーマンス", "アプリ", "タブ {}", "稼働 {} 時間 {} 分", "MacMint Settings でメモを書けます",
          "MacMint Settings で日付を設定", "日後", "日経過", "今日です",
          "Mint メニューでお気に入りを追加すると表示されます", "{} で開く", "フォルダーで表示", "壁紙に設定",
@@ -67,7 +67,7 @@ const SAY = {
          "不明なタイトル", "静かなデスクトップ", "最近の再生", "どのアプリで再生してもここに表示されます",
          "再生していません", "CPU", "メモリ", "ディスク /", "メモリ (全 {})", "通知はありません", "通知 1 件",
          "通知 {} 件", "すべて消去", "通知の設定", "開く", "たった今", "{} 分", "{} 時間", "{} 日",
-         "シェルフ", "クリップ", "ワークスペース", "名前を変更", "削除", "ワークスペースを追加"],
+         "シェルフ", "クリップ", "ワークスペース", "名前を変更", "削除", "ワークスペースを追加", "写真", "カレンダー", "メモ", "今日"],
     zh: ["仪表板", "媒体", "性能", "应用", "标签 {}", "已运行 {} 小时 {} 分", "在 MacMint Settings 中写便签",
          "在 MacMint Settings 中设置日期", "天后", "天前", "就是今天",
          "在 Mint 菜单中添加收藏后会显示在这里", "用 {} 打开", "在文件夹中显示", "设为壁纸",
@@ -75,7 +75,7 @@ const SAY = {
          "未知标题", "安静的桌面", "最近播放", "在任意应用中播放，就会显示在这里",
          "未在播放", "CPU", "内存", "磁盘 /", "内存，共 {}", "没有通知", "1 条通知",
          "{} 条通知", "全部清除", "通知设置", "打开", "刚刚", "{} 分钟", "{} 小时", "{} 天",
-         "暂存架", "剪贴", "工作区", "重命名", "删除", "添加工作区"],
+         "暂存架", "剪贴", "工作区", "重命名", "删除", "添加工作区", "照片", "日历", "便签", "今天"],
     ko: ["대시보드", "미디어", "성능", "앱", "탭 {}", "가동 {}시간 {}분", "MacMint Settings에서 메모를 쓰세요",
          "MacMint Settings에서 날짜를 정하세요", "일 남음", "일 지남", "오늘입니다",
          "Mint 메뉴에서 즐겨찾기를 추가하면 여기에 표시됩니다", "{}(으)로 열기", "폴더에서 보기", "배경화면으로 설정",
@@ -83,7 +83,7 @@ const SAY = {
          "알 수 없는 제목", "조용한 바탕화면", "최근 재생", "어느 앱에서든 재생하면 여기에 표시됩니다",
          "재생 중인 항목 없음", "CPU", "메모리", "디스크 /", "메모리, 전체 {}", "알림 없음", "알림 1개",
          "알림 {}개", "모두 지우기", "알림 설정", "열기", "방금", "{}분", "{}시간", "{}일",
-         "선반", "클립", "작업 공간", "이름 바꾸기", "삭제", "작업 공간 추가"]
+         "선반", "클립", "작업 공간", "이름 바꾸기", "삭제", "작업 공간 추가", "사진", "캘린더", "메모", "오늘"]
 };
 // day names from Monday, their short form, and how a date and a month are written (%s: the numbers or the month's name)
 const DATES = {
@@ -104,7 +104,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const ISLAND_LOOKS = ["bar", "glass", "black", "white", "accent", "own"];
 const BOARD = "org.macmint.Board", BOARD_PATH = "/org/macmint/Board";       // macmint-board: the shelf and the clips, which are real windows
 
-const STANDARD = ["Dashboard", "Media", "Performance", "Apps", "Shelf", "Clips", "Workspaces"];          // tab names that came with FrameDeck
+const STANDARD = ["Dashboard", "Media", "Performance", "Apps", "Shelf", "Clips", "Workspaces", "Photos", "Calendar", "Notes", "Today"];          // tab names that came with FrameDeck or Settings gives
 
 let language = "en";
 
@@ -535,6 +535,7 @@ class Shell {
                 visualizer_on_battery: saved.visualizer_on_battery === true,
                 visualizer_opacity: number(saved.visualizer_opacity, 10, 100, 100),
                 photo_height: number(saved.photo_height, 30, 92, 0),
+                photo_fit: saved.photo_fit === "same" ? "same" : "own", photo_beside: saved.photo_beside !== false,
                 visualizer_color: /^#[0-9a-f]{6}$/i.test(saved.visualizer_color) ? saved.visualizer_color : ""};
     }
 
@@ -1906,12 +1907,25 @@ class Shell {
     }
 
     // how big the dashboard is for a page, and each card in it. A picture keeps its own shape, so the
-    // dashboard grows or narrows with it; one picture alone may also be taller than the other pages
+    // dashboard grows or narrows with it; one picture alone may also be taller than the other pages.
+    // Or (photo_fit "same") the page is as large as the others, and the pictures fill the room left to them
     measurePage(page) {
         let s = this.scale, m = this.area;
         let shots = page.cards.map((card, place) => card.type === "photo" ? this.pickPhoto(card, place) : null);
         let widest = m.width / s - 80, least = this.parts.narrowest / s;
         let inner = BODY_H - 22, gaps = 10 * (page.cards.length - 1);
+        if (this.board.photo_fit === "same" && shots.some(shot => shot && shot.path)) {
+            let width = Math.max(least, this.width / s), frames = shots.filter(shot => shot).length;
+            let rest = page.cards.reduce((sum, c, i) => sum + (shots[i] ? 0 : CARDS[c.type][0]), 0);
+            let room = width - 36 - gaps, each = Math.max(180, (room - rest) / frames), all = rest + each * frames;
+            let k = Math.min(1, room / all);
+            return {width: width * s, height: BODY_H * s, inner: inner, cards: page.cards.map((card, i) => {
+                let wide = Math.floor((shots[i] ? each : CARDS[card.type][0]) * k), many = shots[i] ? this.howMany(shots[i], wide, inner) : 0;
+                if (many === 1 && shots[i].aspect < 1)          // alone: as it is, with room beside it
+                    wide = Math.min(wide, Math.round(inner * shots[i].aspect));
+                return {width: wide, shot: shots[i] && this.beside(shots[i], many)};
+            })};
+        }
         if (page.cards.length === 1 && shots[0] && shots[0].path) {
             // an upright picture gets most of the screen's height; a lying one less, and a very long
             // one spreads across the width. The panel narrows no further than its tabs need.
@@ -1920,8 +1934,14 @@ class Shell {
             let most = Math.min(widest - 36, m.width / s * 0.9);
             if (wide > most)
                 tall = most / shots[0].aspect, wide = most;
+            // the panel is wider than an upright picture that opens low: others stand beside it
+            let many = 1, empty = least - 36;
+            while (this.board.photo_beside && shots[0].aspect < 1 && many < 3 && many * (wide + 8) - 8 < empty - 24)
+                many++;
+            if (many > 1)
+                wide = Math.min(most, Math.max(empty, many * (wide + 8) - 8));
             return {width: Math.max(least, wide + 36) * s, height: (tall + 22) * s, inner: tall,
-                    cards: [{width: wide, shot: shots[0]}]};
+                    cards: [{width: wide, shot: this.beside(shots[0], many)}]};
         }
         let others = page.cards.filter(card => card.type !== "photo");
         let flex = others.reduce((sum, c) => sum + CARDS[c.type][1], 0);
@@ -2631,13 +2651,45 @@ class Shell {
             let [wide, tall] = this.pictureSize(path);
             aspect = wide / tall;
         }
-        return {path: path, aspect: aspect, key: key, pick: pick, count: files.length, random: card.order === "random",
+        return {path: path, aspect: aspect, key: key, source: source, pick: pick, count: files.length, random: card.order === "random",
                 album: /\/macmint\/albums\//.test(path || "")};
+    }
+
+    // how many upright pictures side by side fill a card with the least of them cut off
+    howMany(shown, w, h) {
+        if (!this.board.photo_beside || !shown.path || shown.aspect >= 1)
+            return 1;
+        let cut = n => Math.abs(Math.log((w - 8 * (n - 1)) / n / h / shown.aspect));
+        return [1, 2, 3].reduce((best, n) => cut(n) < cut(best) ? n : best);
+    }
+
+    // the picture with upright ones of the same folder beside it; where there are no others, itself again
+    beside(shown, many) {
+        if (many < 2)
+            return shown;
+        let files = this.photosIn(shown.source), more = [], last = shown.pick;
+        this.sizes = this.sizes || {};
+        for (let i = 1; i < Math.min(files.length, 60) && more.length < many - 1; i++) {
+            let at = (shown.pick + i) % files.length, path = files[at];
+            let size = this.sizes[path] = this.sizes[path] || this.pictureSize(path);
+            if (size[0] < size[1]) {
+                more.push(path);
+                last = at;
+            }
+        }
+        for (let i = 0; more.length < many - 1; i++)
+            more.push([shown.path, ...more][i]);
+        return Object.assign({}, shown, {beside: [shown.path, ...more], next: last + 1});
     }
 
     nextPhoto(shown) {
         if (shown.count < 2)
             return;
+        if (shown.next !== undefined && !shown.random) {            // after those that were beside it
+            this.turned[shown.key] = {opens: this.opens, pick: shown.next % shown.count};
+            this.showTab(this.tab);
+            return;
+        }
         let step = shown.random ? 1 + Math.floor(Math.random() * (shown.count - 1)) : 1;
         this.turned[shown.key] = {opens: this.opens, pick: (shown.pick + step) % shown.count};
         this.showTab(this.tab);
@@ -2691,9 +2743,19 @@ class Shell {
         return [width, height];
     }
 
-    photoCard(shown, w, h) {
+    // room: where its list of actions may lie, when it is one of several side by side
+    photoCard(shown, w, h, room) {
         let c = this.colors, s = this.scale, width = Math.floor(w * s), height = Math.floor(h * s);
         let path = shown.path;
+        if (shown.beside) {
+            let row = new St.Widget({width: width, height: height}), many = shown.beside.length, wide = (w - 8 * (many - 1)) / many;
+            shown.beside.forEach((one, i) => {
+                let part = this.photoCard(Object.assign({}, shown, {path: one, beside: null}), wide, h, row);
+                part.set_position(Math.round(i * (wide + 8) * s), 0);
+                row.add_child(part);
+            });
+            return row;
+        }
         if (!path) {
             let box = new St.Widget({width: width, height: height, layout_manager: new Clutter.BinLayout()});
             let empty = new St.BoxLayout({vertical: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
@@ -2705,16 +2767,16 @@ class Shell {
         }
         let area = this.shot(path, width, height, () => this.shape(CARD), () => c.raised, 1);
         let holder = new St.Widget({width: width, height: height});
-        let menu = null;
+        let home = room || holder;
         let drop = () => {
-            if (menu)
-                menu.destroy();
-            menu = null;
+            if (home.menu_)
+                home.menu_.destroy();
+            home.menu_ = null;
         };
         area.reactive = true;
         area.connect("button-release-event", (actor, event) => {
             if (event.get_button() !== 3) {
-                if (menu)
+                if (home.menu_)
                     drop();
                 else
                     this.nextPhoto(shown);
@@ -2722,7 +2784,7 @@ class Shell {
             }
             drop();
             // a list laid over the picture: a real popup menu would take the pointer and close the dashboard
-            menu = new St.BoxLayout({vertical: true, reactive: true,
+            let menu = home.menu_ = new St.BoxLayout({vertical: true, reactive: true,
                 style: `background-color: ${c.surface}; border: 1px solid ${c.soft}; border-radius: 10px; padding: 5px;`});
             for (let [label, action] of this.photoActions(path, shown.album)) {
                 let words = text(label, c.text, 9.5, false);
@@ -2735,11 +2797,11 @@ class Shell {
                     (item.hover ? ` background-color: ${c.soft};` : "")));
                 menu.add_child(item);
             }
-            holder.add_child(menu);
+            home.add_child(menu);
             let [ex, ey] = event.get_coords();
-            let [ok, x, y] = holder.transform_stage_point(ex, ey);
+            let [ok, x, y] = home.transform_stage_point(ex, ey);
             let [, mw] = menu.get_preferred_width(-1), [, mh] = menu.get_preferred_height(-1);
-            menu.set_position(Math.max(0, Math.min(x, width - mw)), Math.max(0, Math.min(y, height - mh)));
+            menu.set_position(Math.max(0, Math.min(x, home.width - mw)), Math.max(0, Math.min(y, height - mh)));
             return Clutter.EVENT_STOP;
         });
         holder.add_child(area);
@@ -2757,7 +2819,7 @@ class Shell {
             let shot = this.shots && this.shots[key];
             if (shot) {
                 cr.clip();
-                Gdk.cairo_set_source_pixbuf(cr, shot, (w - shot.get_width()) / 2, (h - shot.get_height()) / 2);
+                Gdk.cairo_set_source_pixbuf(cr, shot, (w - shot.get_width()) / 2, (h - shot.get_height()) * 0.3);     // more is cut off below: faces are above
                 cr.paintWithAlpha(strength);
             } else {
                 ink(cr, colorOf(), 1);
@@ -2793,7 +2855,7 @@ class Shell {
                     let shot = GdkPixbuf.Pixbuf.new_from_stream_finish(done);
                     let turned = shot.apply_embedded_orientation() || shot;
                     let keys = Object.keys(this.shots);
-                    if (keys.length >= 8)           // only the last few are kept in memory
+                    if (keys.length >= 12)          // only the last few are kept in memory
                         delete this.shots[keys[0]];
                     this.shots[key] = turned;
                     if (this.panel && area.get_stage())

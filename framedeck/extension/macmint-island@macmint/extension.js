@@ -345,15 +345,18 @@ class Island extends Shell {
         this.root.add_child(this.shade);
         this.face = new St.Widget({reactive: false, layout_manager: new Clutter.BinLayout()});
         this.root.add_child(this.face);
+        this.eyes = null;                   // those of an island that is gone went with it
         this.makeEyes();
         this.bars_ = this.makeBars(BARS);
         this.line = new St.BoxLayout({style: "spacing: 9px;", x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
                                       x_expand: true, y_expand: true});
         this.few = this.makeBars(FEW);
+        this.more = this.makeBars(FEW, true);
         this.words = new St.Label({y_align: Clutter.ActorAlign.CENTER});
         this.words.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this.line.add_child(this.few);
         this.line.add_child(this.words);
+        this.line.add_child(this.more);
         this.plain = new St.Widget();       // nothing to show: what is left is a place to point at
         for (let part of [this.eyes, this.bars_, this.line, this.plain]) {
             part.opacity = 0;
@@ -455,9 +458,12 @@ class Island extends Shell {
         return a.x < r.x + r.w && a.x + a.width > r.x && a.y < r.y + r.h && a.y + a.height > r.y;
     }
 
-    // light letters or dark ones: what the wallpaper is like there
-    behind() {
-        let m = this.area, light = Glass.brightness(m.x + m.width / 2 - 200, m.y, 400, 120 * this.scale);
+    // light letters or dark ones: what the wallpaper is like there; and for the Dashboard, what is on the screen
+    behind(wide) {
+        let m = this.area, s = this.scale, light = wide && this.pane ? Glass.screenLight(m.x + (m.width - wide) / 2, m.y + 12 * s, wide, 300 * s) : null;
+        this.beheld = light !== null;
+        if (light === null)
+            light = Glass.brightness(m.x + m.width / 2 - 200, m.y, 400, 120 * s);
         this.dark = light === null ? readJson(CONF + "config.json").mode !== "light" : light < 0.45;
         this.readColors();
         this.dressFace();
@@ -470,7 +476,7 @@ class Island extends Shell {
         let ink = this.bare ? this.panelInk() : this.colors.text;
         this.words.set_style(`color: ${ink}; ${this.letters()}`);
         this.words.ensure_style();      // it is measured next, before it has been on the screen
-        for (let set of [this.bars_, this.few])
+        for (let set of [this.bars_, this.few, this.more])
             for (let one of set.each)
                 one.set_style(`background-color: ${ink}; border-radius: 2px;`);
         for (let eye of this.lids)          // some are drawn in the letters' colour
@@ -586,13 +592,13 @@ class Island extends Shell {
         let kind = this.posing && !this.panel ? "eyes" : words ? "line" : music ? "bars_" : this.board.island_eyes ? "eyes" : "plain";
         if (kind === "eyes" && (this.styled !== this.board.eyes || this.styled === "shuffle" && this.shown_ !== "eyes" && !this.posing))
             this.makeEyes();
-        this.few.visible = music;
+        this.few.visible = this.more.visible = music;           // on both sides of the title
         if (words && this.words.get_text() !== words)
             this.words.set_text(words);
         let wide = {eyes: (this.eyes.wide + 32) * s, bars_: this.bars_.wide + 34 * s, line: 0, plain: 0}[kind];
         if (kind === "line") {
             this.words.set_width(-1);
-            let own = this.words.get_preferred_width(-1)[1], extra = 32 * s + (music ? this.few.wide + 9 * s : 0);
+            let own = this.words.get_preferred_width(-1)[1], extra = 32 * s + (music ? 2 * (this.few.wide + 9 * s) : 0);
             let most = Math.max(80 * s, this.roomFor(panel) - extra);
             if (own > most)
                 this.words.set_width(own = most);
@@ -803,7 +809,8 @@ class Island extends Shell {
 
     // -- the music in it
 
-    makeBars(n) {
+    // mirrored: from high to low, so that two sets with the title between them move alike
+    makeBars(n, mirrored) {
         let s = this.scale, thick = Math.round(3 * s), gap = Math.round(3 * s), high = Math.round(18 * s);
         let row = new St.Widget({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER, x_expand: n > FEW, y_expand: true});
         row.wide = n * thick + (n - 1) * gap;
@@ -818,7 +825,7 @@ class Island extends Shell {
         }
         row.dance = () => {
             row.each.forEach((bar, i) => {
-                let level = this.levels ? this.loudness(this.levels, (i + 0.5) / n) : 0;
+                let level = this.levels ? this.loudness(this.levels, ((mirrored ? n - 1 - i : i) + 0.5) / n) : 0;
                 let tall = Math.max(thick, Math.round(level * high / 2) * 2);
                 if (tall === bar.tall)
                     return;
@@ -833,7 +840,7 @@ class Island extends Shell {
     // the bars that can be seen now
     dancing() {
         return !this.music || !this.board.island_music || this.panel || !this.root || !this.root.visible || this.tucked ? null :
-            this.shown_ === "bars_" ? this.bars_ : this.shown_ === "line" ? this.few : null;
+            this.shown_ === "bars_" ? [this.bars_] : this.shown_ === "line" ? [this.few, this.more] : null;
     }
 
     syncSound() {
@@ -847,14 +854,13 @@ class Island extends Shell {
 
     hear(samples) {
         super.hear(samples);
-        let row = this.dancing();
-        if (row)
+        for (let row of this.dancing() || [])
             row.dance();
     }
 
     stopSound() {
         super.stopSound();
-        for (let row of [this.bars_, this.few])
+        for (let row of [this.bars_, this.few, this.more])
             if (row && this.root)
                 row.dance();
     }
@@ -927,7 +933,8 @@ class Island extends Shell {
         if (!this.pane)
             return;
         this.pane.place(x, y);
-        this.pane.shape({w: w, h: h, corner: corner, power: round ? 2.2 : 3, unit: s, dark: this.dark, gleam: 1, small: sheet ? 1 - open : 1,
+        // the Dashboard is read: its glass is frosted, however clear it is elsewhere
+        this.pane.shape({w: w, h: h, mist: open > 0 ? Glass.frosted(null, open) : null, corner: corner, power: round ? 2.2 : 3, unit: s, dark: this.dark, gleam: 1, small: sheet ? 1 - open : 1,
                          wide: sheet && !this.leaving_ ? 1.15 : 1, tiles: open > 0 ? this.tiles_(sheet, w / this.full.w, h / this.full.h) : [], tile_corner: CARD * 1.5 * s,
                          clip: [0, 0, w, h]});
     }
@@ -1093,6 +1100,7 @@ class Island extends Shell {
         this.pictures = 0;
         this.pieces = [];
         this.width = this.panelWidth();
+        this.behind(this.width);            // before anything on it gets its colours
         sheet.set_pivot_point(0, 0);
         sheet.opacity = 0;
         let row = new St.Widget({layout_manager: new Clutter.BinLayout()});
@@ -1191,6 +1199,8 @@ class Island extends Shell {
         this.pieces = [];
         if (this.gone || !this.root)
             return;
+        if (this.beheld)
+            this.behind();
         this.fill();
         this.mood();
     }

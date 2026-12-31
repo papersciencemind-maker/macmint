@@ -1912,6 +1912,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                    {"name": "Clips", "cards": [{"type": "clips"}]},
                    {"name": "Workspaces", "cards": [{"type": "workspaces"}]}]
     BOARD_TABS = 8          # as many as fit
+    # what a new tab can be: its key, name, cards, icon, and what it is in a few words
+    BOARD_KINDS = [("photo", "Photos", ["photo"], "image-x-generic-symbolic", "Your pictures, one after the other"),
+                   ("media", "Media", ["media"], "audio-x-generic-symbolic", "What is playing, with its cover and buttons"),
+                   ("system", "Performance", ["system"], "utilities-system-monitor-symbolic", "Processor, memory and disk"),
+                   ("today", "Today", ["clock", "calendar", "countdown"], "preferences-system-time-symbolic", "Clock, calendar and a countdown"),
+                   ("calendar", "Calendar", ["calendar"], "x-office-calendar-symbolic", "The month, large"),
+                   ("apps", "Apps", ["apps"], "view-app-grid-symbolic", "Your favourites from the menu"),
+                   ("note", "Notes", ["note"], "accessories-text-editor-symbolic", "A few words to keep in sight"),
+                   ("shelf", "Shelf", ["shelf"], "folder-download-symbolic", "Files on their way to another place"),
+                   ("clips", "Clips", ["clips"], "edit-paste-symbolic", "Words and pictures you copied"),
+                   ("workspaces", "Workspaces", ["workspaces"], "focus-windows-symbolic", "All workspaces and their windows")]
     ISLAND_LOOKS = [("bar", "Same as the menu bar"), ("glass", "Liquid Glass"), ("black", "Black"), ("white", "White"),
                     ("accent", "Accent color"), ("own", "My own color")]
     CLIPS_KEPT = [("never", "Until I remove them"), ("restart", "Until the computer restarts"), ("hour", "For an hour"),
@@ -1922,7 +1933,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     @staticmethod
     def tab_name(name):
         """The tabs that came with it are shown translated, as on the Dashboard; a name the user typed stays."""
-        return i18n.tr(name) if i18n and name in ("Dashboard", "Media", "Performance", "Apps", "Shelf", "Clips", "Workspaces") else name
+        return i18n.tr(name) if i18n and name in ("Dashboard", "Media", "Performance", "Apps", "Shelf", "Clips", "Workspaces", "Photos", "Calendar", "Notes", "Today") else name
 
     def board_path(self):
         return os.path.join(os.path.dirname(os.path.dirname(CFG)), "framedeck", "dashboard.json")
@@ -1968,6 +1979,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 "visualizer_on_battery": saved.get("visualizer_on_battery") is True,
                 "visualizer_opacity": saved.get("visualizer_opacity") or 100,
                 "photo_height": saved.get("photo_height") or 0,
+                "photo_fit": "same" if saved.get("photo_fit") == "same" else "own", "photo_beside": saved.get("photo_beside") is not False,
                 "visualizer_color": saved.get("visualizer_color") if re.fullmatch("#[0-9a-fA-F]{6}", str(saved.get("visualizer_color"))) else ""}
 
     def board_write(self, **change):
@@ -2211,10 +2223,33 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             tabs.pack_start(b, False, False, 0)
         bar.pack_start(tabs, False, False, 0)
 
-        def add_tab():
+        def of(kind):
+            return next({"name": name, "cards": [{"type": c} for c in cards]} for key, name, cards, _i, _w in self.BOARD_KINDS if key == kind)
+
+        def kind_of(one):
+            have = [c["type"] for c in one["cards"]]
+            return next((key for key, _n, cards, _i, _w in self.BOARD_KINDS if cards == have), "own")
+
+        def add_tab(kind):
             self.board_at = len(pages)
-            self.board_change(lambda pg: pg.append({"name": "Tab %d" % (len(pg) + 1), "cards": [{"type": "photo"}]}))
-        bar.pack_start(self.board_button("list-add-symbolic", "Add a tab", add_tab, len(pages) < self.BOARD_TABS), False, False, 0)
+            self.board_change(lambda pg: pg.append(of(kind)))
+        # a second one of these would show the same again; pictures and notes can differ
+        there = {kind_of(one) for one in pages} - {"photo", "note"}
+        plus = Gtk.MenuButton(valign=Gtk.Align.CENTER, sensitive=len(pages) < self.BOARD_TABS, tooltip_text="Add a tab")
+        plus.add(Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON)); plus.get_style_context().add_class("mm-soft")
+        pop = Gtk.Popover(); offers = Gtk.Grid(margin=8, row_spacing=2, column_spacing=4); pop.add(offers); plus.set_popover(pop)
+        for i, (key, title, _c, symbol, what) in enumerate(self.BOARD_KINDS):
+            face = Gtk.Box(spacing=10); words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            face.pack_start(Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+            words.pack_start(Gtk.Label(label=self.tab_name(title), xalign=0), False, False, 0)
+            small = Gtk.Label(label="Already on the Dashboard" if key in there else what, xalign=0); small.get_style_context().add_class("mm-sub")
+            words.pack_start(small, False, False, 0); face.pack_start(words, False, False, 0)
+            b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, sensitive=key not in there); b.add(face)
+            b.connect("clicked", lambda _b, key=key: (pop.popdown(), add_tab(key)))
+            offers.attach(b, i % 2, i // 2, 1, 1)
+        offers.show_all()
+        self.board_plus = plus
+        bar.pack_start(plus, False, False, 0)
         holder.pack_start(bar, False, False, 0)
 
         # the tab picked
@@ -2231,7 +2266,23 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         head.pack_start(self.board_button("go-previous-symbolic", "Move earlier", lambda: move_tab(p - 1), p > 0), False, False, 0)
         head.pack_start(self.board_button("go-next-symbolic", "Move later", lambda: move_tab(p + 1), p < len(pages) - 1), False, False, 0)
         head.pack_start(self.board_button("user-trash-symbolic", "Remove this tab", lambda: self.board_change(lambda pg: pg.pop(p), undo=True), len(pages) > 1), False, False, 0)
-        self.card(holder, [strip, self.row("Name of the tab", head)])
+        kinds = Gtk.ComboBoxText(valign=Gtk.Align.CENTER); is_ = kind_of(page)
+        for key, title, _c, _i, _w in self.BOARD_KINDS:
+            if key == is_ or key not in there:
+                kinds.append(key, self.tab_name(title))
+        kinds.append("own", "My own cards"); kinds.set_active_id(is_)
+
+        def turned(c):
+            """Its cards become those of that kind, and its name too unless it is the user's own."""
+            key = c.get_active_id()
+            if key == "own":
+                return
+            called = self.board_read()["pages"][p]["name"]          # it may have been typed since this was built
+            given = called in {name for _k, name, *_ in self.BOARD_KINDS} or re.fullmatch(r"Tab( \d+)?", called)
+            self.board_change(lambda pg: pg[p].update(of(key) if given else {"cards": of(key)["cards"]}), undo=True)
+        kinds.connect("changed", turned)
+        self.board_kind = kinds
+        self.card(holder, [strip, self.row("What the tab shows", kinds, "Or put cards of your own on it, below"), self.row("Name of the tab", head)])
 
         rows = []
         for i, card in enumerate(page["cards"]):
@@ -2267,7 +2318,19 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             high.connect("format-value", lambda _s, v: "%d%%" % v)
             high.connect("value-changed", lambda s: self.board_write(photo_height=int(s.get_value())))
             high.set_size_request(180, -1)
-            self.card(holder, [self.row("Tallest a picture page opens", high, "For a tab that holds one picture and nothing else")])
+            fits, fit, fitted = self.segmented([("own", "Fits the picture"), ("same", "Same as other tabs")], now["photo_fit"])
+            beside = Gtk.Switch(active=now["photo_beside"], valign=Gtk.Align.CENTER)
+            beside.connect("notify::active", lambda w, _p: self.board_write(photo_beside=w.get_active()))
+            high_row = self.row("Tallest a picture page opens", high, "For a tab that holds one picture and nothing else")
+
+            def fitting(b):
+                if b.get_active():
+                    self.board_write(photo_fit=fit()); self.vis(high_row, fit() == "own")
+            for b in fitted.values():
+                b.connect("toggled", fitting)
+            self.section(holder, "Pictures")
+            self.card(holder, [self.row("Size of a tab with pictures", fits, "It can grow with the picture, or stay as large as the others"), high_row,
+                               self.row("Upright pictures side by side", beside, "Two or three at a time where one would leave room empty")])
         foot = Gtk.Box(spacing=8)
         reset = Gtk.Button(label="Back to the usual tabs"); reset.get_style_context().add_class("mm-soft")
 
@@ -2286,6 +2349,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         holder.pack_start(foot, False, False, 0)
         for part in holder.get_children():      # not holder.show_all(): vis() closes the holder itself to that
             part.show_all()
+        if any(card["type"] == "photo" for one in pages for card in one["cards"]):
+            self.vis(high_row, now["photo_fit"] == "own")
         # scrolled to the end, a tab with less on it would pull the page down: the row of tabs would jump from under the pointer
         holder.set_size_request(-1, -1)
         if roll:

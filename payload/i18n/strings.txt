@@ -5203,10 +5203,10 @@ Thêm tab
 탭 추가
 
 Back to the usual tabs
-Về ba tab mặc định
-標準の3つに戻す
-恢复默认三页
-기본 세 탭으로
+Về các tab mặc định
+標準のタブに戻す
+恢复默认标签页
+기본 탭으로
 
 Your Pictures folder
 Thư mục Ảnh của bạn
@@ -6875,3 +6875,141 @@ Quỷ đỏ
 デーモン
 恶魔
 악마
+
+Today
+Hôm nay
+今日
+今天
+오늘
+
+Notes
+Ghi chú
+メモ
+便签
+메모
+
+Photos
+Ảnh
+写真
+照片
+사진
+
+Your pictures, one after the other
+Ảnh của bạn, lần lượt từng tấm
+写真を 1 枚ずつ順に表示
+逐张显示你的图片
+사진을 한 장씩 차례로
+
+What is playing, with its cover and buttons
+Bài đang phát, kèm bìa và nút bấm
+再生中の曲とカバー、操作ボタン
+正在播放的内容、封面和按钮
+재생 중인 곡과 표지, 버튼
+
+Processor, memory and disk
+Bộ xử lý, bộ nhớ và ổ đĩa
+プロセッサ、メモリ、ディスク
+处理器、内存和磁盘
+프로세서, 메모리, 디스크
+
+Clock, calendar and a countdown
+Đồng hồ, lịch và đếm ngày
+時計、カレンダー、カウントダウン
+时钟、日历和倒数日
+시계, 캘린더, 디데이
+
+The month, large
+Lịch tháng cỡ lớn
+大きな月間カレンダー
+大号月历
+큰 월간 캘린더
+
+Your favourites from the menu
+Mục yêu thích trong menu
+メニューのお気に入り
+菜单中的收藏
+메뉴의 즐겨찾기
+
+A few words to keep in sight
+Vài dòng cần thấy thường xuyên
+いつも見えるひとこと
+常放在眼前的几句话
+늘 보이게 둘 몇 마디
+
+Files on their way to another place
+Tệp đang chờ chuyển sang chỗ khác
+別の場所へ移す途中のファイル
+等待移到别处的文件
+다른 곳으로 옮길 파일
+
+Words and pictures you copied
+Chữ và ảnh bạn đã sao chép
+コピーした文字と画像
+你复制过的文字和图片
+복사한 글과 그림
+
+All workspaces and their windows
+Mọi workspace và cửa sổ trong đó
+すべてのワークスペースとウィンドウ
+所有工作区及其窗口
+모든 작업 공간과 창
+
+Already on the Dashboard
+Đã có trên Dashboard
+すでにダッシュボードにあります
+已在仪表板上
+이미 대시보드에 있음
+
+What the tab shows
+Tab này hiện gì
+このタブの内容
+此标签页显示的内容
+이 탭에 표시할 내용
+
+Or put cards of your own on it, below
+Hoặc tự xếp thẻ ở phần bên dưới
+下で好きなカードを置くこともできます
+也可以在下方自行放置卡片
+아래에서 원하는 카드를 직접 놓을 수도 있습니다
+
+My own cards
+Tôi tự xếp thẻ
+自分で選んだカード
+自选卡片
+직접 고른 카드
+
+Fits the picture
+Theo ảnh
+写真に合わせる
+适应图片
+사진에 맞춤
+
+Same as other tabs
+Bằng các tab khác
+他のタブと同じ
+与其他标签页相同
+다른 탭과 같게
+
+Size of a tab with pictures
+Kích cỡ tab có ảnh
+写真のあるタブの大きさ
+含图片标签页的大小
+사진이 있는 탭의 크기
+
+It can grow with the picture, or stay as large as the others
+To ra theo ảnh, hoặc giữ bằng các tab khác
+写真に合わせて広げるか、他と同じ大きさのままにします
+可随图片变大，或与其他标签页保持一样大
+사진에 맞춰 커지거나 다른 탭과 같은 크기를 유지합니다
+
+Upright pictures side by side
+Ảnh dọc xếp cạnh nhau
+縦長の写真を並べる
+竖向图片并排
+세로 사진 나란히
+
+Two or three at a time where one would leave room empty
+Hai hoặc ba tấm một lúc, khi một tấm để trống nhiều chỗ
+1 枚では余白が空くとき、2～3 枚を並べます
+一张会留空时，同时显示两三张
+한 장으로 자리가 남을 때 두세 장을 함께 표시

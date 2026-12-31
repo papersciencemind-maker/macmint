@@ -9,6 +9,7 @@ const GdkPixbuf = imports.gi.GdkPixbuf;
 const GLib = imports.gi.GLib;
 const GObject = imports.gi.GObject;
 const Main = imports.ui.main;
+const Meta = imports.gi.Meta;
 
 // the settings of Liquid Glass, all 0 to 100, and where they start
 var MIST = {strength: 60, blur: 45, refraction: 60, edge: 24, softness: 48, dispersion: 30, rim: 60, shadow: 30, grain: 50};
@@ -49,6 +50,15 @@ function follows(own) {
 // the settings in force
 function mistOf(own) {
     return follows(own) ? common.look : clean(own);
+}
+
+// The same look, but one to read on: no thinner than this, whatever the settings are. how: 0 (as it is) to 1
+const FROST = {blur: 100, strength: 80};
+function frosted(own, how) {
+    let look = Object.assign({}, mistOf(own), {follow: false, seen: Number.MAX_SAFE_INTEGER});
+    for (let key in FROST)
+        look[key] += (Math.max(look[key], FROST[key]) - look[key]) * how;
+    return look;
 }
 
 const PANE = `
@@ -463,6 +473,32 @@ function brightness(x, y, w, h) {
     }
 }
 
+// How light the screen is there, windows and all, 0 to 1. On X only; null when it cannot be told.
+function screenLight(x, y, w, h) {
+    if (Meta.is_wayland_compositor())
+        return null;
+    try {
+        let Gdk = imports.gi.Gdk, all = global.display.get_size();
+        x = Math.max(0, Math.round(x));
+        y = Math.max(0, Math.round(y));
+        w = Math.min(all[0] - x, Math.round(w));
+        h = Math.min(all[1] - y, Math.round(h));
+        let unit = Gdk.get_default_root_window().get_scale_factor();
+        let shot = Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(), Math.floor(x / unit), Math.floor(y / unit), Math.floor(w / unit), Math.floor(h / unit));
+        let small = shot.scale_simple(24, 12, GdkPixbuf.InterpType.BILINEAR), data = small.get_pixels(), total = 0;
+        let stride = small.get_rowstride(), n = small.get_n_channels();
+        for (let j = 0; j < 12; j++)
+            for (let i = 0; i < 24; i++) {
+                let o = j * stride + i * n;
+                total += 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2];
+            }
+        return total / 288 / 255;
+    } catch (e) {
+        global.logError(e);
+        return null;
+    }
+}
+
 // ---- Liquid Glass is decoration: it gives way to Solid on a battery that is low or saved, where the graphics card does
 // not do the drawing, and for whoever asked for more contrast. changed() is called when that turns, and with true when
 // the look set in MacMint Settings is another.
@@ -545,4 +581,4 @@ var Rest = class {
 };
 
 if (typeof module !== "undefined" && module)        // Cinnamon 6.6 reads this, 6.8 the names above
-    module.exports = {MIST, clean, follows, mistOf, brightness, Pane, Rest};
+    module.exports = {MIST, clean, follows, mistOf, frosted, brightness, screenLight, Pane, Rest};
