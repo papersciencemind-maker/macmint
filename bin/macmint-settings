@@ -2187,7 +2187,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             back.connect("clicked", lambda _b, was=self.board_was: put_all(was, False))
             foot.pack_end(back, False, False, 0)
         holder.pack_start(foot, False, False, 0)
-        holder.show_all()
+        for part in holder.get_children():      # not holder.show_all(): vis() closes the holder itself to that
+            part.show_all()
         GLib.timeout_add(60, lambda: holder.set_size_request(-1, -1))
 
     def board_tile(self, kind, title, i, p):
