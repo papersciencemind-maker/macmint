@@ -12,7 +12,7 @@ Bundles everything from your hand-made setup into one pack:
 | Piece | What it does |
 |---|---|
 | WhiteSur Dark/Light (GTK + window borders) | macOS windows, traffic-light buttons on the left |
-| CBlack + transparent-panels + BlurCinnamon | translucent blurred menu bar |
+| CBlack + transparent-panels | translucent blurred menu bar |
 | macmint-menubar + macmint-titlebar (own) | traffic lights (when a window is maximized) and the window title in the menu bar |
 | Clock `Thu Dec 17  08:44`, status icons on the right | macOS menu-bar layout |
 | **WaveDock** config | bottom dock, wave magnification, transparent |
@@ -179,7 +179,7 @@ sudo apt remove macmint     # then the program
 - SF Pro and Apple's icons are not redistributable, so Inter + WhiteSur are used.
 
 ## Credits and licenses
-MacMint's own code, the Halo shell (FrameDeck) included, is original and released under the GPL-3.0 (see `LICENSE`). The pack carries work of others that keeps its own licenses: the WhiteSur GTK theme, Blur Cinnamon and Rounded Corners (klangman), Transparent panels (germanfr), Cinnamon Maximus (Fatih Mete) and CBlack (cloweling); the menu bar applet follows the Maximus applets by hanspr. [NOTICE.md](NOTICE.md) lists each part and its license.
+MacMint's own code, the Halo shell (FrameDeck) included, is original and released under the GPL-3.0 (see `LICENSE`). The pack carries work of others that keeps its own licenses: the WhiteSur GTK theme, Rounded Corners (klangman), Transparent panels (germanfr), Cinnamon Maximus (Fatih Mete) and CBlack (cloweling); the menu bar applet follows the Maximus applets by hanspr. [NOTICE.md](NOTICE.md) lists each part and its license.
 
 ## Menus and notifications
 

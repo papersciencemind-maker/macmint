@@ -6,7 +6,6 @@ These parts were made by others and keep their own licenses.
 | Part | Where | By | License |
 |---|---|---|---|
 | WhiteSur GTK theme | `payload/themes/WhiteSur-*` | WhiteSur Developers (vinceliuice) | MIT, `COPYING` in each folder |
-| Blur Cinnamon | `payload/extensions/BlurCinnamon@klangman` | klangman | GPL-3.0, `LICENSE` in its folder; changed by MacMint |
 | Rounded Corners | `payload/extensions/RoundedCorners@klangman` | klangman | GPL-3.0, `LICENSE` in its folder; changed by MacMint |
 | Transparent panels | `payload/extensions/transparent-panels@germanfr` | germanfr | GPL-3.0, `LICENSE` in its folder; changed by MacMint |
 | Menu bar applet | `payload/applets/macmint-menubar@macmint` | MacMint; its window handling follows the Maximus applets by hanspr | GPL-3.0 |

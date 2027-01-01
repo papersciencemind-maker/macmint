@@ -528,10 +528,21 @@ def app_badge(name, fallback_glyph, color):
     return b
 
 
+BLUR_JSON = HOME + "/.config/macmint/blur.json"          # read by transparent-panels
+
+
+def blur_on():
+    try:
+        with open(BLUR_JSON) as f:
+            return json.load(f).get("on") is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
 # key, title, subtitle, detector, needs-command, icon, color
 FEATURES = [
-    ("blur", "Blur effects", "Frosted-glass blur behind the menu bar and menus.",
-     lambda: ext_enabled("BlurCinnamon@klangman"), None, "weather-few-clouds-symbolic", 0),
+    ("blur", "Blur effects", "Behind menus, the window overview and the window switcher.",
+     blur_on, None, "weather-few-clouds-symbolic", 0),
     ("transparent", "Transparent menu bar", "Make the top panel see-through, like macOS.",
      lambda: ext_enabled("transparent-panels@germanfr"), None, "view-restore-symbolic", 2),
     ("dock", "WaveDock", "The dock at the bottom, with wave magnification.",
@@ -4701,10 +4712,15 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
     # ---- turning a feature on or off shows at once; closing without Apply puts it back
     LIVE_FEATURES = ("blur", "transparent", "dock", "controlcenter", "spotlight")
-    EXT_UUID = {"blur": "BlurCinnamon@klangman", "transparent": "transparent-panels@germanfr"}
+    EXT_UUID = {"transparent": "transparent-panels@germanfr"}
 
     def feature_apply(self, key, on):
-        if key in self.EXT_UUID:
+        if key == "blur":
+            os.makedirs(os.path.dirname(BLUR_JSON), exist_ok=True)
+            with open(BLUR_JSON + ".new", "w") as f:
+                json.dump({"on": on}, f)
+            os.replace(BLUR_JSON + ".new", BLUR_JSON)
+        elif key in self.EXT_UUID:
             st = Gio.Settings.new("org.cinnamon"); cur = list(st.get_strv("enabled-extensions")); u = self.EXT_UUID[key]
             if not hasattr(self, "ext_order"):
                 self.ext_order = list(cur)

@@ -96,11 +96,11 @@ Hiệu ứng làm mờ
 模糊效果
 흐림 효과
 
-Frosted-glass blur behind the menu bar and menus.
-Làm mờ kiểu kính phía sau thanh menu và các menu.
-メニューバーとメニューの背後をすりガラス風にぼかします。
-菜单栏和菜单背后的毛玻璃模糊。
-메뉴 막대와 메뉴 뒤에 반투명 유리 흐림을 적용합니다.
+Behind menus, the window overview and the window switcher.
+Phía sau menu, màn xem cửa sổ và bảng chuyển cửa sổ.
+メニュー、ウィンドウ一覧、ウィンドウ切り替えの背後。
+在菜单、窗口概览和窗口切换器背后。
+메뉴, 창 개요, 창 전환기 뒤에 적용합니다.
 
 Make the top panel see-through, like macOS.
 Làm thanh trên cùng trong suốt như macOS.

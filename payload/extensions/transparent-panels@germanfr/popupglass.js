@@ -8,6 +8,7 @@ const St = imports.gi.St;
 var Under = class {
 	// Glass: glass.js. anchor: the actor in Main.uiGroup the pane lies below; card: what it is as large as (the anchor, or in it)
 	// o: {radius, mist (see glass.js), dark: the letters' side, or null to take that of what is behind}; done() when it is gone
+	// o.soft: {sigma, colour, tint, shade, round}: nothing but a blur, under a card that keeps its own colour, edge and shadow
 	constructor(Glass, anchor, card, o, done) {
 		this.Glass = Glass;
 		this.anchor = anchor;
@@ -18,25 +19,30 @@ var Under = class {
 		this.due = 0;
 		let u = this.unit = global.ui_scale || 1, r = this.rect(true);
 		this.dark = o.dark;
-		if (this.dark === null) {       // nothing of it has been drawn yet: this is still what lies behind
+		if (this.dark === null && !o.soft) {       // nothing of it has been drawn yet: this is still what lies behind
 			let light = Glass.screenLight(...r);
 			if (light === null)
 				light = Glass.brightness(...r);
 			this.dark = light === null ? !!o.otherwise : light < 0.45;
 		}
-		this.pane = new Glass.Pane("mist");             // throws before Cinnamon 6.2: the caller keeps its menu as it was
-		let deep = Math.min(1.5, Glass.mistOf(o.mist).shadow / 30);
-		this.cast = new St.Widget({ reactive: false, style: `background-color: rgba(0,0,0,0.01); border-radius: ${o.radius}px;` +
-			` box-shadow: 0px 6px 18px rgba(0,0,0,${(0.30 * deep).toFixed(2)});` });
+		this.pane = new Glass.Pane(o.soft ? "soft" : "mist");   // throws before Cinnamon 6.2: the caller keeps its menu as it was
+		this.cast = null;
+		if (!o.soft) {
+			let deep = Math.min(1.5, Glass.mistOf(o.mist).shadow / 30);
+			this.cast = new St.Widget({ reactive: false, style: `background-color: rgba(0,0,0,0.01); border-radius: ${o.radius}px;` +
+				` box-shadow: 0px 6px 18px rgba(0,0,0,${(0.30 * deep).toFixed(2)});` });
+		}
 		this.place(r);
 		let desktops = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
 		let windows = global.get_window_actors().filter(a => a.visible && a.width > 1 && a.height > 1 &&
 			a.x < r[0] + r[2] + 60 && a.x + a.width > r[0] - 60 && a.y < r[1] + r[3] + 60 && a.y + a.height > r[1] - 60);
 		this.pane.fill(desktops.filter(a => a).concat(windows));
 		let parent = anchor.get_parent();
-		parent.insert_child_below(this.cast, anchor);
+		if (this.cast)
+			parent.insert_child_below(this.cast, anchor);
 		parent.insert_child_below(this.pane.actor, anchor);
-		anchor.add_style_class_name("mm-under");
+		if (!o.soft)
+			anchor.add_style_class_name("mm-under");
 		for (let signal of ["notify::x", "notify::y", "notify::opacity"])
 			this.listen(anchor, signal, () => this.place());
 		// a menu that grows: its size is told in the middle of the layout, where nothing else may be resized
@@ -77,7 +83,7 @@ var Under = class {
 	place(r) {
 		let [x, y, w, h] = r || this.rect();
 		let seen = this.anchor.opacity;
-		for (let actor of [this.cast, this.pane.actor]) {
+		for (let actor of [this.cast, this.pane.actor].filter(a => a)) {
 			actor.set_position(x, y);
 			actor.opacity = seen;
 		}
@@ -86,7 +92,13 @@ var Under = class {
 		if (now === this.was || w < 2 || h < 2)
 			return;
 		this.was = now;
-		this.cast.set_size(w, h);
+		if (this.cast)
+			this.cast.set_size(w, h);
+		if (this.o.soft) {
+			this.pane.shape(Object.assign({ w: w, h: h, corner: Math.max(1, this.o.radius * (this.o.soft.round ? 1 : 1.5) * this.unit),
+			                                power: this.o.soft.round ? 2 : 3, unit: this.unit }, this.o.soft));
+			return;
+		}
 		this.pane.shape({ w: w, h: h, corner: Math.max(1, this.o.radius * 1.5 * this.unit), power: 3, unit: this.unit, dark: this.dark,
 		                  mist: this.o.mist, gleam: 1, small: Math.max(0, Math.min(1, 1 - (Math.min(w, h) / this.unit - 40) / 80)) });
 	}
@@ -100,10 +112,11 @@ var Under = class {
 		for (let [object, id] of this.signals.splice(0))
 			if (!(this.gone && object === this.anchor))
 				object.disconnect(id);
-		if (!this.gone)
+		if (!this.gone && !this.o.soft)
 			this.anchor.remove_style_class_name("mm-under");
 		this.pane.destroy();
-		this.cast.destroy();
+		if (this.cast)
+			this.cast.destroy();
 		this.pane = this.cast = null;
 		this.done();
 	}

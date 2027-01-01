@@ -6,6 +6,7 @@
   mmsnap.py files DIR        put the files back; prints "gone APP" for a program MacMint had set to start at login
   mmsnap.py settings DIR     put the settings back in one go
   mmsnap.py tidy DIR         drop settings files of applets and extensions the return point does not have
+  mmsnap.py blur [on|off]    MacMint blurs by itself: Blur Cinnamon, which did it before, gives its part over
   mmsnap.py refresh          after an update: copy newer themes, applets and extensions over the installed ones
   mmsnap.py uninstall        remove MacMint's copies that nothing uses any more
 """
@@ -21,7 +22,7 @@ SHELF = AUTOSTART % "macmint-shelf"
 OWN = [".config/macmint/" + f for f in (
     "config.json", "panelbg.json", "panel-buttons", "menubar.json", "tilegap.json", "popups.json", "launcher.json",
     "window-buttons.json", "window-buttons.css", "desklets.json", "edges.json", "lockscreen.json", "livewall.json",
-    "shelf.json", "rc-extra.json", "glass.json", "window-glass.json")] + [".config/framedeck/dashboard.json", SHELF]
+    "shelf.json", "rc-extra.json", "blur.json", "glass.json", "window-glass.json")] + [".config/framedeck/dashboard.json", SHELF]
 KEPT = OWN + [".config/wavedock", ".config/glassdeck/config.json", SPICES, ".config/media-deck/config.json", ".config/glimmer/config.json",
               ".config/gtk-3.0/gtk.css", ".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini"] + \
     [AUTOSTART % a for a in APPS]
@@ -33,6 +34,9 @@ BUTTONS = re.compile(r"/\* >>> macmint window buttons >>> \*/.*?/\* <<< macmint 
 ADDED = ["macmint-glass@macmint"]
 REPLACED = {"cinnamon-maximus@fmete": "macmint-titlebar@macmint"}     # extensions MacMint came with, and what does their work now
 OUTDATED = os.path.join(STATE, "replaced")
+BLUR = "BlurCinnamon@klangman"                  # came with MacMint up to 1.144; what it did for MacMint is done by transparent-panels now
+BLUR_FLAG = ".config/macmint/blur.json"
+BLUR_PARTS = ["enable-%s-effects" % part for part in ("popup", "overview", "expo", "appswitcher")]
 DUMPS = (("cinnamon.ini", "/org/cinnamon/"), ("gnome-interface.ini", "/org/gnome/desktop/interface/"),
          ("nemo-desktop.ini", "/org/nemo/desktop/"), ("gnome-wm.ini", "/org/gnome/desktop/wm/preferences/"),
          ("portal.ini", "/org/x/apps/portal/"))
@@ -185,6 +189,8 @@ def files(d):
         except OSError:
             pass
         write(home(name), data, mode)
+    if BLUR_FLAG not in have and os.path.exists(home(BLUR_FLAG)):
+        os.remove(home(BLUR_FLAG))      # a look from before MacMint blurred by itself: the refresh after it sees how it was
     for name in gone or []:
         path = home(name)
         if not os.path.exists(path):
@@ -306,6 +312,57 @@ def copies():
                 yield kind, name, os.path.join(folder, name), to
 
 
+def reload_xlet(name, kind):
+    from gi.repository import Gio, GLib
+    try:
+        Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(
+            "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "ReloadXlet",
+            GLib.Variant("(ss)", (name, kind)), None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
+    except GLib.Error as e:
+        print("not reloaded:", name, e.message, file=sys.stderr)
+
+
+def blur(on=None):
+    """blur.json says whether MacMint blurs. The first time it is as Blur Cinnamon was, and that one goes; whoever has it
+    blur more than MacMint asked of it (windows, desklets...) keeps it for that."""
+    from gi.repository import Gio
+    cinnamon = Gio.Settings.new("org.cinnamon")
+    enabled = cinnamon.get_strv("enabled-extensions")
+    path = home(BLUR_FLAG)
+    if not os.path.exists(path):
+        if on is None:
+            on = BLUR in enabled
+        if BLUR in enabled:
+            f = home(f"{SPICES}/{BLUR}/{BLUR}.json")
+            try:
+                with open(f, encoding="utf-8") as x:
+                    theirs = json.load(x)
+            except (OSError, ValueError):
+                theirs = {}
+            is_on = lambda key: isinstance(theirs.get(key), dict) and theirs[key].get("value") is True
+            if any(is_on(key) for key in theirs if re.fullmatch("enable-.*-effects", key) and key not in BLUR_PARTS):
+                for key in BLUR_PARTS:
+                    if is_on(key):
+                        theirs[key]["value"] = False
+                write(f, json.dumps(theirs, indent=4))
+                reload_xlet(BLUR, "EXTENSION")
+                print("kept for the rest", BLUR)
+            else:
+                cinnamon.set_strv("enabled-extensions", [e for e in enabled if e != BLUR])
+                Gio.Settings.sync()
+                if BLUR not in (read(OUTDATED) or "").split():
+                    os.makedirs(STATE, exist_ok=True)
+                    with open(OUTDATED, "a") as x:
+                        x.write(BLUR + "\n")
+                print("replaced", BLUR)
+    if on is not None:
+        write(path, json.dumps({"on": on}))
+        try:
+            os.remove(home(".config/macmint/popups-unblurred"))      # a note to itself of the versions before
+        except OSError:
+            pass
+
+
 def replace_extensions():
     """An extension MacMint has replaced by one of its own: the new one takes its place, where MacMint is in use."""
     from gi.repository import Gio
@@ -313,6 +370,8 @@ def replace_extensions():
     enabled = cinnamon.get_strv("enabled-extensions")
     if "macmint-tilegap@macmint" not in enabled:        # not MacMint's desktop (any more)
         return
+    blur()                                              # first: a change right after one that adds would load that one twice
+    enabled = cinnamon.get_strv("enabled-extensions")
     for new in ADDED:                                   # came with an update: there from now on, unless it is switched off
         to = home(f".local/share/cinnamon/extensions/{new}")
         if new not in enabled and not os.path.isdir(to):
@@ -334,7 +393,7 @@ def replace_extensions():
 
 
 def refresh():
-    from gi.repository import Gio, GLib
+    from gi.repository import Gio
     replace_extensions()
     reload = []
     for kind, name, source, to in copies():
@@ -363,12 +422,7 @@ def refresh():
     # (not desklets: Cinnamon would take every desklet off the desktop; they are new at the next login)
     for kind, name in reload:
         if (kind == "extensions" and name in extensions) or (kind == "applets" and name in applets):
-            try:
-                Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(
-                    "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "ReloadXlet",
-                    GLib.Variant("(ss)", (name, kind[:-1].upper())), None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
-            except GLib.Error as e:
-                print("not reloaded:", name, e.message, file=sys.stderr)
+            reload_xlet(name, kind[:-1].upper())
 
 
 def uninstall():
@@ -380,7 +434,7 @@ def uninstall():
     for kind, name, _source, to in list(copies()):
         if name not in (themes if kind == "themes" else used):
             shutil.rmtree(to)
-    for old in set((read(OUTDATED) or "").split()) & set(REPLACED):
+    for old in set((read(OUTDATED) or "").split()) & {*REPLACED, BLUR}:
         to = home(f".local/share/cinnamon/extensions/{old}")
         if old not in used and os.path.isdir(to):
             shutil.rmtree(to)
@@ -397,6 +451,8 @@ if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command in ("save", "unload", "files", "settings", "tidy") and len(sys.argv) == 3:
         globals()[command](sys.argv[2])
+    elif command == "blur" and sys.argv[2:] in (["on"], ["off"]):
+        blur(sys.argv[2] == "on")
     elif command in ("refresh", "uninstall"):
         globals()[command]()
     else:

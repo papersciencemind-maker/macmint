@@ -31,18 +31,20 @@ const St = imports.gi.St;
 const Util = imports.misc.util;
 const SignalManager = imports.misc.signalManager;
 
-let Filter, Policies, Glass, PopupGlass;
+let Filter, Policies, Glass, PopupGlass, ViewBlur;
 if (typeof require !== 'undefined') {
 	Filter = require('./filter');
 	Policies = require('./policies');
 	Glass = require('./glass');
 	PopupGlass = require('./popupglass');
+	ViewBlur = require('./viewblur');
 } else {
 	const Self = imports.ui.extensionSystem.extensions[UUID];
 	Filter = Self.filter;
 	Policies = Self.policies;
 	Glass = Self.glass;
 	PopupGlass = Self.popupglass;
+	ViewBlur = Self.viewblur;
 }
 
 const ANIMATIONS_DURATION = 200;
@@ -861,23 +863,21 @@ MyExtension.prototype = {
 		o.dark = scheme === "prefer-dark" || /dark|black|matte/i.test(this._mm_iface.get_string("gtk-theme"));
 		if(o.dark && o.glass_dark && o.style !== "mist") o.style = "glass";
 		if(o.style === "mist" || o.style === "frosted") {      // drawn by glass.js, and resting when that rests
-			if(!this._mm_prest)
-				this._mm_prest = new Glass.Rest(another => {
-					if(another || this._mm_popt) return;
-					this._mm_popt = Mainloop.timeout_add(100, () => { this._mm_popt = 0; this._mm_popups_load(); return false; });
-				});
-			if(this._mm_prest.due && o.style === "mist") o.style = "matte";
-			o.under = !this._mm_prest.due;
+			o.under = !this._mm_rests();
+			if(!o.under && o.style === "mist") o.style = "matte";
 		}
 		let a = this._mm_json(GLib.get_user_config_dir() + "/macmint/config.json").accent;
 		o.accent = /^#[0-9a-fA-F]{6}$/.test(a) ? a : "#0a84ff";
-		//             Blur Cinnamon effect, tint % (light, dark), saturation
-		let kinds = { glass: [10, 65, 35, 140], frosted: [4, 80, 55, 110], matte: [4, 100, 100, 100], clear: [3, 65, 40, 100], mist: [0, 96, 96, 100] };
+		//             how far it blurs (times the corner), tint % (light, dark), colour
+		let kinds = { glass: [0.29, 65, 35, 1], frosted: [0.5, 80, 55, 1], matte: [0, 100, 100, 1], clear: [0, 65, 40, 1], mist: [0, 96, 96, 1] };
 		let k = kinds[o.style] || kinds.frosted;
-		o.blur = k[0]; o.sat = k[3];
 		// with Islands a menu takes the windows' corner, to lie parallel to the bar's curve
 		o.menuR = this._mm_isl ? Math.max(o.radius + 2, Math.round((this._mm_isl.flare - this._mm_isl.gap) / 1.5)) : o.radius + 2;
 		o.opacity = o.tint >= 0 && o.style !== "matte" ? o.tint : k[o.dark ? 2 : 1];
+		if(k[0]) {
+			if(this._mm_blurs("popup") && !this._mm_rests()) o.soft = { sigma: k[0] * o.menuR, colour: k[3] };
+			else if(this._mm_rests()) o.opacity = Math.max(o.opacity, 94);      // nothing blurs: letters must not stand on what is behind
+		}
 		return o;
 	},
 
@@ -1010,7 +1010,6 @@ ${under}`;
 			let css = this._mm_popup_css(o).replace(/\/\*[^]*?\*\//g, "");
 			let key = "mmp" + GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, css, -1).slice(0, 10);
 			this._mm_current = o;
-			this._mm_blur_tint();   // blur settings can change while the CSS does not
 			// prefix every selector with the class of this look
 			css = css.replace(/([^{}]+)\{/g, (m, sel) => sel.split(",").map(x => "." + key + " " + x.trim()).join(", ") + " {");
 			// Cinnamon keeps the first copy of a stylesheet it has read under a given name: the name follows the content
@@ -1047,12 +1046,12 @@ ${under}`;
 	},
 
 	// ---- the panes themselves. A menu gets one at each opening, a notification at each showing.
-	_mm_under: function (anchor, card, o, radius) {
+	_mm_under: function (anchor, card, o, radius, soft) {
 		if(anchor._mm_pane) return;
 		try {
 			let mist = o.style === "mist";
 			let pane = new PopupGlass.Under(Glass, anchor, card, {
-				radius: radius, mist: mist ? null : { frost: o.opacity }, dark: mist ? null : o.dark, otherwise: o.dark
+				radius: radius, mist: mist ? null : { frost: o.opacity }, dark: mist ? null : o.dark, otherwise: o.dark, soft: soft
 			}, () => {
 				this._mm_panes.delete(pane);
 				anchor._mm_pane = null;
@@ -1079,8 +1078,8 @@ ${under}`;
 			let was = this.isOpen;
 			orig.call(this, animate);
 			let o = ext._mm_current;
-			if(ext._mm_open && o && o.style === "mist" && o.under && !was && this.isOpen && this.actor.get_parent() === Main.uiGroup)
-				ext._mm_under(this.actor, this.actor, o, o.menuR);
+			if(ext._mm_open && o && (o.soft || o.style === "mist" && o.under) && !was && this.isOpen && this.actor.get_parent() === Main.uiGroup)
+				ext._mm_under(this.actor, this.actor, o, o.menuR, o.soft);
 		};
 		let bin = Main.messageTray && Main.messageTray._notificationBin;
 		if(bin)
@@ -1098,39 +1097,21 @@ ${under}`;
 		if(this._mm_prest) { this._mm_prest.end(); this._mm_prest = null; }
 	},
 
-	// Blur Cinnamon draws the background of menus and notifications itself (its tint replaces the theme's colour),
-	// so it has to be told the look too
-	_mm_blur_tint: function () {
-		try {
-			let o = this._mm_current;
-			if(!o) return;
-			let path = GLib.get_user_config_dir() + "/cinnamon/spices/BlurCinnamon@klangman/BlurCinnamon@klangman.json";
-			let d = this._mm_json(path);
-			let color = o.dark ? "rgb(0,0,0)" : "rgb(255,255,255)";
-			// without "override" Blur Cinnamon ignores these and uses its general (dark) tint
-			// "allow-transparent-color" off: Blur only blurs behind, the colours of menus and cards are MacMint's
-			let want = { "enable-popup-override": true, "enable-notification-override": true, "popup-accent-opacity": 0,
-			             "allow-transparent-color-popup": false, "allow-transparent-color-notifications": false };
-			["popup", "notification"].forEach(n => {
-				want[n + "-blendColor"] = color; want[n + "-opacity"] = 0; want[n + "-blurType"] = o.blur;
-				want[n + "-radius"] = n === "popup" ? o.menuR : o.radius; want[n + "-saturation"] = o.sat;
-				want[n + "-grain"] = o.style === "frosted" ? 2 : 0;
+	// "Blur effects" in Settings. Somebody who uses Blur Cinnamon keeps what they have it do: it is not done twice
+	_mm_blurs: function (part) {
+		if(this._mm_json(GLib.get_user_config_dir() + "/macmint/blur.json").on === false) return false;
+		if(!global.settings.get_strv("enabled-extensions").includes("BlurCinnamon@klangman")) return true;
+		let theirs = this._mm_json(GLib.get_user_config_dir() + "/cinnamon/spices/BlurCinnamon@klangman/BlurCinnamon@klangman.json")["enable-" + part + "-effects"];
+		return !(theirs && theirs.value);
+	},
+
+	_mm_rests: function () {
+		if(!this._mm_prest)
+			this._mm_prest = new Glass.Rest(another => {
+				if(another || this._mm_popt) return;
+				this._mm_popt = Mainloop.timeout_add(100, () => { this._mm_popt = 0; this._mm_popups_load(); return false; });
 			});
-			// Liquid Glass is the background already. What was switched off for it is switched on again after it
-			let off = GLib.get_user_config_dir() + "/macmint/popups-unblurred", rests = GLib.file_test(off, GLib.FileTest.EXISTS);
-			let blurs = d["enable-popup-effects"];
-			if(o.style === "mist" && blurs && blurs.value) { want["enable-popup-effects"] = false; GLib.file_set_contents(off, ""); }
-			else if(o.style !== "mist" && rests) { want["enable-popup-effects"] = true; Gio.File.new_for_path(off).delete(null); }
-			let changed = false;
-			for(let k in want)
-				if(d[k] && d[k].value !== want[k]) { d[k].value = want[k]; changed = true; }
-			if(!changed) return;
-			GLib.file_set_contents(path, JSON.stringify(d, null, 4));
-			// make the running Blur Cinnamon read the file again
-			let running = Main.settingsManager.uuids["BlurCinnamon@klangman"];
-			for(let id in running)
-				if(running[id]) running[id].remoteUpdate("", "");
-		} catch (e) {}   // Blur Cinnamon not installed
+		return this._mm_prest.due;
 	},
 
 	// window outline (Rounded Corners): white around dark windows, black around light ones, at the chosen strength
@@ -1217,13 +1198,16 @@ ${under}`;
 				this._mm_monitors.push(m);
 				this._mm_ids.push([m, m.connect("changed", fn)]);
 			};
-			// MacMint Settings previews live; MacMint Apply writes Blur Cinnamon's settings afresh: put ours back
-			watch(GLib.get_user_config_dir() + "/macmint/popups.json", () => {
+			// MacMint Settings previews live
+			let again = () => {
 				if(this._mm_popt) Mainloop.source_remove(this._mm_popt);
 				this._mm_popt = Mainloop.timeout_add(300, () => { this._mm_popt = 0; this._mm_popups_load(); return false; });
-			});
-			watch(GLib.get_user_config_dir() + "/cinnamon/spices/BlurCinnamon@klangman/BlurCinnamon@klangman.json", () => this._mm_blur_tint());
+			};
+			for(let path of ["/macmint/popups.json", "/macmint/blur.json", "/cinnamon/spices/BlurCinnamon@klangman/BlurCinnamon@klangman.json"])
+				watch(GLib.get_user_config_dir() + path, again);
+			this._mm_ids.push([global.settings, global.settings.connect("changed::enabled-extensions", again)]);
 			this._mm_menu_glass();
+			this._mm_views = new ViewBlur.Views(Glass, PopupGlass.Under, part => this._mm_blurs(part), () => this._mm_rests());
 			this._mm_popups_load();
 		} catch (e) { global.logError(e); }
 	},
@@ -1254,6 +1238,7 @@ ${under}`;
 		(this._mm_monitors || []).forEach(m => m.cancel());
 		this._mm_monitors = [];
 		if(this._mm_popt) { Mainloop.source_remove(this._mm_popt); this._mm_popt = 0; }
+		if(this._mm_views) { this._mm_views.end(); this._mm_views = null; }
 		this._mm_menu_glass_end();
 		this._mm_popups_unload();
 		if(this._mm_close) { Mainloop.source_remove(this._mm_close); this._mm_close = 0; }

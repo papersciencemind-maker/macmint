@@ -201,6 +201,26 @@ void pane() {
     cogl_color_out = vec4(clamp(c, 0.0, 1.0), cover) * vec4(vec3(1.0), cogl_color_in.a);
 }
 `;
+// A plain blur under what has its own colour: `step` apart, so wide that the graphics card's own smoothing fills the gaps
+const SOFT = PANE + `
+uniform float step_x; uniform float step_y; uniform float last; uniform float tint; uniform float shade; uniform float colour;
+void pane() {
+    vec2 one = dot_size(), at = on_card(one), way;
+    vec3 sum = vec3(0.0); float all = 0.0;
+    for (int i = -8; i <= 8; i++) {
+        float w = exp(-float(i * i) / 14.6);
+        sum += seen(at + vec2(step_x, step_y) * float(i), one).rgb * w; all += w;
+    }
+    vec3 c = sum / all; float cover = 1.0;
+    if (last > 0.5) {
+        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, colour);
+        c = mix(c, vec3(shade), tint);
+        c += (fract(52.9829189 * fract(dot(floor(at), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;     // no bands
+        cover = clamp(0.5 - reach(at - vec2(card_w, card_h) * 0.5, way), 0.0, 1.0);
+    }
+    cogl_color_out = vec4(clamp(c, 0.0, 1.0), cover) * vec4(vec3(1.0), cogl_color_in.a);
+}
+`;
 const LENS = PANE + `
 uniform float band; uniform float tint; uniform float shade; uniform float white;
 void pane() {
@@ -344,9 +364,23 @@ function rounded() {
     return paneEffect(ROUND);
 }
 
-const SHADERS = {glass: [[BLUR, BLUR]], liquid: [[LENS]], mist: [[BLUR, BLUR], [RIM]], frame: [[FRAME]]};
+// blurs an actor as large as the screen where it is (sigma: how far, in the design's pixels); none before Cinnamon 6.2
+function soften(actor, w, h, sigma, unit) {
+    let effects = [paneEffect(SOFT), paneEffect(SOFT)], step = sigma / 2.7 * unit;
+    if (effects.includes(null))
+        return [];
+    let all = {card_w: w, card_h: h, corner: 1, power: 2, rise: 0, turn: 0, hollow: 0, hump_x: 0, hump_h: 0, hump_flat: 0, hump_w: 1,
+               tint: 0, shade: 0, colour: 1};
+    effects[0].give(Object.assign({}, all, {step_x: 0, step_y: step, last: 1}));
+    effects[1].give(Object.assign({}, all, {step_x: step, step_y: 0, last: 0}));
+    for (let effect of effects)             // the first one is the outermost
+        actor.add_effect(effect);
+    return effects;
+}
 
-// A pane of one kind ("glass" is Frosted, "liquid" Glass, "mist" Liquid Glass, "frame" only its edge, `ring` wide). Its actor goes under what stands on it;
+const SHADERS = {soft: [[SOFT, SOFT]], glass: [[BLUR, BLUR]], liquid: [[LENS]], mist: [[BLUR, BLUR], [RIM]], frame: [[FRAME]]};
+
+// A pane of one kind ("soft" only blurs: o.sigma far, o.colour strong; "glass" is Frosted, "liquid" Glass, "mist" Liquid Glass, "frame" only its edge, `ring` wide). Its actor goes under what stands on it;
 // fill() says what is behind, place() where the pane is on the screen, shape() its size and how it looks.
 var Pane = class {
     constructor(kind) {
@@ -482,6 +516,9 @@ var Pane = class {
                     tile_corner: Math.max(1, o.tile_corner || 24 * unit), clip: o.clip || [0, 0, o.w, o.h]}));
             }
             this.layers[1].effects[0].give(Object.assign({}, all, {unit: unit * (1 - 0.35 * small)}));
+        } else if (this.kind === "soft") {
+            step = (o.sigma || 7) / 2.7 * unit;
+            all.colour = o.colour || 1;
         } else {
             Object.assign(all, {mist: 0, guard: 0, colour: 1.2, morph: 0, band: 1, grain: 0, dark: 0, gleam: 0});
         }
@@ -678,4 +715,4 @@ var Rest = class {
 };
 
 if (typeof module !== "undefined" && module)        // Cinnamon 6.6 reads this, 6.8 the names above
-    module.exports = {MIST, clean, follows, mistOf, frosted, brightness, screenLight, rounded, Pane, Rest};
+    module.exports = {MIST, clean, follows, mistOf, frosted, brightness, screenLight, rounded, soften, Pane, Rest};
