@@ -5,7 +5,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib
 
-import mmalbum, mmglass_ui, mmpick
+import colorpick, mmalbum, mmglass_ui, mmpick
 
 _addresses = socket.getaddrinfo
 
@@ -377,7 +377,7 @@ class DeskletsPage:
                 inks.append("auto", "Auto"); inks.append("own", "My own"); inks.append("glass", "Liquid Glass")
                 inks.set_active_id("glass" if item.get("border_glass") else "own" if own else "auto")
                 start = Gdk.RGBA(); start.parse(own or "#ffffff")
-                picker = Gtk.ColorButton(rgba=start, sensitive=inks.get_active_id() == "own")
+                picker = colorpick.ColorButton(rgba=start, sensitive=inks.get_active_id() == "own")
 
                 def painted(*_):
                     mine = inks.get_active_id() == "own"

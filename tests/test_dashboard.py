@@ -24,6 +24,7 @@ sys.argv = sys.argv[:1]
 loader = SourceFileLoader("macmint_settings", os.path.join(MM, "bin", "macmint-settings"))
 mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("macmint_settings", loader)); loader.exec_module(mod)
 from gi.repository import Gio, GLib, Gtk
+import colorpick
 import mmglass_ui
 
 # a widget closed to show_all() stays hidden without a word: tell when a page falls for that
@@ -129,7 +130,7 @@ page = win.stack.get_visible_child()
 switches = inside(page, Gtk.Switch)
 adjust = next(w for w in inside(page, Gtk.Button) if w.get_label() == "Adjust…")
 choice = lambda has: next(w for w in inside(page, Gtk.ComboBoxText) if has in [row[0] for row in w.get_model()])
-look, own = choice("Same as the menu bar"), inside(page, Gtk.ColorButton)[0]
+look, own = choice("Same as the menu bar"), inside(page, colorpick.ColorButton)[0]
 check("Liquid Glass on can be adjusted", look.get_active_id() == "glass" and adjust.get_mapped() and not own.get_mapped())
 for n, key in enumerate(("island_title", "island_music", "island_eyes"), 1):
     for on in (False, True):

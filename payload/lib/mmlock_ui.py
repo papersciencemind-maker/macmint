@@ -3,6 +3,7 @@ arrangements and every setting — on the Lock screen page and, side by side, in
 import os
 
 from gi.repository import Gdk, GLib, Gtk
+import colorpick
 import mmpick
 
 
@@ -94,7 +95,7 @@ class LockLook:
         return w
 
     def colour(self):
-        w = Gtk.ColorButton()
+        w = colorpick.ColorButton()
 
         def show():
             rgba = Gdk.RGBA()

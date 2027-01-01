@@ -7145,3 +7145,33 @@ Tắt: giữ một hình đến khi bạn bấm vào nó, còn video thì chiế
 オフ：クリックするまで1枚のまま、動画は繰り返し再生します
 关闭：保留一张图片直到您点击它，视频则循环播放
 끄면 클릭할 때까지 한 장만 두고, 동영상은 반복 재생합니다
+
+Pick a color from the screen
+Hút màu trên màn hình
+画面から色を取得
+从屏幕取色
+화면에서 색 추출
+
+Color code, such as #0a84ff
+Mã màu, ví dụ #0a84ff
+カラーコード（例：#0a84ff）
+颜色代码，例如 #0a84ff
+색상 코드(예: #0a84ff)
+
+Copy the color code
+Chép mã màu
+カラーコードをコピー
+复制颜色代码
+색상 코드 복사
+
+Click to pick  ·  Esc to cancel
+Bấm để lấy màu  ·  Esc để hủy
+クリックで取得  ·  Esc で中止
+点击取色  ·  Esc 取消
+클릭하여 추출  ·  Esc로 취소
+
+Recent
+Gần đây
+最近使った色
+最近使用
+최근 사용
