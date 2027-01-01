@@ -265,7 +265,7 @@ class Island extends Shell {
     thickness() {
         return [true, false].map(top => {
             let panel = this.panelAt(top);
-            return panel ? Math.round(panel.actor.height) : 0;
+            return panel ? Math.round(panel.actor.get_height()) : 0;
         });
     }
 
@@ -570,7 +570,7 @@ class Island extends Shell {
             this.titles = w ? [[w, w.connect("notify::title", () => this.later("mood", 40, () => this.mood()))]] : [];
         }
         let hidden = !!panel && (panel._hidden || !panel.actor.visible);
-        let reach = m.y + (panel && !hidden ? panel.actor.height : 0);
+        let reach = m.y + (panel && !hidden ? panel.actor.get_height() : 0);
         let home = this.homeIndex(), windows = global.workspace_manager.get_active_workspace().list_windows().filter(
             one => !one.minimized && one.showing_on_its_workspace() && one.get_monitor() === home && [0, 3, 4].includes(one.get_window_type()));
         let touched = windows.some(one => one.get_frame_rect().y <= reach + 1);
@@ -579,16 +579,16 @@ class Island extends Shell {
             let r = one.get_frame_rect();
             return r.y < m.y + 44 * s && r.x < m.x + m.width / 2 + 120 * s && r.x + r.width > m.x + m.width / 2 - 120 * s;
         });
-        let high = Math.round(panel && !hidden ? Math.max(24 * s, Math.min(34 * s, panel.actor.height - 8 * s)) : 32 * s);
-        this.pillY = Math.round(panel && !hidden ? panel.actor.y + (panel.actor.height - high) / 2 : m.y + 6 * s);
+        let high = Math.round(panel && !hidden ? Math.max(24 * s, Math.min(34 * s, panel.actor.get_height() - 8 * s)) : 32 * s);
+        this.pillY = Math.round(panel && !hidden ? panel.actor.y + (panel.actor.get_height() - high) / 2 : m.y + 6 * s);
         this.pillH = high;
         let crowded = this.crowded(panel, hidden);
         if (crowded)                                // something else stands in the middle of the bar
-            this.pillY = m.y + Math.round(panel.actor.height) + 6 * s;
+            this.pillY = m.y + Math.round(panel.actor.get_height()) + 6 * s;
         this.hang = !this.pane && !crowded && this.shapes(panel) && !(this.barGlass(panel) && !this.rest.due);     // one of the bar's own shapes
         if (this.hang) {
             this.pillY = m.y;
-            this.pillH = high = Math.round(panel.actor.height);
+            this.pillH = high = Math.round(panel.actor.get_height());
         }
         this.hangFrom = this.hang && bare ? high : 0;
 
@@ -1111,7 +1111,7 @@ class Island extends Shell {
         this.glance(x, y);
         // a bar that hides is not told that the pointer left it over the island: it would stay
         let bar = this.panelAt(true);
-        if (bar && bar._mouseEntered && !this.panel && !global.menuStackLength && y > bar.actor.y + bar.actor.height + 1)
+        if (bar && bar._mouseEntered && !this.panel && !global.menuStackLength && y > bar.actor.y + bar.actor.get_height() + 1)
             bar._leavePanel();
         if (this.root && (this.root.visible || this.board.island_hidden) && !this.covered()) {
             super.watchZone();

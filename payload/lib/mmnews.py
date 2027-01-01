@@ -19,7 +19,7 @@ NEWS = [("1.144.0", [
 ], [
     ("wavedock", "WaveDock", "1.11.0", "Liquid Glass that swells around the icons, and a new color panel."),
     ("glassdeck", "GlassDeck", "1.37.0", "Liquid Glass, fonts and sizes for text on screenshots, and a new color panel."),
-    ("media-deck", "Media Deck", "2.7.0", "Liquid Glass and Frosted."),
+    ("media-deck", "Media Deck", "2.7.1", "Liquid Glass and Frosted."),
     ("lumi", "Lumi", "0.9.23", "Colors are chosen right where you need them, with an eyedropper."),
 ])]
 

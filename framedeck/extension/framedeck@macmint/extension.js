@@ -963,7 +963,7 @@ class Shell {
     // the screen the menu bar is on: Cinnamon may have put it on another one than the main screen. No bar: the main screen
     homeIndex() {
         let screens = Main.layoutManager.monitors, main = Main.layoutManager.primaryIndex;
-        let bars = Main.panelManager.panels.filter(p => p && screens[p.monitorIndex] && p.actor.height > 0 &&
+        let bars = Main.panelManager.panels.filter(p => p && screens[p.monitorIndex] && p.actor.get_height() > 0 &&
             p.actor.y < screens[p.monitorIndex].y + screens[p.monitorIndex].height / 2).map(p => p.monitorIndex);
         return !bars.length || bars.includes(main) ? main : bars[0];
     }
@@ -976,14 +976,14 @@ class Shell {
     panelAt(top) {
         let index = this.homeIndex(), m = Main.layoutManager.monitors[index];
         return Main.panelManager.panels.find(p => p && p.monitorIndex === index &&
-                                             p.actor.height > 0 && (p.actor.y < m.y + m.height / 2) === top) || null;
+                                             p.actor.get_height() > 0 && (p.actor.y < m.y + m.height / 2) === top) || null;
     }
 
     // how thick the frame's top and bottom sides are: the panel where there is one
     thickness() {
         return [true, false].map(top => {
             let panel = this.panelAt(top);
-            return panel ? Math.round(panel.actor.height) : EDGE * this.scale;
+            return panel ? Math.round(panel.actor.get_height()) : EDGE * this.scale;
         });
     }
 
@@ -1626,9 +1626,9 @@ class Shell {
             if (index === primary)
                 return;
             // a Cinnamon panel there is that side of the frame
-            let panels = Main.panelManager.panels.filter(p => p && p.monitorIndex === index && p.actor.height > 0);
+            let panels = Main.panelManager.panels.filter(p => p && p.monitorIndex === index && p.actor.get_height() > 0);
             let above = panels.find(p => p.actor.y < m.y + m.height / 2), below = panels.find(p => p.actor.y >= m.y + m.height / 2);
-            let top = above ? Math.round(above.actor.height) : edge, foot = below ? Math.round(below.actor.height) : edge;
+            let top = above ? Math.round(above.actor.get_height()) : edge, foot = below ? Math.round(below.actor.get_height()) : edge;
             let block = (colour, x, y, w, h, struts) => {
                 let actor = new St.Widget({style: "background-color: " + colour + ";", reactive: false});
                 actor.set_position(x, y);

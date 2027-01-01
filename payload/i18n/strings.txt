@@ -7367,3 +7367,27 @@ Chọn màu ngay tại chỗ, có ống hút màu.
 必要な場所でそのまま色を選べます。スポイト付き。
 在需要的地方直接选色，并带有取色器。
 필요한 자리에서 바로 색을 고르고 스포이트도 쓸 수 있습니다.
+
+Hold {} and slide along an edge
+Giữ {} rồi vuốt dọc một cạnh
+{} を押しながら端をなぞる
+按住 {} 并沿边缘滑动
+{} 키를 누른 채 가장자리를 따라 밀기
+
+Screenshot
+Chụp màn hình
+スクリーンショット
+截图
+스크린샷
+
+Control Center
+Trung tâm điều khiển
+コントロールセンター
+控制中心
+제어 센터
+
+Lock
+Khóa máy
+ロック
+锁定
+잠금

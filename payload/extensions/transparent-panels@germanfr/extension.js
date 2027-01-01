@@ -105,7 +105,7 @@ MyExtension.prototype = {
 	_mm_apply: function (panel, on) {
 		let a = panel.actor;
 		(a.get_style_class_name() || "").split(" ").filter(c => c.indexOf("mm-") === 0).forEach(c => a.remove_style_class_name(c));
-		a.set_style(on ? this._mm_style : "");
+		a.set_style(on ? this._mm_style || null : null);
 		// painted by the theme (Solid, or over a maximized window) the text keeps the size and weight chosen for it
 		let text = !on && !this._mm_ended && this._filter.panels.indexOf(panel) >= 0;
 		if(on || text)
@@ -209,9 +209,9 @@ MyExtension.prototype = {
 				if(s && this._orientation === St.Side.TOP && !this.sideFlipped) {
 					let m = Main.layoutManager.findMonitorForActor(this.sourceActor);
 					let bar = s.bars.find(b => b.panel.monitorIndex === m.index);
-					if(bar && y <= m.y + bar.panel.actor.height + 1) {   // a menu hanging from the menu bar
+					if(bar && y <= m.y + bar.panel.actor.get_height() + 1) {   // a menu hanging from the menu bar
 						let w = this.actor.get_preferred_size()[2];
-						y = m.y + bar.panel.actor.height + s.gap;
+						y = m.y + bar.panel.actor.get_height() + s.gap;
 						x = Math.round(Math.max(m.x + s.gap, Math.min(x, m.x + m.width - w - s.gap)));
 					}
 				}
@@ -362,7 +362,7 @@ MyExtension.prototype = {
 
 	// each pane: [x, y, w, h] in the bar, or null
 	_mm_glass_places: function (bar) {
-		let u = global.ui_scale || 1, h = bar.panel.actor.height, W = bar.panel.actor.width;
+		let u = global.ui_scale || 1, h = bar.panel.actor.get_height(), W = bar.panel.actor.width;
 		let high = Math.round(Math.max(24 * u, Math.min(34 * u, h - 8 * u))), y = Math.round((h - high) / 2), side = Math.max(4 * u, y);
 		return bar.now.map((n, i) => {
 			if(!n) return null;
@@ -376,7 +376,7 @@ MyExtension.prototype = {
 		if(!s || !bar.panes) return;
 		let a = bar.panel.actor, u = global.ui_scale || 1, seen = 1 - bar.full.v, places = this._mm_glass_places(bar);
 		// looked at all the time, drawn only when something is another
-		let now = JSON.stringify([a.x, a.y, a.width, a.height, places, bar.full.v, bar.area.visible, s.dark]);
+		let now = JSON.stringify([a.x, a.y, a.width, a.get_height(), places, bar.full.v, bar.area.visible, s.dark]);
 		if(now === bar.drawn) return;
 		bar.drawn = now;
 		bar.area.opacity = bar.foot.opacity = Math.round(255 * bar.full.v);
@@ -392,7 +392,7 @@ MyExtension.prototype = {
 		bar.shade.visible = seen > 0.01 && bar.area.visible;
 		bar.shade.opacity = Math.round(255 * seen);
 		bar.shade.set_position(a.x, a.y);
-		if(bar.shade.width !== a.width || bar.shade.height !== a.height + 12 * u) bar.shade.set_size(a.width, a.height + 12 * u);
+		if(bar.shade.width !== a.width || bar.shade.height !== a.get_height() + 12 * u) bar.shade.set_size(a.width, a.get_height() + 12 * u);
 		let shape = JSON.stringify(places);
 		if(shape !== bar.shaded) { bar.shaded = shape; bar.shade.queue_repaint(); }
 	},
@@ -429,7 +429,7 @@ MyExtension.prototype = {
 	// does a window reach the bar (maximized, or tiled against it)? Then the islands join into one black bar.
 	_mm_touched: function (panel) {
 		// measured from where the bar stands when shown: while it is hidden or sliding in, its own position says nothing yet
-		let bottom = Main.layoutManager.monitors[panel.monitorIndex].y + panel.actor.height, ws = global.workspace_manager.get_active_workspace();
+		let bottom = Main.layoutManager.monitors[panel.monitorIndex].y + panel.actor.get_height(), ws = global.workspace_manager.get_active_workspace();
 		return ws.list_windows().some(w => {
 			let type = w.get_window_type();
 			if(w.minimized || !w.showing_on_its_workspace() || (type !== 0 && type !== 3 && type !== 4) || w.get_monitor() !== panel.monitorIndex) return false;   // normal and dialogs
@@ -486,7 +486,7 @@ MyExtension.prototype = {
 		let line = s.line, m = Main.layoutManager.monitors[bar.panel.monitorIndex], a = bar.panel.actor;
 		bar.sides.forEach((side, k) => {
 			let alpha = line ? line.a * bar.edge[k].v * (1 - bar.full.v) : 0;
-			let y0 = Math.round(a.y + a.height + s.flare * (1 - bar.full.v)), y1 = Math.round(m.y + m.height - s.flare * bar.low[k].v);
+			let y0 = Math.round(a.y + a.get_height() + s.flare * (1 - bar.full.v)), y1 = Math.round(m.y + m.height - s.flare * bar.low[k].v);
 			side.visible = a.visible && alpha > 0.01 && y1 > y0;
 			if(!side.visible) return;
 			side.set_position(k ? m.x + m.width - line.w : m.x, y0);
@@ -501,11 +501,12 @@ MyExtension.prototype = {
 		let s = this._mm_isl;
 		if(!s) return;
 		let a = bar.panel.actor, m = Main.layoutManager.monitors[bar.panel.monitorIndex];
-		let gone = a.height ? Math.max(0, Math.min(1, (m.y - a.y) / a.height)) : 0;
+		let gone = a.get_height() ? Math.max(0, Math.min(1, (m.y - a.y) / a.get_height())) : 0;
 		bar.area.set_position(a.x, Math.round(a.y - gone * (s.flare + 2)));
 		this._mm_glass_shape(bar);
 	},
 
+	// The height of a bar is asked with get_height(): since Cinnamon 6.8 its `height` is an old name that writes a warning each time.
 	_mm_islands_measure: function () {
 		let s = this._mm_isl;
 		if(!s) return;
@@ -520,7 +521,7 @@ MyExtension.prototype = {
 		}
 		s.bars.forEach(bar => {
 			this._mm_title_watch(bar);
-			let a = bar.panel.actor, x = a.x, w = a.width, h = a.height, pad = 13;
+			let a = bar.panel.actor, x = a.x, w = a.width, h = a.get_height(), pad = 13;
 			let full = this._mm_touched(bar.panel) ? 1 : 0;
 			if(bar.panel._hidden && bar.full.v !== full) {   // out of sight: comes back already in its shape
 				bar.full = { v: full, from: full, to: full, t0: 0 };
@@ -673,7 +674,7 @@ MyExtension.prototype = {
 	},
 
 	_mm_islands_paint: function (bar) {
-		let cr = bar.area.get_context(), h = bar.panel.actor.height, W = bar.panel.actor.width;
+		let cr = bar.area.get_context(), h = bar.panel.actor.get_height(), W = bar.panel.actor.width;
 		// over a maximized window the flow stays, by the window's own radius: the screen keeps its rounded corners
 		// (with glass there is only that black bar: it comes and goes as a whole)
 		let glass = !!this._mm_isl && this._mm_isl.glass, black = glass ? 1 : bar.full.v;

@@ -15,6 +15,15 @@ COLOURS = {"left": (1.0, 0.78, 0.2), "right": (0.2, 0.85, 0.82), "top": (1.0, 0.
            "": (0.55, 0.55, 0.58)}
 
 
+def tr(words):
+    """In the language of the window: a drawing is not translated by itself, as labels are."""
+    try:
+        import i18n
+    except ImportError:
+        return words
+    return i18n.tr(words)
+
+
 def _program():
     for path in (os.path.join(HERE, "..", "..", "bin", "macmint-edges"), shutil.which("macmint-edges")):
         if path and os.path.exists(path):
@@ -303,15 +312,21 @@ def corner_editor(win, edges, config, store, combo_class, pad):
 
 
 class Pad(Gtk.DrawingArea):
-    """A touchpad with its four edges. The one being looked at glows and a finger slides along it."""
+    """A touchpad with its four edges. The one being looked at glows and a finger slides along it.
+    Beside the pad stands what a double tap does in each corner."""
+    WIDE, BESIDE = 430, 92          # of the pad, and the least room on each side of it
 
     def __init__(self, config, labels, key_name):
-        super().__init__(halign=Gtk.Align.CENTER, margin=14)
+        super().__init__(margin_top=14, margin_bottom=14)
         self.config, self.labels, self.key_name = config, labels, key_name
         self.lit, self.phase, self.timer = None, 0.0, 0
-        self.set_size_request(430, 290)
+        self.set_size_request(self.WIDE + 2 * self.BESIDE, 290)
         self.connect("draw", self.paint)
         self.connect("unmap", lambda *_: self.light(None))
+
+    @staticmethod
+    def corner_words(action):
+        return action.get("label") or action.get("command") or ""
 
     def light(self, edge):
         self.lit = edge
@@ -338,7 +353,7 @@ class Pad(Gtk.DrawingArea):
         cr.close_path()
 
     def text(self, cr, words, cx, cy, width, turn=0, size=10):
-        layout = self.create_pango_layout(words)
+        layout = self.create_pango_layout(tr(words))
         font = self.get_style_context().get_font(Gtk.StateFlags.NORMAL).copy()
         font.set_size(size * Pango.SCALE)
         font.set_weight(Pango.Weight.BOLD)
@@ -354,9 +369,25 @@ class Pad(Gtk.DrawingArea):
         PangoCairo.show_layout(cr, layout)
         cr.restore()
 
+    def beside(self, cr, words, edge, cy, left, room):
+        """What a corner does, outside the pad: up to two lines that end, or begin, at edge."""
+        layout = self.create_pango_layout(tr(words))
+        font = self.get_style_context().get_font(Gtk.StateFlags.NORMAL).copy()
+        font.set_size(10 * Pango.SCALE)
+        font.set_weight(Pango.Weight.BOLD)
+        layout.set_font_description(font)
+        layout.set_width(int(room * Pango.SCALE))
+        layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+        layout.set_height(-2)
+        layout.set_ellipsize(Pango.EllipsizeMode.END)
+        layout.set_alignment(Pango.Alignment.RIGHT if left else Pango.Alignment.LEFT)
+        cr.move_to(edge - room if left else edge, cy - layout.get_pixel_size()[1] / 2)
+        PangoCairo.show_layout(cr, layout)
+
     def paint(self, _widget, cr):
         width, height = self.get_allocated_width(), self.get_allocated_height()
-        x, y, w, h = 4, 4, width - 8, height - 8
+        spare = (width - self.WIDE) / 2
+        x, y, w, h = spare + 4, 4, self.WIDE - 8, height - 8
         self.rounded(cr, x, y, w, h, 20)
         cr.set_source_rgb(0.12, 0.12, 0.13)
         cr.fill_preserve()
@@ -403,6 +434,15 @@ class Pad(Gtk.DrawingArea):
             if action:
                 cr.set_source_rgba(1, 1, 1, 1)
                 self.text(cr, "2×", cx, cy, 2 * dot, size=9)
+                left = corner[1] == "l"
+                near, far = (x - 2, x - 14) if left else (x + w + 2, x + w + 14)
+                ink = self.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+                cr.set_source_rgba(ink.red, ink.green, ink.blue, 0.35)
+                cr.move_to(near, cy)
+                cr.line_to(far, cy)
+                cr.stroke()
+                cr.set_source_rgba(ink.red, ink.green, ink.blue, 0.9)
+                self.beside(cr, self.corner_words(action), far - 6 if left else far + 6, cy, left, min(spare - 24, 150))
         cr.set_source_rgba(1, 1, 1, 0.75)
         self.text(cr, f"Hold {self.key_name()} and slide along an edge", x + w / 2, y + h / 2, w - 2 * side - 40, size=11)
         return False

@@ -746,7 +746,7 @@ class Launcher {
         let header = new St.BoxLayout({ style: "spacing: 14px;" })
         let left = new St.Widget({ style: "width: 290px;" })      // as wide as the name card, so the search is in the middle
         header.add(left)
-        top.set_style("")
+        top.set_style(null)
         header.add(top, { expand: true })
         let who = new St.BoxLayout({ style: `width: 270px; padding: 8px 10px; spacing: 8px; ${this.shape(c.field, 11)}` })
         let name = GLib.get_real_name() === "Unknown" ? GLib.get_user_name() : GLib.get_real_name()
