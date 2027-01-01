@@ -47,8 +47,14 @@ function follows(own) {
     return JSON.stringify(clean(own)) === JSON.stringify(MIST);         // never touched
 }
 
+// Frosted, where it stands beside Liquid Glass: {frost: true}, or how deep its layer is, in %. A light blur under an even
+// layer, dark under white letters; no bent edge. The numbers are those of the desklets' and GlassDeck's Frosted.
+const PLAIN = {strength: 100, blur: 28, refraction: 0, edge: 0, softness: 48, dispersion: 0, rim: 0, shadow: 30, grain: 50, frost: 58};
+
 // the settings in force
 function mistOf(own) {
+    if (own && own.frost)
+        return Object.assign({}, PLAIN, Number.isFinite(own.frost) ? {frost: Math.max(15, Math.min(100, own.frost))} : {});
     return follows(own) ? common.look : clean(own);
 }
 
@@ -113,7 +119,7 @@ float reach(vec2 p, out vec2 way) {
 // gleam: how much the light has a side. 1: it lies on the top left corner and runs out along both edges, and comes back
 // weaker at the bottom right; 0: every edge that faces it is as bright from end to end
 const LIT = `
-uniform float gleam; uniform float misty; uniform float split; uniform float tint; uniform float dark; uniform float light;
+uniform float gleam; uniform float misty; uniform float evenly; uniform float split; uniform float tint; uniform float dark; uniform float light;
 uniform float dim; uniform float unit; uniform float bevel;
 // what is seen through the edge of a piece of glass: a is 0 where the edge begins, 1 at its rim; q the place on it, -1 to 1
 vec3 edge(vec2 at, vec2 one, float d, float a, vec2 way, vec2 q, float bend, float deep, float power) {
@@ -129,7 +135,7 @@ vec3 edge(vec2 at, vec2 one, float d, float a, vec2 way, vec2 q, float bend, flo
     float grey = dot(soft, vec3(0.2126, 0.7152, 0.0722)), white = smoothstep(0.72, 0.95, grey);
     c = mix(c, soft, 0.45 * misty);
     c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.5, 1.15, gleam));
-    c = mix(c, mix(vec3(0.96, 0.97, 0.98), vec3(0.10, 0.13, 0.12), dark), tint * (1.0 - 0.70 * a * a));
+    c = mix(c, mix(mix(vec3(0.96, 0.97, 0.98), vec3(0.10, 0.13, 0.12), dark), vec3(mix(0.96, 0.11, dark)), evenly), tint * (1.0 - 0.70 * a * a));
     c = kept(c, dark, guard * (1.0 - 0.70 * a * a));
     c += a * a * a * 0.10;
     // light from the top left, and what the glass throws back at the bottom right
@@ -159,7 +165,7 @@ vec3 kept(vec3 c, float dark, float amount) {
 const BLUR = PANE + GUARD + `
 uniform float step_x; uniform float step_y; uniform float last; uniform float tint; uniform float shade;
 uniform float mist; uniform float band; uniform float colour; uniform float morph; uniform float grain;
-uniform float dark; uniform float unit; uniform float gleam;
+uniform float dark; uniform float evenly; uniform float unit; uniform float gleam;
 void pane() {
     vec2 one = dot_size(), at = on_card(one), way;
     if (hollow > 0.5 && reach(at - vec2(card_w, card_h) * 0.5, way) < -hollow - (1.0 - last) * (18.0 * step_x + 2.0)) {
@@ -179,7 +185,7 @@ void pane() {
         c = mix(vec3(light), c, colour);
         if (mist > 0.5) {
             float a = clamp(1.0 + d / band, 0.0, 1.0) * (1.0 - morph);
-            c = mix(c, mix(vec3(0.96, 0.97, 0.98), vec3(0.10, 0.13, 0.12), dark), tint * (1.0 - 0.70 * a * a));
+            c = mix(c, mix(mix(vec3(0.96, 0.97, 0.98), vec3(0.10, 0.13, 0.12), dark), vec3(mix(0.96, 0.11, dark)), evenly), tint * (1.0 - 0.70 * a * a));
             c = kept(c, dark, guard * (1.0 - 0.70 * a * a));
             c = mix(c, vec3(1.0), morph * mix(0.60, 0.28, dark) * exp(-pow((d + 0.8 * unit) / (0.7 * unit), 2.0)));
             c *= 1.0 - 0.05 * smoothstep(0.72, 0.95, light);
@@ -433,7 +439,7 @@ var Pane = class {
             let wide = unit * (o.wide || 1), bevel = Math.min(half * 0.6, (10 + 60 * v.edge) * wide), misty = Math.min(1, v.blur / 0.45);
             step = 2.04 * unit * (misty + Math.max(0, v.blur - 0.45) * 1.8);
             Object.assign(all, {
-                mist: 1, dark: o.dark ? 1 : 0, morph: morph, misty: misty, colour: 1.5 - 0.25 * morph,
+                mist: 1, dark: o.dark ? 1 : 0, evenly: m.frost ? 1 : 0, morph: morph, misty: misty, colour: 1.5 - 0.25 * morph,
                 tint: body + ((o.dark ? 0.42 : 0.34) - body) * morph,
                 bevel: bevel, band: Math.min(half * 0.8, bevel * 1.35), bend: Math.min(half, 110 * v.refraction * wide),
                 fade: Math.max(0.05, Math.min(1.5, 0.9 + 1.2 * (v.softness - 0.48))), split: 0.264 * v.dispersion,
@@ -444,6 +450,11 @@ var Pane = class {
                 this.layers[0].effects[0].give(Object.assign(all, {ring: o.ring, band: o.ring * 1.5, bevel: o.ring * 1.3,
                                                                    bend: Math.min(half, 6 * o.ring * v.refraction)}));
                 return;
+            }
+            this.layers[1].actors[0].visible = !m.frost;
+            if (m.frost) {
+                step = 1.29 * unit;
+                Object.assign(all, {colour: 1.2, tint: m.frost / 100});
             }
             let small = o.small || 0;
             all.light *= 1 - 0.45 * small;

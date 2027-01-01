@@ -155,12 +155,14 @@ def users():
         if ident in placed and isinstance(item, dict) and item.get("look") == "mist":
             out.append(("Desklet", liquid.follows(item.get("mist"))))
     bar, board = read("macmint", "panelbg.json"), read("framedeck", "dashboard.json")
-    shapes = bar.get("shape") == "islands" and bar.get("islands_glass") is True and read("macmint", "config.json").get("preset") != "frame"
+    shapes = bar.get("shape") == "islands" and bar.get("islands_glass") is True and bar.get("islands_frost") is not True and read("macmint", "config.json").get("preset") != "frame"
     look = board.get("island_look") or ("bar" if board.get("island_glass") is False else "glass")
     if island() and (look == "glass" or look == "bar" and shapes):
         out.append(("Island", True))
     if shapes:
         out.append(("Menu bar", True))
+    if read("macmint", "popups.json").get("style") == "mist":
+        out.append(("Menus", True))
     if window_glass()["windows"] != "off":
         out.append(("Windows", True))
     return out

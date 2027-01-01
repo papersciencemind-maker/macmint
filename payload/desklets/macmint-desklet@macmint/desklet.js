@@ -830,7 +830,7 @@ class MacMintDesklet extends Desklet.Desklet {
         this.onDark = look;
         this.ink = look === null ? c.text : look ? "#ffffff" : "#1c1c1e";
         this.faint = look === null ? c.dim : this.ink;
-        this.accent = look && this.look !== "glass" ? lighter(c.accent) : c.accent;
+        this.accent = look ? lighter(c.accent) : c.accent;
         this.faintness = look === null ? 1 : this.look === "glass" ? 0.72 : this.look === "clear" ? 0.72 : 0.88;
         this.shade = look === null ? "" : look ? " text-shadow: 0px 1px 3px rgba(0,0,0,0.6);"
                                                : " text-shadow: 0px 1px 2px rgba(255,255,255,0.7);";

@@ -31,16 +31,18 @@ const St = imports.gi.St;
 const Util = imports.misc.util;
 const SignalManager = imports.misc.signalManager;
 
-let Filter, Policies, Glass;
+let Filter, Policies, Glass, PopupGlass;
 if (typeof require !== 'undefined') {
 	Filter = require('./filter');
 	Policies = require('./policies');
 	Glass = require('./glass');
+	PopupGlass = require('./popupglass');
 } else {
 	const Self = imports.ui.extensionSystem.extensions[UUID];
 	Filter = Self.filter;
 	Policies = Self.policies;
 	Glass = Self.glass;
+	PopupGlass = Self.popupglass;
 }
 
 const ANIMATIONS_DURATION = 200;
@@ -233,7 +235,7 @@ MyExtension.prototype = {
 			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); b.panel.actor.disconnect(b.slide); } catch (e) {} b.area.destroy(); b.foot.destroy(); b.sides.forEach(a => a.destroy()); });
 			return;
 		}
-		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11, gap: 4, glass: this._mm_glass_due() };
+		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11, gap: 4, glass: this._mm_glass_due(), frost: this._mm_classes.indexOf("mm-if") >= 0 };
 		this._mm_place_menus(true);
 		Main.getPanels().forEach(panel => {
 			if(!panel || panel.panelPosition !== Panel.PanelLoc.top) return;
@@ -348,7 +350,7 @@ MyExtension.prototype = {
 		let s = this._mm_isl, scale = global.ui_scale || 1, screens = Main.layoutManager.monitors;
 		let m = s && s.bars.map(bar => screens[bar.panel.monitorIndex]).find(m => m) || Main.layoutManager.primaryMonitor;
 		if(!s || !s.glass || !m) return;
-		let light = Glass.brightness(m.x + m.width / 2 - 200, m.y, 400, 120 * scale);
+		let light = s.frost ? 0 : Glass.brightness(m.x + m.width / 2 - 200, m.y, 400, 120 * scale);      // Frosted is dark
 		s.dark = light === null ? this._mm_json(GLib.get_user_config_dir() + "/macmint/config.json").mode !== "light" : light < 0.45;
 		s.bars.forEach(bar => { bar.ink = !s.dark && !bar.full.to; bar.drawn = bar.shaded = null; this._mm_glass_shape(bar); });
 	},
@@ -380,7 +382,7 @@ MyExtension.prototype = {
 			pane.actor.opacity = Math.round(255 * seen);
 			pane.actor.set_position(a.x + p[0], a.y + p[1]);
 			pane.place(a.x + p[0], a.y + p[1]);
-			pane.shape({ w: p[2], h: p[3], corner: Math.min(p[2], p[3]) / 2, power: 2.2, unit: u, dark: s.dark !== false, gleam: 1, small: 1 });
+			pane.shape({ w: p[2], h: p[3], corner: Math.min(p[2], p[3]) / 2, power: 2.2, unit: u, dark: s.dark !== false, gleam: 1, small: 1, mist: s.frost ? { frost: true } : null });
 		});
 		bar.shade.visible = seen > 0.01 && bar.area.visible;
 		bar.shade.opacity = Math.round(255 * seen);
@@ -754,6 +756,7 @@ MyExtension.prototype = {
 
 	_mm_refresh: function () {
 		this._mm_read();
+		if(this._mm_isl) this._mm_isl.frost = this._mm_classes.indexOf("mm-if") >= 0;
 		let islands = this._mm_classes.indexOf("mm-islands") >= 0;
 		if(islands && this._mm_isl && this._mm_glass_due() !== this._mm_isl.glass) this._mm_islands_set(false);   // black or glass: made anew
 		if(islands !== !!this._mm_isl) {
@@ -845,11 +848,20 @@ MyExtension.prototype = {
 		                      this._mm_json(GLib.get_user_config_dir() + "/macmint/popups.json"));
 		let scheme = this._mm_portal ? this._mm_portal.get_string("color-scheme") : "";
 		o.dark = scheme === "prefer-dark" || /dark|black|matte/i.test(this._mm_iface.get_string("gtk-theme"));
-		if(o.dark && o.glass_dark) o.style = "glass";
+		if(o.dark && o.glass_dark && o.style !== "mist") o.style = "glass";
+		if(o.style === "mist" || o.style === "frosted") {      // drawn by glass.js, and resting when that rests
+			if(!this._mm_prest)
+				this._mm_prest = new Glass.Rest(another => {
+					if(another || this._mm_popt) return;
+					this._mm_popt = Mainloop.timeout_add(100, () => { this._mm_popt = 0; this._mm_popups_load(); return false; });
+				});
+			if(this._mm_prest.due && o.style === "mist") o.style = "matte";
+			o.under = !this._mm_prest.due;
+		}
 		let a = this._mm_json(GLib.get_user_config_dir() + "/macmint/config.json").accent;
 		o.accent = /^#[0-9a-fA-F]{6}$/.test(a) ? a : "#0a84ff";
 		//             Blur Cinnamon effect, tint % (light, dark), saturation
-		let kinds = { glass: [10, 65, 35, 140], frosted: [4, 80, 55, 110], matte: [4, 100, 100, 100], clear: [3, 65, 40, 100] };
+		let kinds = { glass: [10, 65, 35, 140], frosted: [4, 80, 55, 110], matte: [4, 100, 100, 100], clear: [3, 65, 40, 100], mist: [0, 96, 96, 100] };
 		let k = kinds[o.style] || kinds.frosted;
 		o.blur = k[0]; o.sat = k[3];
 		// with Islands a menu takes the windows' corner, to lie parallel to the bar's curve
@@ -894,9 +906,10 @@ MyExtension.prototype = {
 		let card = { glass: dark ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.45)",
 		             frosted: dark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.85)",
 		             matte: dark ? "#3a3a3f" : "#ffffff",
+		             mist: dark ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.42)",
 		             clear: dark ? "rgba(0,0,0,0.35)" : "rgba(255,255,255,0.60)" }[o.style] || "#ffffff";
 		// glass has a bright rim, the others a hairline
-		let rim = o.style === "glass" ? `rgba(255,255,255,${Math.min(1, o.border_opacity / (dark ? 70 : 24))})` : `rgba(${ink},${o.border_opacity / 100})`;
+		let rim = o.style === "glass" || o.style === "mist" ? `rgba(255,255,255,${Math.min(1, o.border_opacity / (dark ? 70 : 24))})` : `rgba(${ink},${o.border_opacity / 100})`;
 		// on light glass a white rim alone disappears: menus keep a soft dark edge there
 		let edge = o.border && !dark ? `1px solid rgba(0,0,0,${o.border_opacity / 100})` : null;
 		let line = o.border ? `1px solid ${rim}` : "0px solid transparent";
@@ -906,6 +919,14 @@ MyExtension.prototype = {
 		let color = l => l && o.border ? l.replace(/^\S+ \S+ /, "") : null;
 		let q = (fill, stroke, radius) => this._mm_squircle(fill, stroke, radius);
 		let ir = Math.min(r, 7);
+		// standing on a pane of glass.js (popupglass.js): that is the background, with its own rim and shadow
+		let under = !o.under ? "" : `
+.mm-under #notification#notification { ${q("rgba(0,0,0,0)", null, r)}; box-shadow: none; }
+` + (o.style !== "mist" ? "" : `
+.menu.mm-under, .menu.mm-under.menu-top, .menu.mm-under.menu-bottom, .menu.mm-under.menu-left, .menu.mm-under.menu-right {
+	${q("rgba(0,0,0,0)", null, o.menuR)}; box-shadow: none; }
+.mm-under .popup-menu-content #notification#notification { ${q(card, null, r)}; box-shadow: none; }
+.mm-under .appmenu-sidebar { background-color: rgba(${ink},0.07); border-color: rgba(${ink},0.10); }`);
 		return `
 .menu, .menu.menu-top, .menu.menu-bottom, .menu.menu-left, .menu.menu-right, .popup-menu, .popup-combo-menu {
 	${q(bg, color(edge || line), o.menuR)}; color: ${fg}; border-radius: ${o.menuR}px; box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
@@ -914,7 +935,7 @@ MyExtension.prototype = {
 /* Cinnamon drops its built-in style of an element as soon as any rule here touches it: repeat the sizes too */
 .appmenu-sidebar { padding: 10px 0px; border-right-width: 1px; border-radius: ${o.menuR + 4}px 0 0 ${o.menuR + 4}px;
 	background-color: ${dark ? "#303030" : "rgba(0,0,0,0.06)"}; border-color: ${dark ? "#333333" : "rgba(0,0,0,0.08)"}; }
-${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
+${dark && !o.other ? "" : this._mm_light_css(o, fg, dim, ink)}
 .popup-menu-item, .menu .popup-menu-item { color: ${fg}; border: none; border-radius: ${Math.min(r, 8)}px; margin: 0 5px; padding: ${z.item}; font-size: ${z.font}; }
 .popup-menu-item:active, .menu .popup-menu-item:active { ${q(o.accent, null, ir)}; color: #ffffff; }
 .popup-menu-item:insensitive, .menu .popup-menu-item:insensitive { background-color: transparent; color: ${dim}; }
@@ -934,7 +955,7 @@ ${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
 .notification-button, .notification-button:focus { background-color: rgba(${ink},0.09); color: ${fg}; border: none; border-radius: ${Math.min(r, 8)}px; padding: 4px 10px; }
 .notification-button:hover { ${q(o.accent, null, ir)}; color: #ffffff; }
 .notification-icon-button, .notification-icon-button:focus { background-color: rgba(${ink},0.09); border: none; border-radius: ${Math.min(r, 8)}px; padding: 4px; }
-`;
+${under}`;
 	},
 
 	// the Cinnamon theme paints the calendar and the app menu for a dark background: repaint them for a light one
@@ -991,7 +1012,79 @@ ${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
 			this._mm_popups_unload();
 			Main.uiGroup.add_style_class_name(key);
 			this._mm_class = key;
+			this._mm_other = o.style === "mist" ? this._mm_other_side(o) : null;
 		} catch (e) { global.logError(e); }
+	},
+
+	// Liquid Glass takes the side of what is behind it, whatever the theme: the same look with letters of the other colour,
+	// for whatever has the class that is returned
+	_mm_other_side: function (o) {
+		let css = this._mm_popup_css(Object.assign({}, o, { dark: !o.dark, other: true })).replace(/\/\*[^]*?\*\//g, "");
+		let key = "mmo" + GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, css, -1).slice(0, 10);
+		css = css.replace(/([^{}]+)\{/g, (m, sel) => sel.split(",").map(x => x.trim()).map(x => {
+			let own = /^\.(menu|popup-menu|popup-combo-menu)(?![\w-])/.exec(x);       // the one that has the class, or something in it
+			let on = `.${key}.${key}`;           // named twice: of two rules as strong as each other St takes the one read first
+			return `${on} ${x}` + (own ? `, ${own[0]}${on}${x.slice(own[0].length)}` : "");
+		}).join(", ") + " {");
+		let path = GLib.get_user_config_dir() + "/macmint/popups-" + key + ".css";
+		if(!this._mm_loaded[path]) {
+			GLib.file_set_contents(path, css);
+			St.ThemeContext.get_for_stage(global.stage).get_theme().load_stylesheet(path);
+			this._mm_loaded[path] = true;
+		}
+		return key;
+	},
+
+	// ---- the panes themselves. A menu gets one at each opening, a notification at each showing.
+	_mm_under: function (anchor, card, o, radius) {
+		if(anchor._mm_pane) return;
+		try {
+			let mist = o.style === "mist";
+			let pane = new PopupGlass.Under(Glass, anchor, card, {
+				radius: radius, mist: mist ? null : { frost: o.opacity }, dark: mist ? null : o.dark, otherwise: o.dark
+			}, () => {
+				this._mm_panes.delete(pane);
+				anchor._mm_pane = null;
+				if(pane.side && !pane.gone) anchor.remove_style_class_name(pane.side);
+			});
+			if(mist && pane.dark !== o.dark && this._mm_other) {
+				pane.side = this._mm_other;
+				anchor.add_style_class_name(pane.side);
+			}
+			anchor._mm_pane = pane;
+			this._mm_panes.add(pane);
+		} catch (e) {       // it keeps its own background
+			anchor._mm_pane = null;
+			if(!this._mm_told) global.logError(e);
+			this._mm_told = true;
+		}
+	},
+
+	_mm_menu_glass: function () {
+		this._mm_panes = new Set();
+		let proto = imports.ui.popupMenu.PopupMenu.prototype, ext = this, orig = proto.open;
+		this._mm_open = { orig: orig };
+		proto.open = this._mm_open.mine = function (animate) {
+			let was = this.isOpen;
+			orig.call(this, animate);
+			let o = ext._mm_current;
+			if(ext._mm_open && o && o.style === "mist" && o.under && !was && this.isOpen && this.actor.get_parent() === Main.uiGroup)
+				ext._mm_under(this.actor, this.actor, o, o.menuR);
+		};
+		let bin = Main.messageTray && Main.messageTray._notificationBin;
+		if(bin)
+			this._mm_ids.push([bin, bin.connect("notify::visible", () => {
+				let o = ext._mm_current, n = Main.messageTray._notification;
+				if(bin.visible && o && o.under && n && n._table) ext._mm_under(bin, n._table, o, o.radius);
+			})]);
+	},
+
+	_mm_menu_glass_end: function () {
+		let proto = imports.ui.popupMenu.PopupMenu.prototype;
+		if(this._mm_open && proto.open === this._mm_open.mine) proto.open = this._mm_open.orig;
+		this._mm_open = null;       // wrapped by someone else: it passes through
+		[...(this._mm_panes || [])].forEach(pane => pane.end());
+		if(this._mm_prest) { this._mm_prest.end(); this._mm_prest = null; }
 	},
 
 	// Blur Cinnamon draws the background of menus and notifications itself (its tint replaces the theme's colour),
@@ -1012,6 +1105,11 @@ ${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
 				want[n + "-radius"] = n === "popup" ? o.menuR : o.radius; want[n + "-saturation"] = o.sat;
 				want[n + "-grain"] = o.style === "frosted" ? 2 : 0;
 			});
+			// Liquid Glass is the background already. What was switched off for it is switched on again after it
+			let off = GLib.get_user_config_dir() + "/macmint/popups-unblurred", rests = GLib.file_test(off, GLib.FileTest.EXISTS);
+			let blurs = d["enable-popup-effects"];
+			if(o.style === "mist" && blurs && blurs.value) { want["enable-popup-effects"] = false; GLib.file_set_contents(off, ""); }
+			else if(o.style !== "mist" && rests) { want["enable-popup-effects"] = true; Gio.File.new_for_path(off).delete(null); }
 			let changed = false;
 			for(let k in want)
 				if(d[k] && d[k].value !== want[k]) { d[k].value = want[k]; changed = true; }
@@ -1114,6 +1212,7 @@ ${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
 				this._mm_popt = Mainloop.timeout_add(300, () => { this._mm_popt = 0; this._mm_popups_load(); return false; });
 			});
 			watch(GLib.get_user_config_dir() + "/cinnamon/spices/BlurCinnamon@klangman/BlurCinnamon@klangman.json", () => this._mm_blur_tint());
+			this._mm_menu_glass();
 			this._mm_popups_load();
 		} catch (e) { global.logError(e); }
 	},
@@ -1143,6 +1242,7 @@ ${dark ? "" : this._mm_light_css(o, fg, dim, ink)}
 		(this._mm_monitors || []).forEach(m => m.cancel());
 		this._mm_monitors = [];
 		if(this._mm_popt) { Mainloop.source_remove(this._mm_popt); this._mm_popt = 0; }
+		this._mm_menu_glass_end();
 		this._mm_popups_unload();
 		if(this._mm_close) { Mainloop.source_remove(this._mm_close); this._mm_close = 0; }
 		if(Main.messageTray && Main.messageTray._mm_shown) {

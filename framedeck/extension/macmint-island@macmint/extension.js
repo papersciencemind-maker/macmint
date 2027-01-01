@@ -403,7 +403,9 @@ class Island extends Shell {
     // its own choice, or that of the menu bar's shapes it stands between
     glassy() {
         let panel = this.panelAt(true);
-        return this.board.island_look === "glass" || this.board.island_look === "bar" && this.barGlass(panel);
+        if (["glass", "frosted"].includes(this.board.island_look))
+            return this.board.island_look;
+        return this.board.island_look === "bar" && this.barGlass(panel) && (panel.actor.has_style_class_name("mm-if") ? "frosted" : "glass");
     }
 
     makePane() {
@@ -463,6 +465,13 @@ class Island extends Shell {
 
     // light letters or dark ones: what the wallpaper is like there; and for the Dashboard, what is on the screen
     behind(wide) {
+        if (this.pane && this.glassed === "frosted") {      // that one is dark
+            this.beheld = false;
+            this.dark = true;
+            this.readColors();
+            this.dressFace();
+            return;
+        }
         let m = this.area, s = this.scale, light = wide && this.pane ? Glass.screenLight(m.x + (m.width - wide) / 2, m.y + 12 * s, wide, 300 * s) : null;
         this.beheld = light !== null;
         if (light === null)
@@ -610,7 +619,7 @@ class Island extends Shell {
         this.pillW = Math.round(Math.max(wide, high * 1.6));
         this.tucked = tucked && !this.peek;
         let busy = Main.overview.visible || Main.expo.visible;
-        this.root.visible = !busy && !this.covered();
+        this.root.visible = !busy && !this.covered() && (!this.board.island_hidden || !!this.panel || !!this.leaving_);
         if (kind !== this.shown_) {
             let was = this.shown_ && this[this.shown_];
             this.shown_ = kind;
@@ -651,7 +660,7 @@ class Island extends Shell {
         }
         this.applet = found;
         if (found)
-            found.actor.visible = !!back || global.settings.get_boolean("panel-edit-mode");
+            found.actor.visible = !!back || this.board.island_hidden || global.settings.get_boolean("panel-edit-mode");
     }
 
     askPlayers() {
@@ -842,7 +851,7 @@ class Island extends Shell {
 
     // the bars that can be seen now
     dancing() {
-        return !this.music || !this.board.island_music || this.panel || !this.root || !this.root.visible || this.tucked ? null :
+        return !this.music || this.board.island_hidden || !this.board.island_music || this.panel || !this.root || !this.root.visible || this.tucked ? null :
             this.shown_ === "bars_" ? [this.bars_] : this.shown_ === "line" ? [this.few, this.more] : null;
     }
 
@@ -928,6 +937,10 @@ class Island extends Shell {
         } else {
             this.face.opacity = 255;
         }
+        let hidden = this.board.island_hidden;      // no island: the Dashboard comes out of the bar, and goes back into it
+        if (hidden)
+            this.face.opacity = 0;
+        this.root.opacity = hidden ? Math.round(255 * Math.max(0, Math.min(1, (h - this.pillH) / (50 * s)))) : 255;
         let room = SHADE * s;
         this.shade.set_position(-room, -room);
         this.shade.set_size(w + 2 * room, h + 2 * room);
@@ -937,7 +950,7 @@ class Island extends Shell {
             return;
         this.pane.place(x, y);
         // the Dashboard is read: its glass is frosted, however clear it is elsewhere
-        this.pane.shape({w: w, h: h, mist: open > 0 ? Glass.frosted(null, open) : null, corner: corner, power: round ? 2.2 : 3, unit: s, dark: this.dark, gleam: 1, small: sheet ? 1 - open : 1,
+        this.pane.shape({w: w, h: h, mist: this.glassed === "frosted" ? {frost: true} : open > 0 ? Glass.frosted(null, open) : null, corner: corner, power: round ? 2.2 : 3, unit: s, dark: this.dark, gleam: 1, small: sheet ? 1 - open : 1,
                          wide: sheet && !this.leaving_ ? 1.15 : 1, tiles: open > 0 ? this.tiles_(sheet, w / this.full.w, h / this.full.h) : [], tile_corner: CARD * 1.5 * s,
                          clip: [0, 0, w, h]});
     }
@@ -1041,8 +1054,12 @@ class Island extends Shell {
 
     // Liquid Glass was switched on or off in Settings
     boardChanged() {
-        let look = [this.board.island_look, this.board.island_color].join(), eyes = this.board.eyes;
+        let look = [this.board.island_look, this.board.island_color].join(), eyes = this.board.eyes, hidden = this.board.island_hidden;
         super.boardChanged();
+        if (hidden !== this.board.island_hidden) {
+            this.close(true);
+            this.hideTitle();
+        }
         if (eyes !== this.board.eyes)
             this.newEyes();
         this.mood();
@@ -1080,6 +1097,8 @@ class Island extends Shell {
     // from the edge of the screen down, for a pointer thrown there stops above the island; and at the edge it may miss it a little
     inZone(x, y) {
         let p = this.place_, m = this.area, s = this.scale;
+        if (this.board.island_hidden)           // only the very edge: below it is the bar, with what stands there to be clicked
+            return y <= m.y + 1 && y >= m.y && Math.abs(x - m.x - m.width / 2) <= 120 * s;
         if (p && y <= m.y + 1 && y >= m.y) {
             let more = Math.max(24 * s, (240 * s - p.w) / 2);
             return x >= p.x - more && x <= p.x + p.w + more;
@@ -1094,7 +1113,7 @@ class Island extends Shell {
         let bar = this.panelAt(true);
         if (bar && bar._mouseEntered && !this.panel && !global.menuStackLength && y > bar.actor.y + bar.actor.height + 1)
             bar._leavePanel();
-        if (this.root && this.root.visible && !this.covered()) {
+        if (this.root && (this.root.visible || this.board.island_hidden) && !this.covered()) {
             super.watchZone();
             this.peekAt(x, y);
         }
@@ -1107,6 +1126,7 @@ class Island extends Shell {
             return;
         this.dropSheet();
         this.sheets = this.pages();
+        this.root.show();
         let s = this.scale, bar = TABS * s, sheet = new St.Widget({reactive: false});
         this.swipe = {sum: 0, at: 0, done: false};
         this.opens++;
@@ -1137,7 +1157,7 @@ class Island extends Shell {
             let within = r => r && x >= r.x - near && x <= r.x + r.w + near && y >= this.area.y && y <= r.y + r.h + near;
             if (within(r))
                 this.held = null;
-            this.away = within(r) || within(this.held) ? 0 : this.away + 1;
+            this.away = this.stays(within(r) || within(this.held)) ? 0 : this.away + 1;
             if (this.busyHands(x, y))
                 return;
             if (this.away > 2 || global.menuStackLength > 0)

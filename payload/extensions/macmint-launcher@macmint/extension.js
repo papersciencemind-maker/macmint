@@ -23,7 +23,7 @@ const DIR = GLib.get_user_config_dir() + "/macmint"
 const DEFAULT = { layout: "default", mode: "grid", width: 60, height: 72, theme: "auto", style: "matte", clear_dark: true, tint: -1, icon: 64, search: 100, ready: false, animation: true, ink: "auto", auto_tint: true }
 // style: [tint % on light, on dark, saturation, blur step in pixels] - as the menus (transparent-panels)
 // portal: a way through the windows - the wallpaper itself, sharp, and live if it ever moves
-const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0], mist: [0, 0, 1.0, 0] }      // mist: Liquid Glass, drawn by glass.js
+const LOOKS = { matte: [100, 100, 1.0, 0], clear: [35, 30, 1.0, 0.6], portal: [22, 24, 1.0, 0], mist: [0, 0, 1.0, 0], frost: [60, 58, 1.0, 0] }      // mist: Liquid Glass, frost: Frosted, both drawn by glass.js
 // the rim of Clear: light catching the edge - bright at the top left and bottom right corners, faint between
 const RIM = [[0, 0.8], [0.22, 0.24], [0.5, 0.1], [0.78, 0.22], [1, 0.62]]
 const NEW_DAYS = 7
@@ -464,13 +464,14 @@ class Launcher {
             light = lightBehind(share(this.cfg.width), share(this.cfg.height))
             dark = inkFor(this.cfg.ink, light) === "white"
         }
+        let rests = (style === "mist" || style === "frost") && this.rest && !!this.rest.due        // a low battery, high contrast
+        if (rests) style = "matte"
         if (style === "mist") {         // the glass takes the side of what is behind it: light glass over a dark picture is only fog
             let share = v => full ? 1 : Math.min(96, Math.max(30, v)) / 100
             light = lightBehind(share(this.cfg.width), share(this.cfg.height))
             if (light && (framed || this.cfg.theme === "auto")) dark = (light[0] + light[1]) / 2 < 0.45
         }
-        if (dark && this.cfg.clear_dark && style === "matte" && !framed) style = "clear"
-        if (style === "mist" && this.rest && this.rest.due) style = "matte"     // a low battery, high contrast
+        if (dark && this.cfg.clear_dark && style === "matte" && !framed && !rests) style = "clear"
         let look = LOOKS[style]
         let tint = style !== "matte" && this.cfg.tint >= 0 ? this.cfg.tint : look[dark ? 1 : 0]
         let c = dark
@@ -481,14 +482,15 @@ class Launcher {
         if (framed) {       // part of the shell: Matte is the frame itself, Clear is glass of its colour
             let rgb = hex => [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255)
             c.accent = framed.gtk_accent
-            if (style !== "portal" && style !== "mist")     // these show the wallpaper, and pick their letters from that
+            if (!["portal", "mist", "frost"].includes(style))     // these show the wallpaper, and pick their letters from that
                 Object.assign(c, { base: rgb(framed.surface), text: framed.text, dim: framed.dim, solid: framed.raised,
                                    line: [...rgb(framed.soft), 1] })
             if (style === "matte")
                 return Object.assign(c, { style: style, alpha: 1, saturation: look[2], step: look[3] })
         }
         Object.assign(c, { style: style, alpha: Math.min(100, Math.max(15, tint)) / 100, saturation: look[2], step: look[3] })
-        if (style === "mist") return Object.assign(c, { alpha: 0, dark: dark, dim: dark ? "rgba(242,242,244,0.78)" : "rgba(28,28,30,0.78)" })
+        if (style === "frost") Object.assign(c, { style: "mist", frost: Math.max(15, tint) })       // the same pane, drawn another way
+        if (style === "mist" || style === "frost") return Object.assign(c, { alpha: 0, dark: dark, dim: dark ? "rgba(242,242,244,0.78)" : "rgba(28,28,30,0.78)" })
         // Clear of a dark frame over a bright wallpaper (or the other way) needs the same care as Portal
         if (framed && style === "clear") light = lightBehind(1, 1)
         else if (style !== "portal") return c
@@ -586,7 +588,7 @@ class Launcher {
         panel.set_position(box.x, box.y)
         panel.set_size(box.width, box.height)
         // the see-through background shows the windows as they are now: made again at every showing
-        this.makeGlass = c.style === "matte" ? null : c.style === "mist" ? () => liquidBehind(monitor, box, c, scale, round, full, this.cfg.mist)
+        this.makeGlass = c.style === "matte" ? null : c.style === "mist" ? () => liquidBehind(monitor, box, c, scale, round, full, c.frost ? { frost: c.frost } : this.cfg.mist)
             : () => glassBehind(monitor, box, c.step * scale, c.saturation, radius, round.squircle, c.style !== "portal")
         this.glass = null
         let back = new St.DrawingArea()
@@ -700,7 +702,7 @@ class Launcher {
         if (!this.cfg.animation) return
         overlay.opacity = 0
         panel.set_pivot_point(0.5, 0.5)
-        let liquid = this.c.style === "mist"        // it swells a touch past its size and settles, as a drop does
+        let liquid = this.c.style === "mist" && !this.c.frost        // it swells a touch past its size and settles, as a drop does
         panel.set_scale(liquid ? 0.93 : 0.97, liquid ? 0.93 : 0.97)
         overlay.ease({ opacity: 255, duration: 130, mode: Clutter.AnimationMode.EASE_OUT_QUAD })
         panel.ease({ scale_x: 1, scale_y: 1, duration: liquid ? 280 : 160,

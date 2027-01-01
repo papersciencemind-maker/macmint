@@ -132,13 +132,18 @@ adjust = next(w for w in inside(page, Gtk.Button) if w.get_label() == "Adjust…
 choice = lambda has: next(w for w in inside(page, Gtk.ComboBoxText) if has in [row[0] for row in w.get_model()])
 look, own = choice("Same as the menu bar"), inside(page, colorpick.ColorButton)[0]
 check("Liquid Glass on can be adjusted", look.get_active_id() == "glass" and adjust.get_mapped() and not own.get_mapped())
-for n, key in enumerate(("island_title", "island_music", "island_eyes"), 1):
+for n, key in enumerate(("island_title", "island_music", "island_eyes"), 2):
     for on in (False, True):
         switches[n].set_active(on); settle(); check(f"{key} {on} is written down", saved()[key] is on)
+keys = lambda: [e.accels for e in __import__("mmshortcuts").load() if (e.command or "").strip() == mod.mmlooks.KEY_COMMAND]
+switches[1].set_active(True); settle()
+check("the island hidden: written down, what it shows is not asked", saved()["island_hidden"] is True and not switches[2].get_mapped() and look.get_mapped())
+check("  the Dashboard has a key", keys() == [["<Super>b"]], keys())
+switches[1].set_active(False); settle(); check("  and back in sight", saved()["island_hidden"] is False and switches[2].get_mapped())
 for key, _label in win.ISLAND_LOOKS:
     look.set_active_id(key); settle()
     check(f"island {key} is written down", saved()["island_look"] == key and own.get_mapped() == (key == "own") and adjust.get_mapped() == (key == "glass"), saved()["island_look"])
-for n, key in ((4, "drop_shelf"), (5, "drop_spaces")):
+for n, key in ((5, "drop_shelf"), (6, "drop_spaces")):
     for on in (False, True):
         switches[n].set_active(on); settle(); check(f"{key} {on} is written down", saved()[key] is on)
 keep = choice("For an hour")
@@ -161,14 +166,16 @@ back = lambda: win.panelbg_btns["auto"].get_mapped()
 check("  and a background", back())
 win.pbshape_btns["islands"].clicked(); settle(); check("islands do", win.pb_glass.get_mapped() and seen("Accent border") and not back())
 win.pbshape_btns["standard"].clicked(); settle(); check("  and back", back() and not seen("Accent border")); win.pbshape_btns["islands"].clicked(); settle()
-win.pb_glass.set_active(True); settle(1.5)
+win.pbglass_btns["glass"].clicked(); settle(1.5)
 bar = lambda: json.load(open(os.path.expanduser("~/.config/macmint/panelbg.json")))
 style = lambda: open(os.path.expanduser("~/.config/macmint/panelbg.style")).read()
 check("  no border with glass", not seen("Accent border"))
 check("  the bar's value has it", win.panelbg_value()["islands_glass"] is True)
 check("  Liquid Glass knows", not os.path.exists(os.path.expanduser("~/.config/macmint/panelbg.json")) or bar()["islands_glass"] is True and " mm-ig" in style() and ("Menu bar", True) in mmglass_ui.users())
 win.go("dashboard"); settle(); look.set_active_id("bar"); settle(); check("  an island like the bar has it too", adjust.get_mapped() and ("Island", True) in mmglass_ui.users())
-win.pb_glass.set_active(False); settle(); check("  and is solid again", not adjust.get_mapped() and ("Island", True) not in mmglass_ui.users())
+win.pbglass_btns["frosted"].clicked(); settle(1)
+check("  Frosted: no Liquid Glass to adjust", win.panelbg_value()["islands_frost"] is True and not adjust.get_mapped() and ("Island", True) not in mmglass_ui.users())
+win.pbglass_btns["black"].clicked(); settle(); check("  and is solid again", not adjust.get_mapped() and ("Island", True) not in mmglass_ui.users())
 whole("  the tabs stay")
 switches[0].set_active(False); settle(); check("island off: the tabs go", not win.board_list.get_visible() and not wait.get_mapped() and not switches[1].get_mapped() and not mmglass_ui.island())
 switches[0].set_active(True); whole("island on: they are back"); tab("Media"); whole("  and a tab opens")
@@ -201,7 +208,7 @@ for style in mmeyes.styles().values():
         mmeyes.draw(cr, style, look=(1, 1), moved=act.now()); surface.flush()
         assert any(surface.get_data()), style["id"]
         act.began -= 60; assert act.now() is None, name
-switches[3].set_active(False); settle(); check("  gone without eyes", not pairs.get_mapped()); switches[3].set_active(True); settle(); check("  and back", pairs.get_mapped())
+switches[4].set_active(False); settle(); check("  gone without eyes", not pairs.get_mapped()); switches[4].set_active(True); settle(); check("  and back", pairs.get_mapped())
 # Liquid Glass: what follows takes a slider up as it moves, and Undo brings back what was
 import liquid
 win.go("glass"); settle(); page = win.stack.get_visible_child(); was = liquid.common()[0]

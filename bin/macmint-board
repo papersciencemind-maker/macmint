@@ -6,10 +6,17 @@ background, laid over the room their cards leave free in the Dashboard. The Dash
 it tells the Dashboard when something is being dragged anywhere on the screen (Drag), and when it must stay open (Busy).
 
   macmint-board            wait for the Dashboard (a second copy ends at once)
+  macmint-board --dashboard   open the Dashboard, or close it: for a key
 """
 import ctypes, importlib.machinery, importlib.util, json, os, secrets, sys, time
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.dont_write_bytecode = True
+if "--dashboard" in sys.argv[1:]:       # before the rest is loaded: whoever pressed the key waits
+    _show = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "macmint", "dashboard-show")
+    os.makedirs(os.path.dirname(_show), exist_ok=True)
+    with open(_show, "w") as _f:
+        _f.write(str(time.monotonic()))
+    sys.exit(0)
 _l = importlib.machinery.SourceFileLoader("macmint_shelf", os.path.join(HERE, "macmint-shelf"))
 shelf = importlib.util.module_from_spec(importlib.util.spec_from_loader("macmint_shelf", _l)); _l.exec_module(shelf)
 import gi

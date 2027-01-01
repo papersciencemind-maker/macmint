@@ -5755,7 +5755,7 @@ Khung viền trên mọi màn hình
 모든 화면에 테두리
 
 My Looks
-Giao diện đã lưu
+Giao diện của tôi
 マイルック
 我的外观
 내 스타일
@@ -6180,18 +6180,6 @@ Dùng cho tab chỉ có một khung ảnh
 用于只有一张图片的标签页
 사진 한 장만 있는 탭에 적용
 
-Glass: bright rim, liquid blur · Frosted: soft blur · Solid: not see-through · Clear: see-through
-Kính: viền sáng, mờ lỏng · Mờ: mờ nhẹ · Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên
-ガラス：明るい縁と液体のようなぼかし · すりガラス：柔らかいぼかし · 不透明：透けない · 透明：背景が透ける
-玻璃：亮边、流动模糊 · 磨砂：柔和模糊 · 不透明：看不穿 · 通透：可看穿
-유리: 밝은 테두리와 액체 같은 흐림 · 반투명: 부드러운 흐림 · 불투명: 비치지 않음 · 투명: 비쳐 보임
-
-Solid: not see-through · Liquid Glass: soft blur, and an edge that bends what is behind · Clear: see-through, with light on the edges · Portal: shows your wallpaper
-Đặc: không nhìn xuyên · Kính lỏng: nhòe mềm, mép bẻ cong hình phía sau · Trong suốt: nhìn xuyên, viền bắt sáng · Portal: hiện hình nền của bạn
-不透明：透けない · リキッドグラス：やわらかいぼかしと、背後を曲げる縁 · 透明：透けて縁が光る · Portal：壁紙を映す
-不透明：看不穿 · 液态玻璃：柔和模糊，边缘弯折背后画面 · 通透：可看穿，边缘带光 · Portal：显示壁纸
-불투명: 비치지 않음 · 리퀴드 글라스: 부드러운 흐림과 뒤를 휘게 하는 가장자리 · 투명: 비치며 가장자리가 빛남 · Portal: 배경화면 표시
-
 Undo
 Hoàn tác
 元に戻す
@@ -6557,12 +6545,6 @@ Chọn ngày
 日付を選ぶ
 选择日期
 날짜 선택
-
-Three pieces of glass, and the Dashboard's island with them · black over a maximized window
-Ba khối bằng kính, đảo của Dashboard cũng theo · thành đen khi cửa sổ phóng to
-3つのガラス、ダッシュボードのアイランドも一緒に · 最大化したウィンドウの上では黒
-三块玻璃，仪表板的小岛也一起变化 · 窗口最大化时为黑色
-유리 조각 세 개, 대시보드의 아일랜드도 함께 · 창을 최대화하면 검은색
 
 Together with the menu bar, on its own page
 Theo thanh menu, chỉnh ở trang của nó
@@ -7175,3 +7157,81 @@ Gần đây
 最近使った色
 最近使用
 최근 사용
+
+Ready-made looks
+Giao diện làm sẵn
+用意されたルック
+现成外观
+기본 제공 스타일
+
+Your look of now is saved first, under Saved looks. Wallpaper, fonts, icons, pinned apps and the places of things stay. Change anything afterwards, and save it as your own.
+Giao diện hiện tại được lưu trước, trong Giao diện đã lưu. Hình nền, phông chữ, biểu tượng, ứng dụng đã ghim và vị trí các thứ giữ nguyên. Sau đó đổi gì tùy ý, rồi lưu thành giao diện của bạn.
+今のルックは先に「保存したルック」へ保存されます。壁紙、フォント、アイコン、固定したアプリ、配置はそのままです。あとから自由に変えて、自分のルックとして保存できます。
+当前外观会先保存到“已保存的外观”。壁纸、字体、图标、固定的应用和位置保持不变。之后可随意修改，并存为自己的外观。
+지금 스타일은 먼저 저장한 스타일에 보관됩니다. 배경화면, 글꼴, 아이콘, 고정한 앱과 위치는 그대로입니다. 나중에 마음대로 바꾸고 내 스타일로 저장하세요.
+
+Liquid Glass everywhere: it bends what is behind it, and its letters turn light or dark by themselves
+Kính lỏng ở mọi nơi: bẻ cong những gì phía sau, chữ tự đổi sáng hay tối
+すべてがリキッドグラス：背後を屈折させ、文字の明暗は自動で変わります
+处处液态玻璃：弯折背后的景物，文字自动变亮或变暗
+모든 곳에 리퀴드 글라스: 뒤를 굴절시키고 글자는 스스로 밝거나 어둡게 바뀝니다
+
+Dark frosted glass: a light blur under an even shade, with white letters on all of it
+Kính mờ tối: làm mờ nhẹ dưới một lớp tối đều, chữ trắng ở mọi nơi
+暗いすりガラス：均一な影の下に軽いぼかし、文字はすべて白
+深色磨砂玻璃：均匀暗色下的轻微模糊，文字一律白色
+어두운 반투명 유리: 고른 그늘 아래 옅은 흐림, 글자는 모두 흰색
+
+White and clean, with one plain black menu bar and no island. The Dashboard opens at the middle of the top edge
+Trắng và gọn, một thanh menu đen liền, không có đảo. Dashboard mở ở giữa mép trên
+白くすっきり、メニューバーは黒一色でアイランドなし。ダッシュボードは上端の中央で開きます
+洁白清爽，一条纯黑菜单栏，没有小岛。仪表板在顶部边缘中间打开
+희고 깔끔하며, 검은 메뉴 막대 하나에 아일랜드는 없습니다. 대시보드는 위쪽 가장자리 가운데에서 열립니다
+
+In use
+Đang dùng
+使用中
+使用中
+사용 중
+
+Islands are
+Chất liệu đảo
+アイランドの素材
+小岛材质
+아일랜드 재질
+
+Liquid Glass bends what is behind it, Frosted blurs it under a dark shade · the Dashboard's island goes with them · black over a maximized window
+Kính lỏng bẻ cong những gì phía sau, Mờ làm nhòe dưới lớp tối · đảo của Dashboard theo cùng · màu đen khi có cửa sổ phóng to
+リキッドグラスは背後を屈折させ、すりガラスは暗い影の下でぼかします · ダッシュボードのアイランドも同じ · 最大化したウィンドウの上では黒
+液态玻璃弯折背后景物，磨砂在暗色下将其模糊 · 仪表板的小岛随之变化 · 窗口最大化时为黑色
+리퀴드 글라스는 뒤를 굴절시키고 반투명은 어두운 그늘 아래 흐리게 합니다 · 대시보드 아일랜드도 함께 · 최대화된 창 위에서는 검은색
+
+Hide the island
+Ẩn đảo
+アイランドを隠す
+隐藏小岛
+아일랜드 숨기기
+
+The title stays in the bar · the Dashboard opens at the middle of the top edge, or with its key on the Shortcuts page (Super+B, unless it is taken)
+Tiêu đề ở lại trên thanh · Dashboard mở ở giữa mép trên, hoặc bằng phím trong trang Phím tắt (Super+B, nếu chưa bị dùng)
+タイトルはバーに残ります · ダッシュボードは上端の中央、またはショートカットページのキー（空いていれば Super+B）で開きます
+标题留在栏中 · 仪表板在顶部边缘中间打开，或用快捷键页面中的按键（未被占用时为 Super+B）
+제목은 막대에 남습니다 · 대시보드는 위쪽 가장자리 가운데에서, 또는 단축키 페이지의 키(비어 있으면 Super+B)로 열립니다
+
+Liquid Glass: its edge bends what is behind · Glass: bright rim · Frosted: soft blur · Solid: not see-through · Clear: see-through
+Kính lỏng: mép bẻ cong phía sau · Kính: viền sáng · Mờ: nhòe nhẹ · Đặc: không nhìn xuyên · Trong suốt: nhìn xuyên
+リキッドグラス：縁が背後を屈折 · ガラス：明るい縁 · すりガラス：柔らかなぼかし · 不透明：透けない · 透明：透ける
+液态玻璃：边缘弯折背后景物 · 玻璃：明亮边缘 · 磨砂：柔和模糊 · 不透明：不透光 · 通透：可看穿
+리퀴드 글라스: 가장자리가 뒤를 굴절 · 유리: 밝은 테두리 · 반투명: 부드러운 흐림 · 불투명: 비치지 않음 · 투명: 비침
+
+Solid: not see-through · Liquid Glass: soft blur, and an edge that bends what is behind · Frosted: a light blur under an even shade · Clear: see-through, with light on the edges · Portal: shows your wallpaper
+Đặc: không nhìn xuyên · Kính lỏng: nhòe nhẹ, mép bẻ cong phía sau · Mờ: nhòe nhẹ dưới một lớp phủ đều · Trong suốt: nhìn xuyên, mép sáng · Portal: hiện hình nền của bạn
+不透明：透けない · リキッドグラス：柔らかなぼかしと背後を屈折させる縁 · すりガラス：均一な影の下の軽いぼかし · 透明：透けて縁が光る · ポータル：壁紙を表示
+不透明：不透光 · 液态玻璃：柔和模糊，边缘弯折背后景物 · 磨砂：均匀底色下的轻微模糊 · 通透：可看穿，边缘有光 · 传送门：显示壁纸
+불투명: 비치지 않음 · 리퀴드 글라스: 부드러운 흐림과 뒤를 굴절시키는 가장자리 · 반투명: 고른 그늘 아래 옅은 흐림 · 투명: 비치며 가장자리가 빛남 · 포털: 배경화면 표시
+
+Open / close the Dashboard
+Mở / đóng Dashboard
+ダッシュボードを開く / 閉じる
+打开 / 关闭仪表板
+대시보드 열기 / 닫기

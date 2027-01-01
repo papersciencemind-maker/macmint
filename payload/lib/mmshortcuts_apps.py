@@ -7,10 +7,11 @@ GUIDE_CMD = "macmint-settings --guide"
 ORDER = ["MacMint", "Peeky", "GlassDeck", "Glimmer", "Lumi", "Media Deck", "SysPulse", "WaveDock"]
 # command (first word) -> app
 CMD_APP = {"glassdeck": "GlassDeck", "glimmer": "Glimmer", "lumi": "Lumi", "media-deck": "Media Deck", "syspulse": "SysPulse", "wavedock": "WaveDock",
-           "macmint-settings": "MacMint", "macmint-shelf": "MacMint"}
+           "macmint-settings": "MacMint", "macmint-shelf": "MacMint", "macmint-board": "MacMint"}
 
 # global actions a key can start: (app, title, command, English tip, Vietnamese tip)
 ACTIONS = [
+    ("MacMint", "Open / close the Dashboard", "macmint-board --dashboard", "Opens the Dashboard from the top of the screen, also when the island is hidden. Press again to close it.", "Mở Dashboard từ mép trên màn hình, kể cả khi đã ẩn island. Bấm lần nữa để đóng."),
     ("MacMint", "Open / close the Shelf", "macmint-shelf", "A small floating tray: park files on it, go where you need, drag them out again.", "Khay nhỏ nổi trên màn hình: gửi tạm file vào, đi tới nơi cần, rồi kéo ra."),
     ("GlassDeck", "Open / close the panel", "glassdeck --toggle", "Shows or hides the Control Center panel.", "Hiện hoặc ẩn bảng Control Center."),
     ("GlassDeck", "Displays (projector…)", "glassdeck --page display", "Opens the panel on the displays page: mirror, extend, projector.", "Mở bảng ở trang màn hình: nhân bản, mở rộng, máy chiếu."),

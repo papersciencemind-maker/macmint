@@ -102,7 +102,7 @@ const DATES = {
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // the island in the menu bar (macmint-island): the bar's own colour or glass, Liquid Glass, or a colour of its own
-const ISLAND_LOOKS = ["bar", "glass", "black", "white", "accent", "own"];
+const ISLAND_LOOKS = ["bar", "glass", "frosted", "black", "white", "accent", "own"];
 const BOARD = "org.macmint.Board", BOARD_PATH = "/org/macmint/Board";       // macmint-board: the shelf and the clips, which are real windows
 
 const STANDARD = ["Dashboard", "Media", "Performance", "Apps", "Shelf", "Clips", "Workspaces", "Photos", "Calendar", "Notes", "Today"];          // tab names that came with FrameDeck or Settings gives
@@ -569,6 +569,7 @@ class Shell {
                 island_look: ISLAND_LOOKS.includes(saved.island_look) ? saved.island_look : saved.island_glass === false ? "bar" : "glass",
                 island_color: /^#[0-9a-f]{6}$/i.test(saved.island_color) ? saved.island_color : "#0a84ff",
                 drop_shelf: saved.drop_shelf !== false, drop_spaces: saved.drop_spaces !== false,
+                island_hidden: saved.island_hidden === true,
                 click: saved.dashboard_open === "click", wait: number(saved.dashboard_wait, 0.1, 1, 0.1),
                 island_title: saved.island_title !== false, island_music: saved.island_music !== false, island_eyes: saved.island_eyes !== false,
                 eyes: typeof saved.eyes === "string" ? saved.eyes : "cat",
@@ -610,7 +611,7 @@ class Shell {
         // only how strong the bars look: fade what is there, or a slider would start them again at every step
         // (and what nothing on show depends on)
         let rest = board => JSON.stringify(Object.assign({}, board, {visualizer_opacity: 0, click: 0, wait: 0, island_title: 0, island_music: 0, island_eyes: 0, eyes: 0,
-                                                                   island_look: 0, island_color: 0, drop_shelf: 0, drop_spaces: 0}));
+                                                                   island_look: 0, island_color: 0, island_hidden: 0, drop_shelf: 0, drop_spaces: 0}));
         if (rest(now) === rest(before)) {
             for (let area of this.viz || [])
                 area.opacity = Math.round(now.visualizer_opacity * 2.55);
@@ -1707,6 +1708,25 @@ class Shell {
             this.open();
     }
 
+    // a key opens the Dashboard and closes it again (macmint-board --dashboard). Opened that way it waits for the pointer,
+    // wherever that is, until something else is clicked
+    byKey() {
+        if (this.panel) {
+            this.close(false);
+            return;
+        }
+        if (global.menuStackLength > 0 || Main.overview.visible || Main.expo.visible || global.display.get_monitor_in_fullscreen(this.homeIndex()))
+            return;
+        this.open();
+        this.keyed = !!this.panel;
+    }
+
+    stays(inside) {
+        if (inside || global.get_pointer()[2] & Clutter.ModifierType.BUTTON1_MASK)
+            this.keyed = false;
+        return inside || !!this.keyed;
+    }
+
     // opened by a click: on the title or on an empty part of the bar, not on what stands there to be pressed
     onPress(event) {
         if (!this.board.click || this.panel || event.type() !== Clutter.EventType.BUTTON_PRESS || event.get_button() !== 1 ||
@@ -1808,7 +1828,7 @@ class Shell {
             let within = (r) => r && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
             if (within(panel))
                 this.held = null;               // back on it: only where it is now counts
-            let inside = within(panel) || within(this.held) || this.inZone(x, y);
+            let inside = this.stays(within(panel) || within(this.held) || this.inZone(x, y));
             this.away = inside ? 0 : this.away + 1;
             if (this.busyHands(x, y))
                 return;
@@ -2307,6 +2327,18 @@ class Shell {
             else if (one && this.panel && this.guest === "workspaces")
                 this.close(false);          // it only came for this
         });
+        let asked = Gio.File.new_for_path(GLib.get_user_config_dir() + "/macmint/dashboard-show");
+        this.key = asked.monitor_file(Gio.FileMonitorFlags.NONE, null);
+        this.key.connect("changed", (m, file, other, event) => {
+            if (event !== Gio.FileMonitorEvent.CHANGES_DONE_HINT)
+                return;
+            try {       // written just now? The folder being put back, or its removal, is told the same way
+                let when = asked.query_info("time::modified", Gio.FileQueryInfoFlags.NONE, null).get_attribute_uint64("time::modified");
+                if (Math.abs(GLib.get_real_time() / 1e6 - when) < 3)
+                    this.byKey();
+            } catch (e) {
+            }
+        });
         this.later("hands", 2500, () => this.wantsBoard() && this.startBoard());        // it takes a second copy as a call to the first
     }
 
@@ -2316,6 +2348,9 @@ class Shell {
         for (let id of this.ears || [])
             Gio.DBus.session.signal_unsubscribe(id);
         this.ears = [];
+        if (this.key)
+            this.key.cancel();
+        this.key = null;
     }
 
     hasCard(type) {

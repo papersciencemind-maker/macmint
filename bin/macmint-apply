@@ -232,6 +232,7 @@ for d in "$PAYLOAD"/applets/*;    do run cp -rT --remove-destination "$d" "$APPL
 TP_RELOAD=0
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/extension.js" "$EXTS/transparent-panels@germanfr/extension.js" || TP_RELOAD=1
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/policies.js" "$EXTS/transparent-panels@germanfr/policies.js" || TP_RELOAD=1
+for one in glass.js popupglass.js; do cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/$one" "$EXTS/transparent-panels@germanfr/$one" || TP_RELOAD=1; done
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/macmint-panel.css" "$EXTS/transparent-panels@germanfr/macmint-panel.css" || TP_RELOAD=1
 for d in "$PAYLOAD"/extensions/*; do run cp -rT --remove-destination "$d" "$EXTS/$(basename "$d")"; done
 

@@ -100,7 +100,7 @@ Corner radius, outline and shadow are previewed live too (the extension is reloa
 
 **Menu bar page:** height, and what the bar looks like when no window is maximized: *Auto* (default; like macOS it looks at the top of the wallpaper: a bright picture gets dark text and icons with no dark bar, a darker one gets white text with a soft fade; a maximized window always gives the solid dark bar with white text), *Shadow*, *Clear*, *Tinted*, *Solid* (the theme's own bar) or *Color* (the accent color or any custom color, with an opacity slider; the text turns dark or light to suit it), plus *Darkness*, *Text shadow*, *Text weight*, and **Text size** for the window title and for the clock and status text (8–24 pt, or the theme default). All preview live; the look is written by `macmint-panelbg`.
 
-**My Looks page:** name and save the whole current look (theme, fonts, menu bar, dock, wallpaper choice, MacMint options), then apply or delete it later in one click.
+**My Looks page:** three ready-made looks: **Prism** (Liquid Glass everywhere), **Dusk** (dark frosted glass with white letters) and **Daylight** (white and clean, one black menu bar, no island). Each sets the same material for the menu bar, Dashboard, menus, app menu, desklets, WaveDock, GlassDeck, Media Deck and Glimmer, and leaves the wallpaper, fonts, icons, pinned apps and places alone. Your look of now is saved first, and nothing is locked afterwards. Or name and save the whole current look (theme, fonts, menu bar, dock, wallpaper choice, MacMint options), then apply or delete it later in one click.
 
 **Icons and fonts page:** icon pack, cursor and its size, then default, desktop, window-title, document and monospace fonts, text scaling, hinting, antialiasing and subpixel order (all live), a *Make it look like macOS* button (Inter + slight hinting + grayscale), and a small **font manager**: add fonts or font archives (.ttf, .otf, .zip, .tar…), remove your own, search, preview, and use one as the default. Fonts go to `~/.local/share/fonts/MacMint` (no admin rights). GlassDeck now follows the system font.
 
@@ -179,7 +179,9 @@ Settings → Menus → *Menus and notifications*: style (Solid, Frosted, Glass, 
 
 ## Menu bar shape
 
-Settings → Menu bar → Shape: **Standard** (one bar, the default) or **Islands** (three black shapes around the menu, the window title and the status icons; they stretch with their contents).
+Settings → Menu bar → Shape: **Standard** (one bar, the default) or **Islands** (three shapes around the menu, the window title and the status icons; they stretch with their contents, and are black, Liquid Glass or Frosted).
+
+Settings → Dashboard → **Hide the island** keeps the title in the bar. The Dashboard then opens at the middle of the top edge of the screen, or with its key (Super+B, unless it is taken).
 
 ## Building
 

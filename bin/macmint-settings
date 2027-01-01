@@ -48,6 +48,7 @@ import mmshortcuts_ui   # the Shortcuts page and the quick guide
 import mmgestures_ui    # the Touchpad & Gestures page
 import mmdesklets_ui    # the Desklets page
 import mmglass_ui       # the settings of Liquid Glass
+import mmlooks          # the looks that come with MacMint
 import mmeyes           # the eyes of the island
 import mmalbum          # shared online albums
 import colorpick        # choosing colours
@@ -758,7 +759,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
              "document": "Documents", "monospace": "Monospace", "radius": "Corner radius", "width": "Width", "height": "Height",
              "theme": "Theme", "gap": "Gap", "weight": "Weight", "tint": "Tint", "mode": "Layout", "layout": "Layout"}
     MATERIALS = {"matte": "Solid", "frosted": "Frosted", "glass": "Glass", "clear": "Clear", "transparent": "Clear",
-                 "portal": "Portal", "mist": "Liquid Glass", "auto": "Auto", "shadow": "Shadow", "tinted": "Tinted", "color": "Color"}
+                 "portal": "Portal", "mist": "Liquid Glass", "frost": "Frosted", "auto": "Auto", "shadow": "Shadow", "tinted": "Tinted", "color": "Color"}
     VALUES = {"dark_style": {"standard": "Standard", "matte": "Deep black", "black": "Pure black"},
               "preset": {"custom": "Horizon", "frame": "Halo"}, "popups.style": MATERIALS, "launcher.style": MATERIALS,
               "panel.style": MATERIALS, "button_style": {"color": "Plain", "glossy": "Shaded", "symbols": "Symbols", "grey": "Grey", "outline": "Outline"}}
@@ -1498,8 +1499,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.pb_shape_row = shseg
         for bt in self.pbshape_btns.values():
             bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
-        self.pb_glass = Gtk.Switch(valign=Gtk.Align.CENTER, active=pb.get("islands_glass") is True)
-        self.pb_glass.connect("notify::active", lambda *_: self.preview_panelbg())
+        self.pb_glass, self.get_pbglass, self.pbglass_btns = self.segmented(
+            [("black", "Black"), ("glass", "Liquid Glass"), ("frosted", "Frosted")],
+            "black" if pb.get("islands_glass") is not True else "frosted" if pb.get("islands_frost") is True else "glass")
+        for bt in self.pbglass_btns.values():
+            bt.connect("toggled", lambda b: b.get_active() and self.preview_panelbg())
         self.pb_border = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(pb.get("island_border")))
         self.pb_border.connect("notify::active", lambda *_: self.preview_panelbg())
         self.pb_bop = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
@@ -1946,7 +1950,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                    ("shelf", "Shelf", ["shelf"], "folder-download-symbolic", "Files on their way to another place"),
                    ("clips", "Clips", ["clips"], "edit-paste-symbolic", "Words and pictures you copied"),
                    ("workspaces", "Workspaces", ["workspaces"], "focus-windows-symbolic", "All workspaces and their windows")]
-    ISLAND_LOOKS = [("bar", "Same as the menu bar"), ("glass", "Liquid Glass"), ("black", "Black"), ("white", "White"),
+    ISLAND_LOOKS = [("bar", "Same as the menu bar"), ("glass", "Liquid Glass"), ("frosted", "Frosted"), ("black", "Black"), ("white", "White"),
                     ("accent", "Accent color"), ("own", "My own color")]
     CLIPS_KEPT = [("never", "Until I remove them"), ("restart", "Until the computer restarts"), ("hour", "For an hour"),
                   ("day", "For a day"), ("week", "For a week")]
@@ -1988,6 +1992,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 "visualizer": saved.get("visualizer") is True,
                 "island_look": saved["island_look"] if saved.get("island_look") in dict(self.ISLAND_LOOKS) else
                                "bar" if saved.get("island_glass") is False else "glass",
+                "island_hidden": saved.get("island_hidden") is True,
                 "island_color": saved["island_color"] if re.fullmatch("#[0-9a-fA-F]{6}", str(saved.get("island_color"))) else "#0a84ff",
                 "eyes": saved["eyes"] if saved.get("eyes") in (*mmeyes.styles(), mmeyes.SHUFFLE) else "cat",
                 "clips_clear": saved["clips_clear"] if saved.get("clips_clear") in dict(self.CLIPS_KEPT) else "never",
@@ -2110,7 +2115,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
         def looks(*_):
             """Beside the choice only what belongs to it."""
-            bar = self.pb_glass.get_active() and self.get_pbshape() == "islands"
+            bar = self.get_pbglass() == "glass" and self.get_pbshape() == "islands"
             own.set_visible(look.get_active_id() == "own")
             adjust.set_visible(look.get_active_id() == "glass" or look.get_active_id() == "bar" and bar)
 
@@ -2123,11 +2128,24 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         shows = [self.row("Window title", kept("island_title"), "Of the window you are using"),
                  self.row("Music", kept("island_music"), "Bars that move while something plays, beside the title or alone"),
                  self.row("Eyes", eyes := kept("island_eyes"), "When there is nothing else to show · they blink and look at the pointer")]
+        hidden = Gtk.Switch(active=now["island_hidden"], valign=Gtk.Align.CENTER)
+
+        def hide(w, _p):
+            self.board_write(island_hidden=w.get_active())
+            if w.get_active():                       # without the island in sight a key is good to have
+                try:
+                    mmlooks.give_key()
+                    self.sc_load()
+                except Exception as e:
+                    self.status.set_text(str(e))
+            with_dashboard()
+        hidden.connect("notify::active", hide)
+        hide_row = self.row("Hide the island", hidden, "The title stays in the bar · the Dashboard opens at the middle of the top edge, or with its key on the Shortcuts page (Super+B, unless it is taken)")
         pairs = mmeyes.Choice(now["eyes"], lambda key: self.board_write(eyes=key))
         alone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); box.pack_start(alone, False, False, 0)
         self.card(alone, [self.row("Island in the menu bar", switch,
                                    "It stands where the title is, and opens into the Dashboard"),
-                          *shows, pairs, look_row := self.row("Color of the island", colours, "The Dashboard that opens from it has it too")])
+                          hide_row, *shows, pairs, look_row := self.row("Color of the island", colours, "The Dashboard that opens from it has it too")])
         opens, chosen, ways = self.segmented([("hover", "Hover"), ("click", "Click")], now["dashboard_open"])
         opens.set_valign(Gtk.Align.CENTER)
         wait = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.1, 1, 0.1)
@@ -2171,16 +2189,17 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             switch.set_active(on)
             self.vis(alone, not self.framed())
             looks()
-            for part in (look_row, *shows):
-                self.vis(part, on)
-            self.vis(pairs, on and eyes.get_active())
+            self.vis(look_row, on); self.vis(hide_row, on)
+            for part in shows:
+                self.vis(part, on and not hidden.get_active())
+            self.vis(pairs, on and eyes.get_active() and not hidden.get_active())
             self.vis(wait_row, chosen() == "hover")
             for part in (opening, carried, what, self.board_list):
                 self.vis(part, on or self.framed())
         self.resyncs.append(with_dashboard)
         eyes.connect("notify::active", lambda *_: with_dashboard())
         self.island_watch = Gio.Settings.new("org.cinnamon")
-        for b in (self.pb_glass, *self.pbshape_btns.values()):
+        for b in (*self.pbglass_btns.values(), *self.pbshape_btns.values()):
             b.connect("notify::active", lambda *_: with_dashboard())
         self.island_watch.connect("changed::enabled-extensions", lambda *_: [sync() for sync in self.resyncs])
         self.island_watch.get_strv("enabled-extensions")        # changes are only told for keys that have been read
@@ -2827,7 +2846,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         c = self.pb_color.get_rgba()
         custom = "#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
         src = self.get_pbsrc()
-        return {"shape": self.get_pbshape(), "islands_glass": self.pb_glass.get_active(), "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.bar_style, "strength": int(self.pb_strength.get_value()),
+        return {"shape": self.get_pbshape(), "islands_glass": self.get_pbglass() != "black", "islands_frost": self.get_pbglass() == "frosted", "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.bar_style, "strength": int(self.pb_strength.get_value()),
                 "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight(),
                 "color_src": src, "color": (self.accent or DEFAULT_ACCENT) if src == "accent" else custom,
                 "opacity": int(self.pb_opacity.get_value()),
@@ -3043,7 +3062,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         adjust.connect("clicked", lambda *_: self.go("glass"))
         adjust.show(); adjust.set_no_show_all(True)
         glasses = Gtk.Box(spacing=12); glasses.pack_start(adjust, False, False, 0); glasses.pack_start(self.pb_glass, False, False, 0)
-        r_glass = self.row("Liquid Glass", glasses, "Three pieces of glass, and the Dashboard's island with them · black over a maximized window")
+        r_glass = self.row("Islands are", glasses, "Liquid Glass bends what is behind it, Frosted blurs it under a dark shade · the Dashboard's island goes with them · black over a maximized window")
         r_border = self.row("Accent border", self.pb_border, "Experimental · a frame in your accent color around the islands and the screen edges")
         bwbox = Gtk.Box(spacing=6); bwbox.add(self.pb_bw); bwbox.add(Gtk.Label(label="px"))
         r_bop = self.row("Border opacity", self.pb_bop); r_bw = self.row("Border thickness", bwbox)
@@ -3096,10 +3115,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
         def sync(*_):
             bar = self.get_pbshape() == "standard"   # islands are black or glass: no background to choose
-            glass = self.pb_glass.get_active()
+            glass = self.get_pbglass() != "black"
             framed = self.framed()                   # the frame is the bar's background, border and shape
             self.vis(self.menubar_rows[1], bar)
-            self.vis(r_glass, not bar and not framed); adjust.set_visible(glass)
+            self.vis(r_glass, not bar and not framed); adjust.set_visible(self.get_pbglass() == "glass")
             for w_ in frame_group:                   # glass has a rim of its own
                 w_.set_no_show_all(bar or framed or glass); w_.set_visible(not bar and not framed and not glass)
             self.vis(r_bop, not bar and self.pb_border.get_active()); self.vis(r_bw, not bar and self.pb_border.get_active())
@@ -3107,9 +3126,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 w_.set_no_show_all(not bar or framed); w_.set_visible(bar and not framed)
             self.vis(r_str, bar and self.get_barbg() in ("shadow", "tinted"))
             self.vis(r_col, bar and self.get_barbg() == "color"); self.vis(r_op, bar and self.get_barbg() == "color")
-        for b in list(self.panelbg_btns.values()) + list(self.pbshape_btns.values()):
+        for b in [*self.panelbg_btns.values(), *self.pbshape_btns.values(), *self.pbglass_btns.values()]:
             b.connect("toggled", sync)
-        self.pb_border.connect("notify::active", sync); self.pb_glass.connect("notify::active", sync)
+        self.pb_border.connect("notify::active", sync)
         self.resyncs.append(sync)
         sync()
         self.logo_section(box)
@@ -3132,7 +3151,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             pass
         o.update(self.saved.get("popups") or {})
         self.pop_orig = None
-        style, self.get_popstyle, sbtns = self.segmented([("glass", "Glass"), ("frosted", "Frosted"), ("matte", "Solid"), ("clear", "Clear")], o["style"])
+        style, self.get_popstyle, sbtns = self.segmented([("mist", "Liquid Glass"), ("glass", "Glass"), ("frosted", "Frosted"), ("matte", "Solid"), ("clear", "Clear")], o["style"])
         size, self.get_popsize, zbtns = self.segmented([("compact", "Compact"), ("normal", "Normal")], o["size"])
         self.pop_glass = Gtk.Switch(active=bool(o["glass_dark"]))
         def scale(v, lo, hi, fmt):
@@ -3148,14 +3167,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         r_tint = self.row("Tint", self.pop_tint, "How solid the background is · far left is automatic")
         r_bop = self.row("Border opacity", self.pop_bop)
         self.card(box, [self.feature_row("blur"),
-                        self.row("Style", style, "Glass: bright rim, liquid blur · Frosted: soft blur · Solid: not see-through · Clear: see-through"),
+                        self.row("Style", style, "Liquid Glass: its edge bends what is behind · Glass: bright rim · Frosted: soft blur · Solid: not see-through · Clear: see-through"),
                         r_tint, self.row("Size", size), self.row("Corner radius", self.pop_radius),
                         self.row("Close app pop-ups by themselves", self.pop_close,
                                  "Also the “urgent” ones apps like Chrome send · they stay in the notification list")],
                   advanced=[self.row("Glass in Dark mode", self.pop_glass, "Switch to Glass by itself whenever the desktop is dark"),
                             self.row("Border", self.pop_border, "A thin line around menus and cards"), r_bop])
         def sync(*_):
-            self.vis(r_tint, self.get_popstyle() != "matte")
+            self.vis(r_tint, self.get_popstyle() not in ("matte", "mist"))
             self.vis(r_bop, self.pop_border.get_active())
         for b in list(sbtns.values()) + list(zbtns.values()):
             b.connect("toggled", lambda b: b.get_active() and (sync(), self.preview_popups()))
@@ -3172,7 +3191,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         now = kit.clean(now)
         mode, self.get_lmode, lbtns = self.segmented([("mint", "Mint"), ("grid", "Panel"), ("full", "Full screen")], now["mode"])
         theme, self.get_ltheme, tbtns = self.segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], now["theme"])
-        look, self.get_llook, kbtns = self.segmented([("matte", "Solid"), ("mist", "Liquid Glass"), ("clear", "Clear"), ("portal", "Portal")], now["style"])
+        look, self.get_llook, kbtns = self.segmented([("matte", "Solid"), ("mist", "Liquid Glass"), ("frost", "Frosted"), ("clear", "Clear"), ("portal", "Portal")], now["style"])
         layout, self.get_llayout, ybtns = self.segmented([("default", "Default"), ("detailed", "Detailed")], now["layout"])
         ink, self.get_link, ibtns = self.segmented([("auto", "Auto"), ("white", "White"), ("black", "Black")], now["ink"])
         self.l_auto = Gtk.Switch(active=now["auto_tint"])
@@ -3197,7 +3216,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 self.row("Preview", self.launcher_picture(), "Follows the settings below as you change them"),
                 self.row("Layout", layout, "Detailed adds categories, often used apps, the computer's load, a calendar and recent files"),
                 self.row("Light or dark", theme, "Auto follows Dark / Light on the Theme page"),
-                self.row("Background", look, "Solid: not see-through · Liquid Glass: soft blur, and an edge that bends what is behind · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
+                self.row("Background", look, "Solid: not see-through · Liquid Glass: soft blur, and an edge that bends what is behind · Frosted: a light blur under an even shade · Clear: see-through, with light on the edges · Portal: shows your wallpaper"),
                 self.row("Clear in Dark mode", self.l_clear, "Switch to Clear by itself whenever the desktop is dark"),
                 self.row("Tint", self.l_tint, "How solid the background is · far left is automatic"),
                 self.row("Text color", ink, "Auto: black letters only where everything behind is light, white otherwise"),
@@ -3287,7 +3306,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             look = "clear" if dark and v["clear_dark"] and v["style"] == "matte" else v["style"]
             if look == "portal" and v["ink"] == "black":
                 dark = False
-            tint = {"matte": (100, 100), "clear": (35, 30), "portal": (22, 24), "mist": (24, 34)}[look][1 if dark else 0]
+            tint = {"matte": (100, 100), "clear": (35, 30), "portal": (22, 24), "mist": (24, 34), "frost": (58, 60)}[look][1 if dark else 0]
             if look not in ("matte", "mist") and v["tint"] >= 0:
                 tint = v["tint"]
             full = v["mode"] == "full"
@@ -3312,7 +3331,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             else:
                 squircle(cr, bx, by, bw, bh, radius)
             cr.clip()
-            backdrop(soft if look in ("clear", "mist") else wall)
+            backdrop(soft if look in ("clear", "mist", "frost") else wall)
             base = (0.11, 0.11, 0.12) if dark else (0.96, 0.96, 0.97)
             cr.set_source_rgba(*base, max(15, tint) / 100); cr.paint()
             ink = (1, 1, 1) if dark else (0, 0, 0)
@@ -4988,6 +5007,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     # ------------------------------------------------------------------ Restore
     def page_restore(self):
         box = self.page("My Looks")
+        self.ready_section(box)
         self.section(box, "Saved looks")
         self.saves_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6); self.saves_box.get_style_context().add_class("mm-row")
         self.save_name = Gtk.Entry(placeholder_text="Name, e.g. Work or Bright wallpaper", hexpand=True)
@@ -5023,6 +5043,44 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.card(box, [self.row("Remove MacMint", b5,
                                  "Your original setup comes back first, then the program is removed. WaveDock, GlassDeck and the other apps stay installed.")])
         return box
+
+    # ---- the looks that come with MacMint (mmlooks.py): a picture of each, in use or to apply
+    def ready_section(self, box):
+        self.section(box, "Ready-made looks")
+        cards = Gtk.Box(spacing=14, homogeneous=True); cards.get_style_context().add_class("mm-row")
+        self.ready = {}
+        for key, look in mmlooks.LOOKS.items():
+            one = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            one.pack_start(mmlooks.picture(key, wallpaper_uri, self.desktop_is_dark), False, False, 0)
+            one.pack_start(Gtk.Label(label=look["title"], xalign=0), False, False, 0)
+            words = Gtk.Label(label=look["words"], xalign=0, yalign=0, wrap=True, max_width_chars=22)
+            words.get_style_context().add_class("mm-sub"); one.pack_start(words, True, True, 0)
+            b = Gtk.Button(label="Apply", halign=Gtk.Align.START); b.get_style_context().add_class("mm-soft")
+            b.connect("clicked", lambda _b, k=key: self.on_ready(k))
+            one.pack_start(b, False, False, 0)
+            self.ready[key] = b
+            cards.pack_start(one, True, True, 0)
+        self.card(box, [cards])
+        note = Gtk.Label(label="Your look of now is saved first, under Saved looks. Wallpaper, fonts, icons, pinned apps and the places of things stay. Change anything afterwards, and save it as your own.", xalign=0, wrap=True)
+        note.get_style_context().add_class("mm-sub"); box.pack_start(note, False, False, 0)
+
+        def mark(*_):
+            now = mmlooks.current()
+            for key, b in self.ready.items():
+                b.set_label("In use" if key == now else "Apply"); b.set_sensitive(key != now)
+        box.connect("map", mark)
+
+    def on_ready(self, key):
+        self.forget_previews()
+        title = mmlooks.LOOKS[key]["title"]
+        self.status.set_text(f"Applying “{title}”…"); self.apply_btn.set_sensitive(False); self.spinner.start()
+        for b in self.ready.values():
+            b.set_sensitive(False)
+
+        def work():
+            p = subprocess.run([sys.executable, "-B", mmlooks.__file__, "apply", key], capture_output=True, text=True)
+            GLib.idle_add(self.restored_setup, p.returncode, (p.stdout + p.stderr).strip(), title, "--looks")
+        threading.Thread(target=work, daemon=True).start()
 
     SNAPDIR = os.path.join(os.environ.get("XDG_STATE_HOME", HOME + "/.local/state"), "macmint", "snapshots")
 
@@ -5112,20 +5170,23 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.status.set_text(f"Saved “{name}”. " + ("Previews you had not applied were not included." if self.live_cur else ""))
         return False
 
-    def on_restore_setup(self, name):
+    def forget_previews(self):
         self.panel_restore(False); self.panelbg_restore(False); self.rc_restore(False); self.height_restore(); self.menubar_restore(); self.popup_restore(); self.tilegap_restore(); self.feature_restore(False); self.live_revert()
+
+    def on_restore_setup(self, name):
+        self.forget_previews()
         self.status.set_text(f"Applying “{name}”…"); self.apply_btn.set_sensitive(False); self.spinner.start()
         def work():
             p = subprocess.run([APPLY, "--quiet", "--revert", name], capture_output=True, text=True)
             GLib.idle_add(self.restored_setup, p.returncode, (p.stdout + p.stderr).strip(), name)
         threading.Thread(target=work, daemon=True).start()
 
-    def restored_setup(self, rc, out, name):
+    def restored_setup(self, rc, out, name, page=None):
         self.apply_btn.set_sensitive(True); self.spinner.stop(); self.live_commit()
         if rc != 0:
             self.status.set_text("Something went wrong:\n" + out[-600:]); return False
         # the choices on screen are from before: reopen so every page shows the restored ones
-        subprocess.Popen([sys.executable] + sys.argv, start_new_session=True)
+        subprocess.Popen([sys.executable] + (sys.argv[:1] + [page] if page else sys.argv), start_new_session=True)
         self.destroy()
         return False
 
@@ -5438,7 +5499,7 @@ if __name__ == "__main__":
     if "--guide" in sys.argv:    # the quick guide to every shortcut (no Settings window)
         sys.exit(mmshortcuts_ui.run_guide())
     # Only one Settings window at a time: a second launch just brings the open one to the front.
-    wanted = "dashboard" if "--dashboard" in sys.argv else "desklets" if "--desklets" in sys.argv else ""
+    wanted = "dashboard" if "--dashboard" in sys.argv else "desklets" if "--desklets" in sys.argv else "looks" if "--looks" in sys.argv else ""
     app = Gtk.Application(application_id=os.environ.get("MACMINT_SETTINGS_ID", "io.github.macmint.Settings"))
     # what a second launch asks for is done by the window already open
     opened = []
@@ -5466,6 +5527,8 @@ if __name__ == "__main__":
     def show(what):
         if what == "desklets":
             w.go("desktop")
+        elif what == "looks":          # one of the ready-made looks was just applied
+            w.go("restore")
         elif what == "dashboard":      # FrameDeck's own button: the tabs and cards
             w.go("dashboard")
     opened.append(show)
