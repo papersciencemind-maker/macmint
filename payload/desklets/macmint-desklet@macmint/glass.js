@@ -382,13 +382,15 @@ var Pane = class {
                 let copy = new Clutter.Clone({source: source});
                 copy.from = source;
                 copy.within = part[1];
-                let id = source.connect("destroy", () => {      // a window closed, a video wallpaper stopped
+                let ids = [source.connect("destroy", () => {    // a window closed, a video wallpaper stopped
                     copy.from = null;
                     copy.destroy();
-                });
+                })];
+                if (copy.within || source.meta_window)
+                    ids.push(source.connect("notify::size", () => this.cull()));
                 copy.connect("destroy", () => {
                     if (copy.from)
-                        copy.from.disconnect(id);
+                        ids.forEach(id => copy.from.disconnect(id));
                     copy.from = null;
                 });
                 copies.add_child(copy);
@@ -404,6 +406,18 @@ var Pane = class {
             for (let copy of copies.get_children())
                 if (copy.from)
                     copy.set_position(copy.from.x + (copy.within ? copy.within.x : 0) - x, copy.from.y + (copy.within ? copy.within.y : 0) - y);
+        this.cull();
+    }
+
+    // A window that is not behind the pane is not copied: else each change in it has the whole pane drawn again
+    cull() {
+        for (let {copies} of this.layers)
+            for (let copy of copies.get_children())
+                if (copy.from && (copy.within || copy.from.meta_window)) {
+                    let behind = copy.x < this.actor.width && copy.y < this.actor.height && copy.x + copy.from.width > 0 && copy.y + copy.from.height > 0;
+                    if (copy.visible !== behind)
+                        copy.visible = behind;
+                }
     }
 
     // w, h, corner (as long as it is on a side), squircle (or power: of the corner's curve), unit (pixels to one of the design's), dark (white letters on it),
@@ -423,6 +437,7 @@ var Pane = class {
             for (let a of actors)
                 a.set_size(o.w, o.h);
         this.actor.set_size(o.w, o.h);
+        this.cull();
         let all = {card_w: o.w, card_h: o.h, corner: Math.max(1, Math.min(half, o.corner)), power: o.power || (o.squircle ? 3 : 2),
                    tint: o.tint || 0, shade: o.shade || 0, unit: unit, rise: rise, turn: hump.turn || 0, hollow: o.hollow || 0,
                    hump_x: hump.x || 0, hump_h: hump.h || 0, hump_flat: hump.flat || 0, hump_w: Math.max(1, hump.w || 1)};
