@@ -1362,14 +1362,14 @@ class Launcher {
         this.stopLater()
         this.kept.overlay.destroy()
         this.kept = null
-        this.cells = []; this.sideRecent = null; this.glass = null; this.startMeter = null
+        this.cells = []; this.navButtons = null; this.sideRecent = null; this.glass = null; this.startMeter = null
     }
 
     destroyActors() {
         this.stopLater()
         let overlay = this.overlay
         if (this.meter) { Mainloop.source_remove(this.meter); this.meter = 0 }
-        this.overlay = null; this.popup = null; this.cells = []; this.sideRecent = null; this.glass = null; this.startMeter = null
+        this.overlay = null; this.popup = null; this.cells = []; this.navButtons = null; this.sideRecent = null; this.glass = null; this.startMeter = null
         if (overlay) overlay.destroy()
     }
 }
