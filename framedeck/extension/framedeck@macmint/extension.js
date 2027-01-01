@@ -2953,6 +2953,8 @@ class Shell {
         let scale = Math.max(width / ow, height / oh);
         if (scale * ow * scale * oh > 4e6)          // a very long panorama
             scale = Math.sqrt(4e6 / (ow * oh));
+        let gone = false;                           // the Dashboard may close, or be built anew, before the picture is read
+        area.connect("destroy", () => { gone = true; });
         Gio.File.new_for_path(path).read_async(GLib.PRIORITY_DEFAULT, null, (file, result) => {
             let stream;
             try {
@@ -2968,7 +2970,7 @@ class Shell {
                     if (keys.length >= 12)          // only the last few are kept in memory
                         delete this.shots[keys[0]];
                     this.shots[key] = turned;
-                    if (this.panel && area.get_stage())
+                    if (this.panel && !gone && area.get_stage())
                         area.queue_repaint();
                 } catch (e) {
                     global.logError(e);

@@ -2856,6 +2856,9 @@ class BlurBase {
    // if this called `this.destroy(background)` - so it calls the base class's version explicitly
    // (exactly what a subclass's own `super.destroy(background)` does) rather than through `this`.
    _destroyBackgroundAndViewport(background, parent=null) {
+      // Out of the CloneManager's list first: a menu background is put there by updateEffects() too, with no
+      // menu open, and one destroyed while listed was asked for its clip at every move of a window from then on
+      this._destroyDynamicEffect(background);
       let viewport = background._blurCinnamonViewport;
       BlurBase.prototype.destroy.call(this, background);
       if (viewport) {
