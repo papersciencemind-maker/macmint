@@ -51,6 +51,7 @@ import mmglass_ui       # the settings of Liquid Glass
 import mmlooks          # the looks that come with MacMint
 import mmeyes           # the eyes of the island
 import mmnews           # what is new in this version
+import mmrelease        # the newest release of a project on GitHub
 import mmalbum          # shared online albums
 import colorpick        # choosing colours
 import mmpick           # choosing files, by their pictures
@@ -3986,10 +3987,8 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         """Download the latest release .deb of a family app into tmp. Falls back to the copy bundled with MacMint
         when the project has no release. Returns (path, tag)."""
         import urllib.request
-        api = f"https://api.github.com/repos/{self.GH}/{pkg}/releases/latest"
         try:
-            with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "macmint-settings"}), timeout=20) as f:
-                rel = json.load(f)
+            rel = mmrelease.latest(f"{self.GH}/{pkg}", "macmint-settings", 20)
         except Exception:
             b = self.bundled_deb(pkg)
             if b:
@@ -4004,7 +4003,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         path = os.path.join(tmp, asset["name"])
         with urllib.request.urlopen(asset["browser_download_url"], timeout=60) as r, open(path, "wb") as out:
             shutil.copyfileobj(r, out)
-        if os.path.getsize(path) != asset["size"]:
+        if asset["size"] and os.path.getsize(path) != asset["size"]:
             raise RuntimeError("download incomplete")
         return path, rel["tag_name"]
 
@@ -4823,12 +4822,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         app = next(a for a in self.APPS if a[0] == key); extra = app[4]
         btn.set_sensitive(False); btn.set_label("Checking…")
         def work():
-            import urllib.request
             tag = None
             try:
-                api = f"https://api.github.com/repos/{self.GH}/{extra}/releases/latest"
-                with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "macmint-settings"}), timeout=10) as f:
-                    tag = json.load(f)["tag_name"].lstrip("v")
+                tag = mmrelease.latest(f"{self.GH}/{extra}", "macmint-settings", whole=False)["tag_name"].lstrip("v")
             except Exception:
                 pass
             GLib.idle_add(self.row_checked, key, tag)
@@ -4852,7 +4848,6 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def check_app_updates(self, now_please=False):
         """Ask GitHub (at most once every 6 hours per app) which version is the newest, then show the badges."""
         def work():
-            import urllib.request
             try:
                 cache = json.load(open(self.CACHE))
             except (OSError, ValueError):
@@ -4865,9 +4860,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                 if ent and not now_please and now - ent.get("t", 0) < 6 * 3600:
                     latest[key] = ent["tag"]; continue
                 try:
-                    api = f"https://api.github.com/repos/{self.GH}/{extra}/releases/latest"
-                    with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "macmint-settings"}), timeout=10) as f:
-                        tag = json.load(f)["tag_name"].lstrip("v")
+                    tag = mmrelease.latest(f"{self.GH}/{extra}", "macmint-settings", whole=False)["tag_name"].lstrip("v")
                     cache[extra] = {"t": now, "tag": tag}; latest[key] = tag
                 except Exception:
                     if ent:
@@ -5354,7 +5347,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
         def work():
             try:
-                p = subprocess.run([UPDATE, "check"] + (["--force"] if force else []), capture_output=True, text=True, timeout=30)
+                p = subprocess.run([UPDATE, "check"] + (["--force"] if force else []), capture_output=True, text=True, timeout=60)
                 d = json.loads(p.stdout)
             except Exception as e:
                 d = {"error": str(e), "available": False, "current": "?", "latest": "?"}

@@ -14,6 +14,7 @@ for _sub in ("lib", "i18n"):
         if os.path.isdir(_d):
             sys.path.insert(0, _d); break
 sys.dont_write_bytecode = True
+import mmrelease
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", HOME + "/.cache"), "macmint")
 CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "macmint", "config.json")
@@ -53,19 +54,19 @@ def plain(notes, most=900):
 def check(force=False):
     os.makedirs(CACHE, exist_ok=True)
     f = os.path.join(CACHE, "update.json")
-    cur = current()
+    cur, known = current(), None
     if not force:
         try:
             d = json.load(open(f))
-            if time.time() - d.get("ts", 0) < TTL and d.get("current") == cur:
-                return d
+            if d.get("current") == cur and not d.get("error"):      # an answer that failed is asked again
+                known = d
+                if 0 <= time.time() - d.get("ts", 0) < TTL:
+                    return d
         except Exception:
-            pass
+            known = None
     d = {"ts": time.time(), "current": cur, "latest": cur, "available": False, "deb_url": "", "page": "", "notes": ""}
     try:
-        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
-                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "macmint-update"})
-        rel = json.load(urllib.request.urlopen(req, timeout=10))
+        rel = mmrelease.latest(REPO, "macmint-update")
         d["latest"] = rel.get("tag_name", "").lstrip("v") or cur
         d["page"] = rel.get("html_url", "")
         d["notes"] = plain(rel.get("body") or "")
@@ -75,7 +76,10 @@ def check(force=False):
         d["available"] = vt(d["latest"]) > vt(cur)
     except Exception as e:
         d["error"] = str(e)[:200]
-    json.dump(d, open(f, "w"))
+        return known or d           # an older answer is better than none, and nothing is kept of this one
+    with open(f + ".new", "w") as out:
+        json.dump(d, out)
+    os.replace(f + ".new", f)
     return d
 
 
@@ -106,6 +110,11 @@ def main():
         if not auto_on():
             return
         d = check()
+        for wait in (60, 300, 900):         # the network may not be up yet
+            if not d.get("error"):
+                break
+            time.sleep(wait)
+            d = check()
         mark = os.path.join(CACHE, "notified")
         if d["available"] and (not os.path.exists(mark) or open(mark).read().strip() != d["latest"]):
             tr = translator()
