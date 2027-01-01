@@ -33,6 +33,23 @@ def vt(v):
     return tuple(int(x) for x in re.findall(r"\d+", v)[:4]) or (0,)
 
 
+def plain(notes, most=900):
+    """The notes of a release as plain text, without its pictures, translations and headings; whole lines only."""
+    notes = re.sub(r"<details>.*?</details>", "", notes, flags=re.S)
+    lines, size = [], 0
+    for line in notes.splitlines():
+        line = re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", re.sub(r"!\[[^]]*\]\([^)]*\)|</?[a-z][^>]*>|\*\*|`", "", line)).rstrip()
+        line = re.sub(r"^#+\s*", "", re.sub(r"^(\s*)[-*] ", r"\1• ", line))
+        if not line and (not lines or not lines[-1]):
+            continue
+        size += len(line) + 1
+        if size > most:
+            lines.append("…")
+            break
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
 def check(force=False):
     os.makedirs(CACHE, exist_ok=True)
     f = os.path.join(CACHE, "update.json")
@@ -51,7 +68,7 @@ def check(force=False):
         rel = json.load(urllib.request.urlopen(req, timeout=10))
         d["latest"] = rel.get("tag_name", "").lstrip("v") or cur
         d["page"] = rel.get("html_url", "")
-        d["notes"] = re.sub(r"\*\*|`", "", rel.get("body") or "")[:600]      # shown as plain text
+        d["notes"] = plain(rel.get("body") or "")
         for a in rel.get("assets", []):
             if re.fullmatch(r"macmint_[\w.+~-]+_all\.deb", a.get("name", "")):
                 d["deb_url"] = a.get("browser_download_url", "")

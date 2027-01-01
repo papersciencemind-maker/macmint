@@ -50,6 +50,7 @@ import mmdesklets_ui    # the Desklets page
 import mmglass_ui       # the settings of Liquid Glass
 import mmlooks          # the looks that come with MacMint
 import mmeyes           # the eyes of the island
+import mmnews           # what is new in this version
 import mmalbum          # shared online albums
 import colorpick        # choosing colours
 import mmpick           # choosing files, by their pictures
@@ -680,6 +681,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.stack.connect("notify::visible-child-name", lambda st, _p: st.get_visible_child_name() == "wallpaper"
                            and getattr(self, "album_pending", None) and self.load_album(self.album_pending))
         self.stack.connect("notify::visible-child-name", self.foot_sync)
+        self.stack.connect("notify::visible-child-name", self.news_told)
 
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         sidebar.get_style_context().add_class("mm-sidebar"); sidebar.set_size_request(210, -1)
@@ -5207,6 +5209,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
                         self.row("Status", bx, None),
                         self.row("Tell me when an update is out", self.auto_sw, "A notification at login, at most once per version.")])
         self.upd_msg.set_margin_start(4); box.pack_start(self.upd_msg, False, False, 0)
+        self.news = mmnews.current(mmnews.installed())
+        if self.news:
+            self.news_card = mmnews.card(self, box, self.news)
         self.section(box, "Apps")
         self.card(box, [self.update_row(key, title) for key, title, _sub, kind, _extra in self.APPS if kind == "ghdeb"])
         note = Gtk.Label(label="Looks for a newer version and installs it. Installing asks for your password.", xalign=0, wrap=True)
@@ -5214,6 +5219,15 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.show_updates()
         self.about_card(box)
         return box
+
+    def news_told(self, *_):
+        """The line above the pages says that there is something new, until the card was on the screen."""
+        if not getattr(self, "news", None) or getattr(self, "upd_info", {}).get("available"):
+            return
+        if self.stack.get_visible_child_name() == "updates":
+            mmnews.seen(self.news)
+        if not mmnews.unread(self.news):
+            self.banner.hide()
 
     ABOUT = "https://github.com/papersciencemind-maker/"
     FAMILY = [("glimmer", "Glimmer", "Spotlight-style launcher: apps, files, calculations and web search"),
@@ -5351,6 +5365,9 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             self.banner.set_no_show_all(False); self.banner.show_all()
         else:
             self.inst_btn.set_visible(False); self.banner.hide()
+            if self.news and mmnews.unread(self.news):
+                self.banner_lbl.set_text(f"MacMint {self.news[0]} is installed. See what's new.")
+                self.banner.set_no_show_all(False); self.banner.show_all()
             if d.get("error"):
                 self.upd_msg.set_text("Could not reach GitHub, or no release is published yet." if force else "")
             else:

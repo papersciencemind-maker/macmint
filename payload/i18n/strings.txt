@@ -1,5 +1,23 @@
 # One entry per block: English, Tiếng Việt, 日本語, 中文(简体), 한국어. {} is filled in by the app ({0} {1} to reorder).
 # A key ending with ": " or "\n" matches any text that starts with it.
+Version {} · {} is available
+Phiên bản {} · đã có {}
+バージョン {} · {} が利用可能です
+版本 {} · 已有 {}
+버전 {} · {} 사용 가능
+
+Version {} is available.\n{}
+Đã có phiên bản {}.\n{}
+バージョン {} が利用可能です。\n{}
+版本 {} 已可用。\n{}
+버전 {}을(를) 사용할 수 있습니다.\n{}
+
+MacMint {} is available
+Đã có MacMint {}
+MacMint {} が利用可能です
+MacMint {} 已可用
+MacMint {} 사용 가능
+
 Blue (default)
 Xanh dương (mặc định)
 ブルー（デフォルト）
@@ -5572,7 +5590,7 @@ A saved setup keeps your theme, fonts, menu bar, dock, wallpaper, desklets, dash
 Thiết lập đã lưu giữ chủ đề, phông, thanh menu, dock, hình nền, desklet, bảng điều khiển, bàn di chuột và màn hình khoá. Ảnh và video không được sao chép.
 保存した設定にはテーマ、フォント、メニューバー、Dock、壁紙、デスクレット、ダッシュボード、タッチパッド、ロック画面の設定が含まれます。画像や動画はコピーされません。
 保存的方案包含主题、字体、菜单栏、Dock、壁纸、桌面组件、仪表盘、触摸板和锁屏设置。图片和视频本身不会复制。
-저장한 설정에는 테마, 글꼴, 메뉴 막대, Dock, 배경화면, 데스클릿, 대시보드, 터치패드, 잠금 화면 설정이 담깁니다. 사진과 동영상 파일은 복사되지 않습니다.
+저장한 설정에는 테마, 글꼴, 메뉴 막대, Dock, 배경화면, 데스크릿, 대시보드, 터치패드, 잠금 화면 설정이 담깁니다. 사진과 동영상 파일은 복사되지 않습니다.
 
 Update
 Cập nhật
@@ -5608,7 +5626,7 @@ Desklets:
 Desklet: 
 デスクレット: 
 桌面组件: 
-데스클릿: 
+데스크릿: 
 
 My own
 Tự chọn
@@ -7235,3 +7253,117 @@ Mở / đóng Dashboard
 ダッシュボードを開く / 閉じる
 打开 / 关闭仪表板
 대시보드 열기 / 닫기
+
+What's new
+Có gì mới
+新機能
+新功能
+새로운 기능
+
+MacMint {} is installed. See what's new.
+Đã cài MacMint {}. Xem có gì mới.
+MacMint {} をインストールしました。新機能をご覧ください。
+已安装 MacMint {}。看看有什么新功能。
+MacMint {}이(가) 설치되었습니다. 새로운 기능을 확인하세요.
+
+This card goes away by itself after a week.
+Bảng này tự ẩn sau một tuần.
+このカードは1週間後に自動で消えます。
+此卡片会在一周后自动消失。
+이 카드는 일주일 뒤 자동으로 사라집니다.
+
+All changes
+Mọi thay đổi
+すべての変更
+全部更改
+모든 변경 사항
+
+Show
+Xem
+表示
+查看
+보기
+
+Prism, Dusk and Daylight set one look everywhere with a click. Your look of now is saved first.
+Prism, Dusk và Daylight đổi cả máy sang một kiểu chỉ với một lần bấm. Giao diện hiện tại được lưu trước.
+Prism、Dusk、Daylight はワンクリックで全体の外観をそろえます。今の外観は先に保存されます。
+Prism、Dusk 和 Daylight 一键统一整体外观。会先保存您现在的外观。
+Prism, Dusk, Daylight는 클릭 한 번으로 전체 모양을 통일합니다. 지금 모양은 먼저 저장됩니다.
+
+Glass that bends what is behind it, for the menu bar, menus, desklets, apps and the window in use.
+Kính bẻ cong những gì nằm phía sau, cho thanh menu, menu, desklet, các app và cửa sổ đang dùng.
+背後のものを曲げて見せるガラス。メニューバー、メニュー、デスクレット、アプリ、使用中のウィンドウに使えます。
+会折射背后内容的玻璃，可用于菜单栏、菜单、桌面小部件、应用和当前窗口。
+뒤에 있는 것을 굴절시키는 유리로, 메뉴 막대, 메뉴, 데스크릿, 앱, 사용 중인 창에 쓸 수 있습니다.
+
+Halo
+Halo
+Halo
+Halo
+Halo
+
+A second theme: one frame around the screen, in the colors of your wallpaper.
+Giao diện thứ hai: một khung quanh màn hình, theo màu hình nền của bạn.
+2つ目のテーマ。壁紙の色に合わせた枠が画面を囲みます。
+第二个主题：一圈环绕屏幕的边框，颜色取自您的壁纸。
+두 번째 테마: 배경 화면 색을 따르는 테두리가 화면을 감쌉니다.
+
+Rest the pointer on the middle of the menu bar: calendar, music, files on their way, clips and more.
+Để con trỏ ở giữa thanh menu: lịch, nhạc, tệp đang chuyển, clip và nhiều thứ khác.
+メニューバーの中央にポインターを置くと、カレンダー、音楽、一時置きのファイル、クリップなどが開きます。
+将指针停在菜单栏中间：日历、音乐、暂存的文件、剪贴内容等。
+메뉴 막대 가운데에 포인터를 두면 달력, 음악, 옮기는 중인 파일, 클립 등이 열립니다.
+
+Clock, calendar, weather, music, notes and photos on the desktop.
+Đồng hồ, lịch, thời tiết, nhạc, ghi chú và ảnh ngay trên màn hình nền.
+時計、カレンダー、天気、音楽、メモ、写真をデスクトップに。
+桌面上的时钟、日历、天气、音乐、便笺和照片。
+바탕 화면의 시계, 달력, 날씨, 음악, 메모, 사진.
+
+Touchpad edges
+Cạnh touchpad
+タッチパッドの端
+触摸板边缘
+터치패드 가장자리
+
+Slide along the edges of the touchpad for volume and brightness, or tap its corners.
+Vuốt dọc cạnh touchpad để chỉnh âm lượng và độ sáng, hoặc chạm các góc.
+タッチパッドの端をなぞって音量や明るさを調整、角をタップして操作できます。
+沿触摸板边缘滑动可调节音量和亮度，也可以轻点四角。
+터치패드 가장자리를 따라 밀어 음량과 밝기를 조절하거나 모서리를 탭하세요.
+
+Lighter on the computer
+Nhẹ máy hơn
+動作が軽く
+更省资源
+더 가벼워졌습니다
+
+Glass is drawn again only when something behind it changes.
+Kính chỉ vẽ lại khi có gì đó phía sau nó thay đổi.
+ガラスは背後のものが変わったときだけ描き直されます。
+只有玻璃背后的内容变化时才会重新绘制。
+유리는 뒤에 있는 것이 바뀔 때만 다시 그려집니다.
+
+Liquid Glass that swells around the icons, and a new color panel.
+Liquid Glass phồng lên quanh biểu tượng, và bảng chọn màu mới.
+アイコンの周りでふくらむ Liquid Glass と、新しいカラーパネル。
+在图标周围鼓起的 Liquid Glass，以及新的颜色面板。
+아이콘 주위로 부풀어 오르는 Liquid Glass와 새 색상 패널.
+
+Liquid Glass, fonts and sizes for text on screenshots, and a new color panel.
+Liquid Glass, phông và cỡ chữ cho phần chữ trên ảnh chụp, và bảng chọn màu mới.
+Liquid Glass、スクリーンショットの文字のフォントとサイズ、新しいカラーパネル。
+Liquid Glass、截图文字的字体和字号，以及新的颜色面板。
+Liquid Glass, 스크린샷 글자의 글꼴과 크기, 새 색상 패널.
+
+Liquid Glass and Frosted.
+Liquid Glass và kiểu Mờ.
+Liquid Glass とすりガラス。
+Liquid Glass 和磨砂。
+Liquid Glass와 반투명.
+
+Colors are chosen right where you need them, with an eyedropper.
+Chọn màu ngay tại chỗ, có ống hút màu.
+必要な場所でそのまま色を選べます。スポイト付き。
+在需要的地方直接选色，并带有取色器。
+필요한 자리에서 바로 색을 고르고 스포이트도 쓸 수 있습니다.

@@ -36,11 +36,17 @@ Bundles everything from your hand-made setup into one pack:
 
 <p align="center"><img src="docs/images/halo-media.jpg" width="720" alt="Halo in dark with the music page of the Dashboard and glass desklets"></p>
 
+## Ready-made looks
+
+**Settings → My Looks** has three: **Prism**, **Dusk** and **Daylight**. One click sets the same material for the menu bar, menus, Dashboard, desklets and the companion apps; the look you had is saved first.
+
+<p align="center"><img src="docs/images/looks.jpg" width="720" alt="The same desktop in Prism, Dusk and Daylight"></p>
+
 ## Desklets
 
 Small cards for the desktop, for both themes: clock, analog clock, calendar, weather, music, system load, a note and a photo frame (its frame plain, in your color or of Liquid Glass). Add them in **Settings → Desktop**.
 
-<p align="center"><img src="docs/images/desklets.jpg" width="640" alt="Desklets with the glass look over a colorful wallpaper"></p>
+<p align="center"><img src="docs/images/desklets.jpg" width="640" alt="Desklets with the Frosted look over a colorful wallpaper"></p>
 
 - Drag a card and it lines up with its neighbors; drag its edge to resize it.
 - Four looks: Solid, Frosted (blurs the wallpaper behind it), Glass (clear, bends the wallpaper at its edge) and Clear. They take the corners and colors of the rest of the desktop.
@@ -184,6 +190,10 @@ Settings → Menu bar → Shape: **Standard** (one bar, the default) or **Island
 The island and the Dashboard take the colour of the menu bar unless you choose another one (Settings → Dashboard → Island color).
 
 Settings → Dashboard → **Hide the island** keeps the title in the bar. The Dashboard then opens at the middle of the top edge of the screen, or with its key (Super+B, unless it is taken).
+
+## What's new
+
+After an update, **Settings → Updates** shows a card with what is new and where to find it. Close it with its button, or leave it: it goes away by itself after a week.
 
 ## Building
 
