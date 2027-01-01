@@ -18,6 +18,7 @@ var Views = class {
 		this.wanted = wanted;
 		this.ids = [];
 		this.panes = new Set();
+		this.deeps = new Set();             // the Coverflow or Timeline on the screen
 		for (let [view, part] of [[Main.overview, "overview"], [Main.expo, "expo"]])
 			if (view)
 				this.ids.push([view, view.connect("showing", () => this.attempt(part, () => this[part](view)))]);
@@ -25,6 +26,8 @@ var Views = class {
 		this.wrap(AppSwitcher3D.prototype, "_show", function () { me.attempt("appswitcher", () => me.deep(this)); });
 		this.wrap(AppSwitcher3D.prototype, "_hide", function () { me.deepEnd(this); });
 		this.wrap(ClassicSwitcher.prototype, "_show", function () { me.attempt("appswitcher", () => me.plain(this)); });
+		// a window that goes meanwhile: Cinnamon makes the list anew
+		this.wrap(ClassicSwitcher.prototype, "_updateList", function () { if (this._mmPlain) me.attempt("appswitcher", () => me.plain(this)); });
 	}
 
 	// what Cinnamon does is done first, whatever becomes of ours
@@ -80,8 +83,9 @@ var Views = class {
 	}
 
 	deep(switcher) {
-		if (!switcher._background || !switcher.actor)
+		if (!switcher._background || !switcher.actor || switcher._destroyed || this.deeps.has(switcher))
 			return;
+		this.deeps.add(switcher);
 		switcher._mmEffects = this.soften(switcher._background);
 		switcher.actor.set_style(`background-color: rgba(0,0,0,${DARK_SWITCHER});`);
 		switcher._mmPanels = Main.getPanels().filter(panel => panel);
@@ -89,6 +93,7 @@ var Views = class {
 	}
 
 	deepEnd(switcher) {
+		this.deeps.delete(switcher);
 		if (switcher._background)
 			for (let effect of switcher._mmEffects || [])
 				switcher._background.remove_effect(effect);
@@ -104,8 +109,9 @@ var Views = class {
 
 	plain(switcher) {
 		let list = switcher._appList && switcher._appList.actor;
-		if (!list || switcher._previewEnabled || this.resting())
+		if (!list || switcher._destroyed || switcher._previewEnabled || this.resting())
 			return;
+		switcher._mmPlain = true;
 		let radius = list.get_theme_node().get_border_radius(St.Corner.TOPLEFT) / (global.ui_scale || 1);
 		let pane = new this.Under(this.Glass, switcher.actor, list, { radius: radius, dark: true, soft: { sigma: SIGMA, tint: DARK_SWITCHER, shade: 0, round: true } },
 		                          () => this.panes.delete(pane));
@@ -120,6 +126,7 @@ var Views = class {
 			if (proto[name] === mine)
 				proto[name] = orig;
 		this.Glass = null;                  // wrapped by someone else: it passes through
+		[...this.deeps].forEach(switcher => this.deepEnd(switcher));
 		[...this.panes].forEach(pane => pane.end());
 	}
 };
