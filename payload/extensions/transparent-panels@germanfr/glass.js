@@ -439,6 +439,10 @@ var Pane = class {
                 let copy = new Clutter.Clone({source: source});
                 copy.from = source;
                 copy.within = part[1];
+                // Cinnamon leaves out what other windows cover of a window, in its copies too: behind the rim of one over a maximized
+                // window there was the wallpaper. It does not for what is see-through, be it by this little
+                if (copy.within || source.meta_window)
+                    copy.opacity = 254;
                 let ids = [source.connect("destroy", () => {    // a window closed, a video wallpaper stopped
                     copy.from = null;
                     copy.destroy();
