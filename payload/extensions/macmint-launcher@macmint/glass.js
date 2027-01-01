@@ -452,9 +452,12 @@ var Pane = class {
                 if (this.follow && source.meta_window)          // for who does not tell it itself when a window moves
                     for (let way of ["notify::x", "notify::y"])
                         ids.push(source.connect(way, () => this.again()));
+                // the window knows its new size before its picture has it: else the pane is a frame late
+                let w = (copy.within || source).meta_window, told = w ? ["size-changed", "position-changed"].map(name => w.connect(name, () => this.again())) : [];
                 copy.connect("destroy", () => {
                     if (copy.from)
                         ids.forEach(id => copy.from.disconnect(id));
+                    told.splice(0).forEach(id => w.disconnect(id));
                     copy.from = null;
                 });
                 copies.add_child(copy);
@@ -478,7 +481,9 @@ var Pane = class {
         for (let {copies} of this.layers)
             for (let copy of copies.get_children())
                 if (copy.from && (copy.within || copy.from.meta_window)) {
-                    let behind = copy.x < this.actor.width && copy.y < this.actor.height && copy.x + copy.from.width > 0 && copy.y + copy.from.height > 0;
+                    let whole = (copy.within || copy.from).meta_window.get_buffer_rect();       // as large as it is about to be
+                    let w = Math.max(copy.from.width, whole.width), h = Math.max(copy.from.height, whole.height);
+                    let behind = copy.x < this.actor.width && copy.y < this.actor.height && copy.x + w > 0 && copy.y + h > 0;
                     if (copy.visible !== behind)
                         copy.visible = behind;
                 }
