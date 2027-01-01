@@ -2094,7 +2094,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def page_dashboard(self):
         box = self.page("Dashboard")
         switch = Gtk.Switch(active=mmglass_ui.island(), valign=Gtk.Align.CENTER)
-        switch.connect("notify::active", lambda w, _p: w.get_active() != mmglass_ui.island() and mmglass_ui.set_island(w.get_active()))
+
+        def turned(w, _p):
+            if w.get_active() != mmglass_ui.island():
+                mmglass_ui.set_island(w.get_active())
+                if w.get_active():
+                    hidden.set_active(False)         # Daylight hides it; asked for by hand, it has to be seen
+        switch.connect("notify::active", turned)
         now = self.board_read()
 
         def kept(key):

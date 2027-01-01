@@ -140,6 +140,9 @@ keys = lambda: [e.accels for e in __import__("mmshortcuts").load() if (e.command
 switches[1].set_active(True); settle()
 check("the island hidden: written down, what it shows is not asked", saved()["island_hidden"] is True and not switches[2].get_mapped() and look.get_mapped())
 check("  the Dashboard has a key", keys() == [["<Super>b"]], keys())
+switches[0].set_active(False); settle(); switches[0].set_active(True); settle()
+check("the island turned on by hand is in sight", saved()["island_hidden"] is False and not switches[1].get_active() and switches[2].get_mapped())
+switches[1].set_active(True); settle()
 switches[1].set_active(False); settle(); check("  and back in sight", saved()["island_hidden"] is False and switches[2].get_mapped())
 for key, _label in win.ISLAND_LOOKS:
     look.set_active_id(key); settle()
