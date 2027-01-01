@@ -447,9 +447,10 @@ class MacMintDesklet extends Desklet.Desklet {
             this.monitors.push(monitor);
         }
         // the letters of a clear or glass card follow what is behind it: moved, or another wallpaper
+        this.moved = Glass.calm(() => this.placePane());
         for (let way of ["notify::x", "notify::y"])
             this.watch(this.actor, way, () => {
-                this.placePane();
+                this.moved();
                 this.lookSoon();
             });
         this.watch(Main.layoutManager, "monitors-changed", () => this.fillPane());
@@ -598,6 +599,7 @@ class MacMintDesklet extends Desklet.Desklet {
 
     on_desklet_removed() {
         this.gone = true;
+        this.moved.end();
         ALL.delete(this);
         if (this.editing && global.stage_input_mode === Cinnamon.StageInputMode.FOCUSED)
             global.set_stage_input_mode(Cinnamon.StageInputMode.NORMAL);

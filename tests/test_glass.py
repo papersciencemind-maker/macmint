@@ -15,3 +15,12 @@ assert mmglass_ui.clean({"blur": 300, "rim": "x", "other": 1}) == {**mmglass_ui.
 service = open(os.path.join(HERE, "..", "payload", "extensions", "macmint-glass@macmint", "extension.js"), encoding="utf-8").read()
 assert re.search(r"o\.mist = Object\.assign\(\{\}, o\.mist, \{follow: false, seen: Number\.MAX_SAFE_INTEGER\}\)", service)
 print("ok")
+
+# a signal about a place or a size may come in the middle of Cinnamon's layout: glass is moved later, by calm(), never in it
+import re
+for top in ("payload", "framedeck"):
+    for path in glob.glob(os.path.join(HERE, "..", top, "**", "*.js"), recursive=True):
+        for n, line in enumerate(open(path), 1):
+            if re.search(r'"notify::(x|y|position|size|allocation)"', line) and re.search(r"(place|placePane|cull|fit|moved|shape)\(", line.split("notify::", 1)[1]):
+                assert "calm(" in line, "%s:%d moves glass right in a signal" % (path, n)
+print("ok: no glass is moved in the middle of a layout")

@@ -239,7 +239,7 @@ MyExtension.prototype = {
 				try { b.panel._centerBox.remove_all_transitions(); b.panel._centerBox.opacity = 255; } catch (e) {}
 			});
 			s.bars.forEach(b => this._mm_glass_drop(b));
-			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); b.panel.actor.disconnect(b.slide); } catch (e) {} b.area.destroy(); b.foot.destroy(); b.sides.forEach(a => a.destroy()); });
+			s.bars.forEach(b => { try { b.panel.actor.disconnect(b.vis); b.panel.actor.disconnect(b.slide); } catch (e) {} b.slid.end(); b.area.destroy(); b.foot.destroy(); b.sides.forEach(a => a.destroy()); });
 			return;
 		}
 		let s = this._mm_isl = { bars: [], anim: 0, seps: new Set(), tick: 0, flare: 11, gap: 4, glass: this._mm_glass_due(), frost: this._mm_classes.indexOf("mm-if") >= 0 };
@@ -267,7 +267,7 @@ MyExtension.prototype = {
 			bar.vis = panel.actor.connect("notify::visible", bar.see);
 			bar.see();
 			area.connect("repaint", () => this._mm_islands_paint(bar));
-			bar.slide = panel.actor.connect("notify::y", () => this._mm_islands_place(bar));   // auto-hide: move with the bar
+			bar.slide = panel.actor.connect("notify::y", bar.slid = Glass.calm(() => this._mm_islands_place(bar)));   // auto-hide: move with the bar
 			s.bars.push(bar);
 		});
 		// react at once when windows come and go; the timer only catches what has no signal

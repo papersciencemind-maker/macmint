@@ -47,6 +47,7 @@ class Window {
         this.idle = this.late = 0;
         this.actor = this.pane = this.tag = this.next = this.stand = null;
         this.bits = [];
+        this.moved = Glass.calm(() => this.place());
         this.watch = Gio.bus_watch_name_on_connection(Gio.DBus.session, sender, Gio.BusNameWatcherFlags.NONE, null,
                                                       () => service && service.forget(this.xid));      // the app has gone
     }
@@ -72,7 +73,7 @@ class Window {
             else
                 this.ahead = GLib.get_monotonic_time();         // the picture was quicker than the word of it
         });
-        this.listen(this.signals, this.actor, "notify::position", () => this.place());
+        this.listen(this.signals, this.actor, "notify::position", this.moved);
         this.listen(this.signals, this.actor, "notify::visible", () => this.soon());
         this.fill();
         if (this.o && this.o.enter && this.actor.ease) {
@@ -292,7 +293,7 @@ class Window {
             });
         }
         for (let a of below)
-            this.listen(this.around, a, "notify::position", () => this.place());
+            this.listen(this.around, a, "notify::position", this.moved);
         let desktops = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
         for (let pane of [this.pane, this.tag])
             if (pane)
@@ -320,6 +321,7 @@ class Window {
         if (this.late)
             GLib.source_remove(this.late);
         this.idle = this.late = 0;
+        this.moved.end();
         this.drop(this.signals);
         this.drop(this.around);
         for (let pane of [this.pane, this.tag])
@@ -343,6 +345,7 @@ class Frames {
         this.all = new Map();           // window's actor -> {pane, signals, behind, edges}
         this.watched = new Map();       // window's actor -> what is listened to
         this.idle = 0;
+        this.moved = Glass.calm(() => this.follow());
         this.signals = [];
         this.rest = new Glass.Rest(() => this.soon(true));
         this.file = Gio.File.new_for_path(CHOICE).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
@@ -462,11 +465,13 @@ class Frames {
     watch(actor) {
         let w = actor.meta_window, list = [];
         let listen = (object, signal, callback) => list.push([object, object.connect(signal, callback)]);
-        listen(actor, "notify::position", () => this.moved());
+        listen(actor, "notify::position", this.moved);
         listen(actor, "notify::visible", () => this.soon());
         for (let side of ["maximized-horizontally", "maximized-vertically", "fullscreen"])
             listen(w, "notify::" + side, () => this.soon());
         listen(actor, "destroy", () => {
+            if (this.all.has(actor))
+                this.all.get(actor).sized.end();
             for (let [object, id] of list.concat(this.all.has(actor) ? this.all.get(actor).signals : []))
                 if (object === w)
                     w.disconnect(id);
@@ -477,7 +482,7 @@ class Frames {
         this.watched.set(actor, list);
     }
 
-    moved() {
+    follow() {
         for (let [actor, f] of this.all)
             f.pane.place(actor.x + f.x, actor.y + f.y);
     }
@@ -494,9 +499,9 @@ class Frames {
             return null;
         }
         actor.insert_child_below(pane.actor, surface);
-        let w = actor.meta_window, f = {pane: pane, x: 0, y: 0, signals: []};
+        let w = actor.meta_window, f = {pane: pane, x: 0, y: 0, signals: [], sized: Glass.calm(() => this.fit(actor))};
         for (let [object, signal] of [[actor, "notify::size"], [surface, "notify::size"], [w, "size-changed"], [w, "position-changed"]])
-            f.signals.push([object, object.connect(signal, () => this.fit(actor))]);
+            f.signals.push([object, object.connect(signal, f.sized)]);
         this.all.set(actor, f);
         return f;
     }
@@ -529,12 +534,14 @@ class Frames {
         this.all.delete(actor);
         for (let [object, id] of f.signals)
             object.disconnect(id);
+        f.sized.end();
         f.pane.destroy();
     }
 
     end() {
         if (this.idle)
             GLib.source_remove(this.idle);
+        this.moved.end();
         for (let actor of [...this.all.keys()])
             this.take(actor);
         for (let list of this.watched.values())

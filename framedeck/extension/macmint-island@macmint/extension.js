@@ -446,7 +446,7 @@ class Island extends Shell {
             a.get_parent() !== global.top_window_group);
         this.pane.fill(still.filter(a => a).concat(windows));
         for (let a of windows) {
-            this.around.push([a, a.connect("notify::position", () => this.pane && this.pane.place(this.pane.x, this.pane.y))]);
+            this.around.push([a, a.connect("notify::position", () => this.pane && this.pane.again())]);
             this.around.push([a, a.connect("destroy", () => {
                 this.around = this.around.filter(([object]) => object !== a);
                 this.later("fill", 10, () => this.fill());

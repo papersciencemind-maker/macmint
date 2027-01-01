@@ -380,6 +380,26 @@ function soften(actor, w, h, sigma, unit) {
 
 const SHADERS = {soft: [[SOFT, SOFT]], glass: [[BLUR, BLUR]], liquid: [[LENS]], mist: [[BLUR, BLUR], [RIM]], frame: [[FRAME]]};
 
+// What a change of place or size sets off may not move or resize anything itself: Cinnamon often tells of it in the middle of its
+// layout, and what is moved then is marked as waiting for a layout that has already gone by. Everything in it is stuck from then
+// on: windows are touched where they were, new glass stays black. So it is done right before the picture is drawn, once.
+function calm(act) {
+    let id = 0, ask = () => {
+        if (!id)
+            id = Meta.later_add(Meta.LaterType.BEFORE_REDRAW, () => {
+                id = 0;
+                act();
+                return false;
+            });
+    };
+    ask.end = () => {
+        if (id)
+            Meta.later_remove(id);
+        id = 0;
+    };
+    return ask;
+}
+
 // A pane of one kind ("soft" only blurs: o.sigma far, o.colour strong; "glass" is Frosted, "liquid" Glass, "mist" Liquid Glass, "frame" only its edge, `ring` wide). Its actor goes under what stands on it;
 // fill() says what is behind, place() where the pane is on the screen, shape() its size and how it looks.
 var Pane = class {
@@ -391,6 +411,8 @@ var Pane = class {
         for (let shaders of SHADERS[kind])
             this.layer(shaders);
         this.x = this.y = 0;
+        this.again = calm(() => this.place(this.x, this.y));        // for signals, see calm()
+        this.actor.connect("destroy", () => this.again.end());
     }
 
     layer(shaders) {
@@ -422,10 +444,10 @@ var Pane = class {
                     copy.destroy();
                 })];
                 if (copy.within || source.meta_window)
-                    ids.push(source.connect("notify::size", () => this.cull()));
+                    ids.push(source.connect("notify::size", () => this.again()));
                 if (this.follow && source.meta_window)          // for who does not tell it itself when a window moves
                     for (let way of ["notify::x", "notify::y"])
-                        ids.push(source.connect(way, () => this.place(this.x, this.y)));
+                        ids.push(source.connect(way, () => this.again()));
                 copy.connect("destroy", () => {
                     if (copy.from)
                         ids.forEach(id => copy.from.disconnect(id));
@@ -719,4 +741,4 @@ var Rest = class {
 };
 
 if (typeof module !== "undefined" && module)        // Cinnamon 6.6 reads this, 6.8 the names above
-    module.exports = {MIST, clean, follows, mistOf, frosted, brightness, screenLight, rounded, soften, Pane, Rest};
+    module.exports = {MIST, clean, follows, mistOf, frosted, brightness, screenLight, rounded, soften, calm, Pane, Rest};

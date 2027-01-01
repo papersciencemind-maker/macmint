@@ -42,8 +42,8 @@ var Under = class {
 		if (!o.soft)
 			anchor.add_style_class_name("mm-under");
 		for (let signal of ["notify::x", "notify::y", "notify::opacity"])
-			this.listen(anchor, signal, () => this.place());
-		// a menu that grows: its size is told in the middle of the layout, where nothing else may be resized
+			this.listen(anchor, signal, () => this.soon());
+		// its place and size are told in the middle of the layout, where nothing else may be moved (see calm in glass.js)
 		for (let actor of new Set([anchor, card]))
 			this.listen(actor, "notify::allocation", () => this.soon());
 		this.listen(global.window_manager, "map", () => { this.stale = true; this.soon(); });      // a window opens meanwhile
