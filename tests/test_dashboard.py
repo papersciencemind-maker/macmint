@@ -131,7 +131,8 @@ switches = inside(page, Gtk.Switch)
 adjust = next(w for w in inside(page, Gtk.Button) if w.get_label() == "Adjust…")
 choice = lambda has: next(w for w in inside(page, Gtk.ComboBoxText) if has in [row[0] for row in w.get_model()])
 look, own = choice("Same as the menu bar"), inside(page, colorpick.ColorButton)[0]
-check("Liquid Glass on can be adjusted", look.get_active_id() == "glass" and adjust.get_mapped() and not own.get_mapped())
+check("the menu bar's colour, when none was chosen", look.get_active_id() == "bar" and not adjust.get_mapped() and not own.get_mapped())
+look.set_active_id("glass"); settle(); check("Liquid Glass on can be adjusted", adjust.get_mapped() and not own.get_mapped())
 for n, key in enumerate(("island_title", "island_music", "island_eyes"), 2):
     for on in (False, True):
         switches[n].set_active(on); settle(); check(f"{key} {on} is written down", saved()[key] is on)
@@ -176,6 +177,9 @@ win.go("dashboard"); settle(); look.set_active_id("bar"); settle(); check("  an 
 win.pbglass_btns["frosted"].clicked(); settle(1)
 check("  Frosted: no Liquid Glass to adjust", win.panelbg_value()["islands_frost"] is True and not adjust.get_mapped() and ("Island", True) not in mmglass_ui.users())
 win.pbglass_btns["black"].clicked(); settle(); check("  and is solid again", not adjust.get_mapped() and ("Island", True) not in mmglass_ui.users())
+win.pbshape_btns["standard"].clicked(); win.panelbg_btns["solid"].clicked(); settle(1)
+check("a Solid bar is a look of its own: the extension stays", win.panelbg_value()["style"] == "solid" and win.bar_sw.get_active() and "mm-solid" in style(), style())
+win.panelbg_btns["tinted"].clicked(); settle(1); check("  and another look after it", win.panelbg_value()["style"] == "tinted" and "mm-solid" not in style(), style())
 whole("  the tabs stay")
 switches[0].set_active(False); settle(); check("island off: the tabs go", not win.board_list.get_visible() and not wait.get_mapped() and not switches[1].get_mapped() and not mmglass_ui.island())
 switches[0].set_active(True); whole("island on: they are back"); tab("Media"); whole("  and a tab opens")

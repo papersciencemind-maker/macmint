@@ -156,7 +156,7 @@ def users():
             out.append(("Desklet", liquid.follows(item.get("mist"))))
     bar, board = read("macmint", "panelbg.json"), read("framedeck", "dashboard.json")
     shapes = bar.get("shape") == "islands" and bar.get("islands_glass") is True and bar.get("islands_frost") is not True and read("macmint", "config.json").get("preset") != "frame"
-    look = board.get("island_look") or ("bar" if board.get("island_glass") is False else "glass")
+    look = board.get("island_look") or ("glass" if board.get("island_glass") is True else "bar")
     if island() and (look == "glass" or look == "bar" and shapes):
         out.append(("Island", True))
     if shapes:

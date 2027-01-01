@@ -53,7 +53,7 @@ LOOKS = {
         "panel": {"shape": "standard", "islands_glass": False, "islands_frost": False, "island_border": False, "style": "tinted", "strength": 100, "text_shadow": 0},
         "popups": {"style": "matte"},
         "launcher": {"style": "matte", "theme": "auto"},
-        "board": {"island_look": "white", "island_hidden": True},
+        "board": {"island_look": "bar", "island_hidden": True},
         "windows": "off",
         "desklets": {"look": "card"},
         "wavedock": {"theme": "matte", "color_scheme": "auto"},

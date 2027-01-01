@@ -759,7 +759,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
              "document": "Documents", "monospace": "Monospace", "radius": "Corner radius", "width": "Width", "height": "Height",
              "theme": "Theme", "gap": "Gap", "weight": "Weight", "tint": "Tint", "mode": "Layout", "layout": "Layout"}
     MATERIALS = {"matte": "Solid", "frosted": "Frosted", "glass": "Glass", "clear": "Clear", "transparent": "Clear",
-                 "portal": "Portal", "mist": "Liquid Glass", "frost": "Frosted", "auto": "Auto", "shadow": "Shadow", "tinted": "Tinted", "color": "Color"}
+                 "portal": "Portal", "mist": "Liquid Glass", "frost": "Frosted", "auto": "Auto", "shadow": "Shadow", "tinted": "Tinted", "color": "Color", "solid": "Solid"}
     VALUES = {"dark_style": {"standard": "Standard", "matte": "Deep black", "black": "Pure black"},
               "preset": {"custom": "Horizon", "frame": "Halo"}, "popups.style": MATERIALS, "launcher.style": MATERIALS,
               "panel.style": MATERIALS, "button_style": {"color": "Plain", "glossy": "Shaded", "symbols": "Symbols", "grey": "Grey", "outline": "Outline"}}
@@ -1511,19 +1511,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         self.pb_bw = Gtk.SpinButton.new_with_range(1, 4, 1); self.pb_bw.set_value(pb.get("island_border_width", 2))
         for w_ in (self.pb_bop, self.pb_bw):
             w_.connect("value-changed", lambda *_: self.preview_panelbg())
-        self.bar_sw = self.feature_switch("transparent")[0]      # not shown: Solid below is this one off
+        self.bar_sw = self.feature_switch("transparent")[0]      # not shown: on, unless Solid was chosen before 1.143.1
         pseg, self.get_barbg, self.panelbg_btns = self.segmented(
             [("auto", "Auto"), ("shadow", "Shadow"), ("transparent", "Clear"), ("tinted", "Tinted"), ("color", "Color"), ("solid", "Solid")],
             pb["style"] if self.bar_sw.get_active() else "solid")
-        self.bar_style = pb["style"]                             # kept for when Solid is left again
-
-        def bar_picked(b):
-            if b.get_active():
-                if self.get_barbg() != "solid":
-                    self.bar_style = self.get_barbg()
-                self.bar_sw.set_active(self.get_pbshape() == "islands" or self.get_barbg() != "solid")
-        for bt in [*self.panelbg_btns.values(), *self.pbshape_btns.values()]:
-            bt.connect("toggled", bar_picked)
         self.pb_strength = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
         self.pb_strength.set_value(pb["strength"]); self.pb_strength.set_size_request(180, -1); self.pb_strength.set_value_pos(Gtk.PositionType.RIGHT); self.pb_strength.connect("format-value", lambda _s, v: f"{int(v)}%")
         self.pb_tshadow = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
@@ -1991,7 +1982,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         return {"added": 1, "pages": clean[:self.BOARD_TABS] or json.loads(json.dumps(self.BOARD_PAGES)),
                 "visualizer": saved.get("visualizer") is True,
                 "island_look": saved["island_look"] if saved.get("island_look") in dict(self.ISLAND_LOOKS) else
-                               "bar" if saved.get("island_glass") is False else "glass",
+                               "glass" if saved.get("island_glass") is True else "bar",
                 "island_hidden": saved.get("island_hidden") is True,
                 "island_color": saved["island_color"] if re.fullmatch("#[0-9a-fA-F]{6}", str(saved.get("island_color"))) else "#0a84ff",
                 "eyes": saved["eyes"] if saved.get("eyes") in (*mmeyes.styles(), mmeyes.SHUFFLE) else "cat",
@@ -2846,7 +2837,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         c = self.pb_color.get_rgba()
         custom = "#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
         src = self.get_pbsrc()
-        return {"shape": self.get_pbshape(), "islands_glass": self.get_pbglass() != "black", "islands_frost": self.get_pbglass() == "frosted", "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.bar_style, "strength": int(self.pb_strength.get_value()),
+        return {"shape": self.get_pbshape(), "islands_glass": self.get_pbglass() != "black", "islands_frost": self.get_pbglass() == "frosted", "island_border": self.pb_border.get_active(), "island_border_opacity": int(self.pb_bop.get_value()), "island_border_width": int(self.pb_bw.get_value()), "style": self.get_barbg(), "strength": int(self.pb_strength.get_value()),
                 "text_shadow": int(self.pb_tshadow.get_value()), "weight": self.get_pbweight(),
                 "color_src": src, "color": (self.accent or DEFAULT_ACCENT) if src == "accent" else custom,
                 "opacity": int(self.pb_opacity.get_value()),
@@ -2863,6 +2854,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
             return
         if getattr(self, "panelbg_orig", None) is None:
             self.panelbg_orig = self.panelbg_state()
+        self.bar_sw.set_active(True)
         self._pbg_want = self.panelbg_value()
         if getattr(self, "_pbg_busy", False):
             return

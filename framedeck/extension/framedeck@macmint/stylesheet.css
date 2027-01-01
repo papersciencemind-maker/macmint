@@ -15,4 +15,4 @@
 #panel.framedeck-panel.framedeck-text.framedeck-dark StIcon { color: #f5f5f7; text-shadow: 0 1px 3px rgba(0,0,0,0.45); icon-shadow: 0 1px 3px rgba(0,0,0,0.45); }
 
 /* the theme's own heavy shadow on the applets' boxes is not wanted under the words */
-#panel.framedeck-panel .applet-box { text-shadow: none; }
+#panel.framedeck-panel .applet-box { text-shadow: 0 0 0 rgba(0,0,0,0); }

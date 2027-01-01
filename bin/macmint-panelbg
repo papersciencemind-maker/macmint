@@ -6,7 +6,8 @@
   macmint-panelbg reload                     reload the extension cleanly (after an update)
   macmint-panelbg set STYLE [--strength N] [--text-shadow N] [--weight W] [--no-reload]
 
-  STYLE        auto | shadow | transparent | tinted | color
+  STYLE        auto | shadow | transparent | tinted | color | solid
+               solid leaves the bar as the theme paints it
                color paints the bar with --color #rrggbb at --opacity 0-100 (text turns dark or light to suit the colour)
                auto looks at the top of the wallpaper (like macOS) and picks the darkness and text shadow for it
   strength     0-100  how dark the fade (shadow) or the bar (tinted) is
@@ -23,7 +24,8 @@ TILEGAP = "macmint-tilegap@macmint"
 SPICE = os.path.expanduser(f"~/.config/cinnamon/spices/{UUID}/{UUID}.json")
 STATE = os.path.expanduser("~/.config/macmint/panelbg.json")
 STYLE_FILE = os.path.expanduser("~/.config/macmint/panelbg.style")
-MAP = {"color": "panel-semi-transparent", "auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent"}
+MAP = {"color": "panel-semi-transparent", "auto": "panel-transparent-with-shadow", "shadow": "panel-transparent-with-shadow", "transparent": "panel-transparent", "tinted": "panel-semi-transparent",
+       "solid": "panel-transparent"}      # solid: the extension leaves the bar to the theme, and looks after its text only
 WEIGHT = {"regular": 400, "medium": 500, "semibold": 600}
 DEFAULT = {"shape": "standard", "islands_glass": False, "islands_frost": False, "island_border": False, "island_border_opacity": 100, "island_border_width": 2, "style": "auto", "strength": 65, "text_shadow": 80, "weight": "regular",
            "color": "#0a84ff", "color_src": "accent", "opacity": 60,
@@ -138,6 +140,8 @@ def look(d):
             f" background-color: {top}; box-shadow: none;")
     lvl = min(4, round(d["text_shadow"] / 25))
     cls = [f"mm-sh{lvl}", f"mm-w{ {'regular': 4, 'medium': 5, 'semibold': 6}[d['weight']] }"]
+    if d["style"] == "solid":
+        decl, cls = "", ["mm-solid", cls[1]]
     if d["dark_text"]:
         cls.insert(0, "mm-dark")
     if islands:
@@ -193,7 +197,7 @@ def ensure():
         return 1
     home = os.path.expanduser("~/.local/share/cinnamon")
     reload_e = reload_a = False
-    for kind, uuid, files in (("extensions", UUID, ("extension.js", "glass.js", "policies.js", "stylesheet.css", "macmint-panel.css", "metadata.json")),
+    for kind, uuid, files in (("extensions", UUID, ("extension.js", "glass.js", "policies.js", "popupglass.js", "filter.js", "stylesheet.css", "macmint-panel.css", "metadata.json")),
                               ("applets", "macmint-menubar@macmint", ("applet.js", "metadata.json", "settings-schema.json"))):
         src, dst = os.path.join(pl, kind, uuid), os.path.join(home, kind, uuid)
         if not os.path.isdir(src) or not os.path.isdir(dst):

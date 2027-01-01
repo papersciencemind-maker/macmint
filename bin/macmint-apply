@@ -58,7 +58,7 @@ if isinstance(c.get("launcher"),dict) and c["launcher"]: o("LAUNCHER_JSON",json.
 if isinstance(c.get("menubar"),dict) and c["menubar"]: o("MENUBAR_JSON",json.dumps(c["menubar"]))
 if isinstance(c.get("tilegap"),dict) and c["tilegap"]: o("TILEGAP_JSON",json.dumps(c["tilegap"]))
 if isinstance(c.get("panel"),dict) and c["panel"]: o("PANEL_JSON",json.dumps(c["panel"]))
-elif c.get("panel_bg") in ("auto","shadow","transparent","tinted"): o("PANEL_JSON",json.dumps({"style":c["panel_bg"]}))
+elif c.get("panel_bg") in ("auto","shadow","transparent","tinted","solid"): o("PANEL_JSON",json.dumps({"style":c["panel_bg"]}))
 if "squircle" in c: o("SQUIRCLE",1 if c["squircle"] else 0)
 if isinstance(c.get("shadow"),dict) and c["shadow"]: o("SHADOW_JSON",json.dumps(c["shadow"]))
 if isinstance(c.get("rc_exclude"),list): o("RC_EXCLUDE"," ".join(str(x) for x in c["rc_exclude"] if str(x).strip()))
@@ -451,6 +451,11 @@ fi
 AC="$SELF_DIR/macmint-appcss"; [ -x "$AC" ] || AC="$(command -v macmint-appcss || true)"
 [ -z "$AC" ] || run "$AC" on
 
+# Solid was this extension switched off, and the text sizes and menus went with it: now it is one of its looks
+if [ "$F_transparent" = 0 ]; then
+  F_transparent=1
+  PANEL_JSON="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1] or "{}"); d.get("shape")=="islands" or d.update(style="solid"); print(json.dumps(d))' "$PANEL_JSON")"
+fi
 say "extensions: blur=$F_blur rounded-corners=$F_rounded transparent-panel=$F_transparent"
 cur=$(gsettings get org.cinnamon enabled-extensions)
 new=$(python3 - "$cur" "cinnamon-maximus@fmete=0" "macmint-titlebar@macmint=1" "macmint-tilegap@macmint=1" "macmint-keys@macmint=1" "macmint-glass@macmint=1" "BlurCinnamon@klangman=$F_blur" "RoundedCorners@klangman=$F_rounded" "transparent-panels@germanfr=$F_transparent" <<'PY'

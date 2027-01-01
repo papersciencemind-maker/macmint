@@ -99,12 +99,17 @@ MyExtension.prototype = {
 		} catch (e) { this._mm_style = ""; this._mm_classes = []; }
 	},
 
+	// Solid: the bar as the theme paints it
+	_mm_solid: function () { return this._mm_classes.indexOf("mm-solid") >= 0; },
+
 	_mm_apply: function (panel, on) {
 		let a = panel.actor;
 		(a.get_style_class_name() || "").split(" ").filter(c => c.indexOf("mm-") === 0).forEach(c => a.remove_style_class_name(c));
 		a.set_style(on ? this._mm_style : "");
-		if(on)
-			this._mm_classes.forEach(c => a.add_style_class_name(c));
+		// painted by the theme (Solid, or over a maximized window) the text keeps the size and weight chosen for it
+		let text = !on && !this._mm_ended && this._filter.panels.indexOf(panel) >= 0;
+		if(on || text)
+			this._mm_classes.filter(c => on || /^mm-(w|cs|ts)\d+$/.test(c)).forEach(c => a.add_style_class_name(c));
 		let bar = this._mm_isl && this._mm_isl.glass && this._mm_isl.bars.find(b => b.panel === panel);
 		if(bar && bar.ink) a.add_style_class_name("mm-dark");
 		this._mm_tray(panel, on);
@@ -767,6 +772,11 @@ MyExtension.prototype = {
 		}
 		if(this._mm_isl) this._mm_islands_line();
 		if(this._mm_isl) this._mm_glass_light();
+		let solid = this._mm_solid();
+		if(solid !== !!this._mm_was_solid) {
+			this._mm_was_solid = solid;
+			this.on_state_change(-1);
+		}
 		Main.getPanels().forEach(panel => {
 			if(panel) this._mm_apply(panel, !!this._panel_status[panel.panelId-1]);
 		});
@@ -1234,6 +1244,7 @@ ${under}`;
 	},
 
 	disable: function () {
+		this._mm_ended = true;
 		this._mm_islands_set(false);
 		if(this._mm_rested) { Mainloop.source_remove(this._mm_rested); this._mm_rested = 0; }
 		if(this._mm_rest) { this._mm_rest.end(); this._mm_rest = null; }
@@ -1262,7 +1273,7 @@ ${under}`;
 		this._signals.disconnectAllSignals();
 		this._signals = null;
 
-		Main.getPanels().forEach(panel => this.make_transparent(panel, false));
+		Main.getPanels().forEach(panel => { if(panel) { this.make_transparent(panel, false); this._mm_apply(panel, false); } });
 	},
 
 	on_state_change: function (monitor) {
@@ -1275,6 +1286,8 @@ ${under}`;
 	make_transparent: function (panel, transparent) {
 		if(this._mm_isl && panel.panelPosition === Panel.PanelLoc.top)
 			transparent = true;
+		else if(this._mm_solid())
+			transparent = false;
 		if(transparent === this._panel_status[panel.panelId-1])
 			return;
 		if(transparent) {

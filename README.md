@@ -181,6 +181,8 @@ Settings → Menus → *Menus and notifications*: style (Solid, Frosted, Glass, 
 
 Settings → Menu bar → Shape: **Standard** (one bar, the default) or **Islands** (three shapes around the menu, the window title and the status icons; they stretch with their contents, and are black, Liquid Glass or Frosted).
 
+The island and the Dashboard take the colour of the menu bar unless you choose another one (Settings → Dashboard → Island color).
+
 Settings → Dashboard → **Hide the island** keeps the title in the bar. The Dashboard then opens at the middle of the top edge of the screen, or with its key (Super+B, unless it is taken).
 
 ## Building

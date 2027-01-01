@@ -566,7 +566,7 @@ class Shell {
         let places = (Array.isArray(saved.visualizer_places) ? saved.visualizer_places : ["bottom"])
             .filter((p, i, all) => ["bottom", "top", "left", "right", "circle"].indexOf(p) >= 0 && all.indexOf(p) === i);
         return {pages: pages.length ? pages : PAGES, visualizer: saved.visualizer === true,
-                island_look: ISLAND_LOOKS.includes(saved.island_look) ? saved.island_look : saved.island_glass === false ? "bar" : "glass",
+                island_look: ISLAND_LOOKS.includes(saved.island_look) ? saved.island_look : saved.island_glass === true ? "glass" : "bar",
                 island_color: /^#[0-9a-f]{6}$/i.test(saved.island_color) ? saved.island_color : "#0a84ff",
                 drop_shelf: saved.drop_shelf !== false, drop_spaces: saved.drop_spaces !== false,
                 island_hidden: saved.island_hidden === true,
