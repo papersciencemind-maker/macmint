@@ -26,6 +26,7 @@ var Under = class {
 			this.dark = light === null ? !!o.otherwise : light < 0.45;
 		}
 		this.pane = new Glass.Pane(o.soft ? "soft" : "mist");   // throws before Cinnamon 6.2: the caller keeps its menu as it was
+		this.pane.follow = true;
 		this.cast = null;
 		if (!o.soft) {
 			let deep = Math.min(1.5, Glass.mistOf(o.mist).shadow / 30);
@@ -33,10 +34,7 @@ var Under = class {
 				` box-shadow: 0px 6px 18px rgba(0,0,0,${(0.30 * deep).toFixed(2)});` });
 		}
 		this.place(r);
-		let desktops = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
-		let windows = global.get_window_actors().filter(a => a.visible && a.width > 1 && a.height > 1 &&
-			a.x < r[0] + r[2] + 60 && a.x + a.width > r[0] - 60 && a.y < r[1] + r[3] + 60 && a.y + a.height > r[1] - 60);
-		this.pane.fill(desktops.filter(a => a).concat(windows));
+		this.fill();
 		let parent = anchor.get_parent();
 		if (this.cast)
 			parent.insert_child_below(this.cast, anchor);
@@ -48,10 +46,17 @@ var Under = class {
 		// a menu that grows: its size is told in the middle of the layout, where nothing else may be resized
 		for (let actor of new Set([anchor, card]))
 			this.listen(actor, "notify::allocation", () => this.soon());
+		this.listen(global.window_manager, "map", () => { this.stale = true; this.soon(); });      // a window opens meanwhile
 		this.listen(anchor, "notify::visible", () => !anchor.visible && this.end());
 		this.listen(anchor, "destroy", () => { this.gone = true; this.end(); });
 		if (card !== anchor)
 			this.listen(card, "destroy", () => this.end());
+	}
+
+	// every window: the menu may grow over one it did not touch at first. Those not behind it cost nothing (see cull in glass.js)
+	fill() {
+		let desktops = global.get_background_actors ? global.get_background_actors() : [global.background_actor];
+		this.pane.fill(desktops.filter(a => a).concat(global.get_window_actors().filter(a => a.visible && a.width > 1 && a.height > 1)));
 	}
 
 	listen(object, signal, action) {
@@ -75,6 +80,9 @@ var Under = class {
 		if (!this.due)
 			this.due = Meta.later_add(Meta.LaterType.BEFORE_REDRAW, () => {
 				this.due = 0;
+				if (this.stale)
+					this.fill();
+				this.stale = false;
 				this.place();
 				return false;
 			});

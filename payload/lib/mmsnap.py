@@ -328,16 +328,23 @@ def blur(on=None):
     from gi.repository import Gio
     cinnamon = Gio.Settings.new("org.cinnamon")
     enabled = cinnamon.get_strv("enabled-extensions")
+    if on is None and "transparent-panels@germanfr" not in enabled:
+        return                          # switched off before 1.143.1: it cannot blur until the next Apply brings it back
     path = home(BLUR_FLAG)
-    if not os.path.exists(path):
+    try:
+        with open(path, encoding="utf-8") as x:
+            ours = dict(json.load(x))
+    except (OSError, ValueError, TypeError):
+        ours = {}
+    if not ours.get("moved"):
         if on is None:
-            on = BLUR in enabled
+            on = ours["on"] is not False if "on" in ours else BLUR in enabled
         if BLUR in enabled:
             f = home(f"{SPICES}/{BLUR}/{BLUR}.json")
             try:
                 with open(f, encoding="utf-8") as x:
-                    theirs = json.load(x)
-            except (OSError, ValueError):
+                    theirs = dict(json.load(x))
+            except (OSError, ValueError, TypeError):
                 theirs = {}
             is_on = lambda key: isinstance(theirs.get(key), dict) and theirs[key].get("value") is True
             if any(is_on(key) for key in theirs if re.fullmatch("enable-.*-effects", key) and key not in BLUR_PARTS):
@@ -356,7 +363,7 @@ def blur(on=None):
                         x.write(BLUR + "\n")
                 print("replaced", BLUR)
     if on is not None:
-        write(path, json.dumps({"on": on}))
+        write(path, json.dumps({"on": on, "moved": True}))
         try:
             os.remove(home(".config/macmint/popups-unblurred"))      # a note to itself of the versions before
         except OSError:

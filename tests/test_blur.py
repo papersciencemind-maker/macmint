@@ -16,6 +16,7 @@ assert "/run/user" not in os.environ["DBUS_SESSION_BUS_ADDRESS"], "not on the re
 H = os.environ["HOME"]
 SNAP = os.path.join(HERE, "..", "payload", "lib", "mmsnap.py")
 BLUR, GAP, GLASS, OTHER = "BlurCinnamon@klangman", "macmint-tilegap@macmint", "macmint-glass@macmint", "blur@glassdeck"
+PANEL = "transparent-panels@germanfr"
 KEY = ("org.cinnamon", "enabled-extensions")
 THEIRS, OURS = f"{H}/.config/cinnamon/spices/{BLUR}/{BLUR}.json", H + "/.config/macmint/blur.json"
 COPY = f"{H}/.local/share/cinnamon/extensions/{BLUR}"
@@ -29,10 +30,11 @@ def check(what, ok, have=""):
 
 
 def enabled():
-    return ast.literal_eval(subprocess.check_output(["gsettings", "get", *KEY], text=True).replace("@as ", ""))
+    have = ast.literal_eval(subprocess.check_output(["gsettings", "get", *KEY], text=True).replace("@as ", ""))
+    return [e for e in have if e != PANEL]
 
 
-def start(extensions, parts=("popup", "overview", "expo", "appswitcher"), flag=None):
+def start(extensions, parts=("popup", "overview", "expo", "appswitcher"), flag=None, panel=True):
     shutil.rmtree(H + "/.config/macmint", ignore_errors=True)
     shutil.rmtree(H + "/.local/state", ignore_errors=True)
     os.makedirs(H + "/.config/macmint"); os.makedirs(os.path.dirname(THEIRS), exist_ok=True); os.makedirs(COPY, exist_ok=True)
@@ -41,8 +43,8 @@ def start(extensions, parts=("popup", "overview", "expo", "appswitcher"), flag=N
     json.dump({**{f"enable-{n}-effects": {"value": n in parts} for n in names}, "popup-applet-menu-effects": {"value": True},
                "enable-popup-override": {"value": True}, "head": "x"}, open(THEIRS, "w"))
     if flag is not None:
-        json.dump({"on": flag}, open(OURS, "w"))
-    subprocess.run(["gsettings", "set", *KEY, repr(extensions)], check=True)
+        json.dump({"on": flag, "moved": True}, open(OURS, "w"))
+    subprocess.run(["gsettings", "set", *KEY, repr(extensions + [PANEL] * panel)], check=True)
 
 
 def run(*command):
@@ -73,11 +75,16 @@ start([GAP, BLUR], flag=True); run("blur", "on"); check("switched on again by ha
 open(THEIRS, "w").write("{"); os.remove(OURS); run("refresh"); check("its settings cannot be read", BLUR not in enabled() and ours() is True, enabled())
 for name, old, want in (("with the blur on", [GAP, BLUR], True), ("with the blur off", [GAP], False)):
     start([GAP, BLUR]); d = tempfile.mkdtemp(dir=H)
-    subprocess.run(["gsettings", "set", *KEY, repr(old)], check=True)
-    run("save", d); open(d + "/cinnamon.ini", "w").write(f"[/]\nenabled-extensions={old}\n")
+    subprocess.run(["gsettings", "set", *KEY, repr(old + [PANEL])], check=True)
+    run("save", d); open(d + "/cinnamon.ini", "w").write(f"[/]\nenabled-extensions={old + [PANEL]}\n")
     start([GAP], flag=not want)
     for step in ("unload", "files", "settings"):
         run(step, d)
     run("refresh"); check("back to an older look " + name, enabled() == [GAP] and ours() is want, (enabled(), ours()))
+start([GAP, BLUR], panel=False); run("refresh")
+check("transparent panel off: Blur Cinnamon goes on for now", enabled() == [GAP, BLUR] and ours() is None, (enabled(), ours()))
+json.dump({"on": False}, open(OURS, "w")); run("blur", "off")       # the switch of Settings, then Apply
+check("  the switch off, and Apply: it goes", enabled() == [GAP] and ours() is False, (enabled(), ours()))
+start([GAP]); json.dump({"on": False}, open(OURS, "w")); run("refresh"); check("from 1.145.0: stays as chosen", ours() is False and enabled() == [GAP], ours())
 print("bad:", bad)
 sys.exit(bool(bad))

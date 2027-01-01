@@ -163,7 +163,7 @@ snap_restore(){
   gone=$(python3 "$SNAP" files "$d")
   python3 "$SNAP" settings "$d"
   sleep 1; python3 "$SNAP" tidy "$d"
-  python3 "$SNAP" refresh >/dev/null      # a return point from before an update: what MacMint has replaced since stays replaced
+  python3 "$SNAP" refresh >/dev/null || true      # a return point from before an update: what MacMint has replaced since stays replaced
   [ -n "$ac" ] && "$ac" refresh || true   # the Calculator's launcher goes with that block
   # programs MacMint itself had set to start at login, before which they were not there: they go too
   for a in wavedock glassdeck glimmer; do if grep -qx "gone $a" <<<"$gone"; then run=$(sed "s/\b$a\b//" <<<"$run"); [ $a = glimmer ] && { pkill -u "$(id -u)" -f "$GL_RUN" 2>/dev/null || true; }; fi; done
@@ -233,7 +233,7 @@ for d in "$PAYLOAD"/applets/*;    do run cp -rT --remove-destination "$d" "$APPL
 TP_RELOAD=0
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/extension.js" "$EXTS/transparent-panels@germanfr/extension.js" || TP_RELOAD=1
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/policies.js" "$EXTS/transparent-panels@germanfr/policies.js" || TP_RELOAD=1
-for one in glass.js popupglass.js; do cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/$one" "$EXTS/transparent-panels@germanfr/$one" || TP_RELOAD=1; done
+for one in glass.js popupglass.js viewblur.js; do cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/$one" "$EXTS/transparent-panels@germanfr/$one" || TP_RELOAD=1; done
 cmp -s "$PAYLOAD/extensions/transparent-panels@germanfr/macmint-panel.css" "$EXTS/transparent-panels@germanfr/macmint-panel.css" || TP_RELOAD=1
 for d in "$PAYLOAD"/extensions/*; do run cp -rT --remove-destination "$d" "$EXTS/$(basename "$d")"; done
 
@@ -457,7 +457,7 @@ if [ "$F_transparent" = 0 ]; then
   PANEL_JSON="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1] or "{}"); d.get("shape")=="islands" or d.update(style="solid"); print(json.dumps(d))' "$PANEL_JSON")"
 fi
 say "extensions: blur=$F_blur rounded-corners=$F_rounded transparent-panel=$F_transparent"
-[ "$DRY" = 1 ] || python3 "$SNAP" blur "$([ "$F_blur" = 1 ] && echo on || echo off)"
+[ "$DRY" = 1 ] || python3 "$SNAP" blur "$([ "$F_blur" = 1 ] && echo on || echo off)" || true
 cur=$(gsettings get org.cinnamon enabled-extensions)
 new=$(python3 - "$cur" "cinnamon-maximus@fmete=0" "macmint-titlebar@macmint=1" "macmint-tilegap@macmint=1" "macmint-keys@macmint=1" "macmint-glass@macmint=1" "RoundedCorners@klangman=$F_rounded" "transparent-panels@germanfr=$F_transparent" <<'PY'
 import ast,sys

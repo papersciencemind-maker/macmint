@@ -183,7 +183,7 @@ MacMint's own code, the Halo shell (FrameDeck) included, is original and release
 
 ## Menus and notifications
 
-Settings → Menus → *Menus and notifications*: style (Solid, Frosted, Glass, Clear), *Glass in Dark mode*, compact or normal size, tint, corner radius and border. Changes show at once and are undone if you close without Apply. The blur behind menus needs Blur Cinnamon; MacMint sets its popup and notification values.
+Settings → Menus → *Menus and notifications*: style (Solid, Frosted, Glass, Clear), *Glass in Dark mode*, compact or normal size, tint, corner radius and border. Changes show at once and are undone if you close without Apply. The blur behind menus is MacMint's own: Settings → *Blur effects*.
 
 ## Menu bar shape
 

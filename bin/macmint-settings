@@ -4717,8 +4717,13 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def feature_apply(self, key, on):
         if key == "blur":
             os.makedirs(os.path.dirname(BLUR_JSON), exist_ok=True)
+            try:
+                with open(BLUR_JSON) as f:
+                    d = dict(json.load(f), on=on)           # what mmsnap.py noted in it stays
+            except (OSError, ValueError, TypeError):
+                d = {"on": on}
             with open(BLUR_JSON + ".new", "w") as f:
-                json.dump({"on": on}, f)
+                json.dump(d, f)
             os.replace(BLUR_JSON + ".new", BLUR_JSON)
         elif key in self.EXT_UUID:
             st = Gio.Settings.new("org.cinnamon"); cur = list(st.get_strv("enabled-extensions")); u = self.EXT_UUID[key]

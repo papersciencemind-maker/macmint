@@ -387,6 +387,7 @@ var Pane = class {
         this.kind = kind;
         this.actor = new Clutter.Actor();
         this.layers = [];
+        this.follow = false;
         for (let shaders of SHADERS[kind])
             this.layer(shaders);
         this.x = this.y = 0;
@@ -422,6 +423,9 @@ var Pane = class {
                 })];
                 if (copy.within || source.meta_window)
                     ids.push(source.connect("notify::size", () => this.cull()));
+                if (this.follow && source.meta_window)          // for who does not tell it itself when a window moves
+                    for (let way of ["notify::x", "notify::y"])
+                        ids.push(source.connect(way, () => this.place(this.x, this.y)));
                 copy.connect("destroy", () => {
                     if (copy.from)
                         ids.forEach(id => copy.from.disconnect(id));
