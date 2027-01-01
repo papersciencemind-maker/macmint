@@ -400,6 +400,28 @@ function calm(act) {
     return ask;
 }
 
+// Cinnamon leaves out what other windows cover of a window, in its copies too: behind the rim of one over a maximized window
+// there was the wallpaper. Not so with a window that has an effect; this one draws nothing. (One switched off does not count.)
+let Nothing = null, wholes = new Map();         // window's actor -> {effect, count: the copies that are on the screen, id}
+function whole(actor, on) {
+    let it = wholes.get(actor);
+    if (on && !it) {
+        Nothing = Nothing || GObject.registerClass({GTypeName: "MacMintWhole_" + GLib.uuid_string_random().replace(/-/g, "")}, class extends Clutter.Effect {});
+        it = {effect: new Nothing(), count: 0};
+        it.id = actor.connect("destroy", () => wholes.delete(actor));
+        actor.add_effect(it.effect);
+        wholes.set(actor, it);
+    }
+    if (!it)
+        return;
+    it.count += on ? 1 : -1;
+    if (it.count < 1) {
+        wholes.delete(actor);
+        actor.disconnect(it.id);
+        actor.remove_effect(it.effect);
+    }
+}
+
 // A pane of one kind ("soft" only blurs: o.sigma far, o.colour strong; "glass" is Frosted, "liquid" Glass, "mist" Liquid Glass, "frame" only its edge, `ring` wide). Its actor goes under what stands on it;
 // fill() says what is behind, place() where the pane is on the screen, shape() its size and how it looks.
 var Pane = class {
@@ -439,10 +461,6 @@ var Pane = class {
                 let copy = new Clutter.Clone({source: source});
                 copy.from = source;
                 copy.within = part[1];
-                // Cinnamon leaves out what other windows cover of a window, in its copies too: behind the rim of one over a maximized
-                // window there was the wallpaper. It does not for what is see-through, be it by this little
-                if (copy.within || source.meta_window)
-                    copy.opacity = 254;
                 let ids = [source.connect("destroy", () => {    // a window closed, a video wallpaper stopped
                     copy.from = null;
                     copy.destroy();
@@ -454,7 +472,12 @@ var Pane = class {
                         ids.push(source.connect(way, () => this.again()));
                 // the window knows its new size before its picture has it: else the pane is a frame late
                 let w = (copy.within || source).meta_window, told = w ? ["size-changed", "position-changed"].map(name => w.connect(name, () => this.again())) : [];
+                if (w)
+                    copy.connect("notify::mapped", () => this.again());
                 copy.connect("destroy", () => {
+                    if (copy.whole)
+                        whole(copy.whole, false);
+                    copy.whole = null;
                     if (copy.from)
                         ids.forEach(id => copy.from.disconnect(id));
                     told.splice(0).forEach(id => w.disconnect(id));
@@ -481,11 +504,17 @@ var Pane = class {
         for (let {copies} of this.layers)
             for (let copy of copies.get_children())
                 if (copy.from && (copy.within || copy.from.meta_window)) {
-                    let whole = (copy.within || copy.from).meta_window.get_buffer_rect();       // as large as it is about to be
-                    let w = Math.max(copy.from.width, whole.width), h = Math.max(copy.from.height, whole.height);
+                    let soon = (copy.within || copy.from).meta_window.get_buffer_rect();       // as large as it is about to be
+                    let w = Math.max(copy.from.width, soon.width), h = Math.max(copy.from.height, soon.height);
                     let behind = copy.x < this.actor.width && copy.y < this.actor.height && copy.x + w > 0 && copy.y + h > 0;
                     if (copy.visible !== behind)
                         copy.visible = behind;
+                    let needs = copy.mapped ? copy.within || copy.from : null;
+                    if (needs && !copy.whole)
+                        whole(needs, true);
+                    else if (!needs && copy.whole)
+                        whole(copy.whole, false);
+                    copy.whole = needs;
                 }
     }
 
