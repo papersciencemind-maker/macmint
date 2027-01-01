@@ -847,6 +847,12 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
     def unsaved(self):
         return self.differences(self.baseline, self.collect(), self.NAMES) if self.baseline is not None else []
 
+    def out_of_sight(self):
+        """Putting the previews back takes seconds. A window still on the screen would be called "not responding"."""
+        self.hide()
+        self.get_display().sync()
+        return False
+
     def on_close(self, *_):
         if not self.apply_btn.get_sensitive():     # still writing: close when that is done, ask nothing
             self.close_after = True
@@ -854,7 +860,7 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         settings = self.unsaved()
         changed = settings + self.video_changes()
         if not changed:
-            return False
+            return self.out_of_sight()
         t = i18n.tr if i18n else (lambda x: x)
         dlg = Gtk.Dialog(title="Unsaved changes", transient_for=self, modal=True, resizable=False)
         dlg.add_buttons("Close without saving", Gtk.ResponseType.REJECT, "Cancel", Gtk.ResponseType.CANCEL,
@@ -882,10 +888,11 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         answer = dlg.run()
         dlg.destroy()
         if answer == Gtk.ResponseType.REJECT:
+            self.out_of_sight()
             self.video_put_back()
             return False                       # closing puts the other previews back
         if answer == Gtk.ResponseType.ACCEPT and not settings:
-            return False                       # only the video, which is already as wanted
+            return self.out_of_sight()         # only the video, which is already as wanted
         if answer == Gtk.ResponseType.ACCEPT:
             self.close_after = True            # done() closes the window once everything is written
             self.on_apply()
@@ -2496,10 +2503,10 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
 
     def pick(self, title, accept="Open", **more):
         """-> the paths chosen in the file chooser (mmpick.choose)"""
-        return mmpick.choose(self, title, accept, words=self.said, **more)
+        return mmpick.choose(self, title, accept, words=self.in_words, **more)
 
     @staticmethod
-    def said(text):
+    def in_words(text):
         return i18n.tr(text) if i18n else text
 
     def frame_shadow_values(self):
@@ -4284,14 +4291,14 @@ class Win(mmshortcuts_ui.ShortcutsPage, mmgestures_ui.GesturesPage, mmdesklets_u
         return False
 
     def on_thumb(self, flow, child):
-        self.pick(child.path)
+        self.pick_wall(child.path)
 
     def on_thumb_sel(self, flow):
         ch = flow.get_selected_children()
         if ch and not self._selecting:
-            self.pick(ch[0].path)
+            self.pick_wall(ch[0].path)
 
-    def pick(self, path):
+    def pick_wall(self, path):
         """A click in the album: a video switches to the Video mode, a picture back to pictures."""
         if self.is_video(path):
             if livewall_kit().get()["video"] != path:
