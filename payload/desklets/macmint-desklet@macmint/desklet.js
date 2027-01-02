@@ -752,7 +752,8 @@ class MacMintDesklet extends Desklet.Desklet {
         // the picture frame may have a corner size of its own; until it does, it follows MacMint's
         let own = this.type === "photo" && Number.isFinite(this.o.corner);
         let level = own ? Math.max(0, Math.min(40, this.o.corner)) : this.c.radius;
-        return square || !level ? 0 : this.px(own ? level * 1.3 : Math.max(level * 1.3, 10));
+        // as long as a window's and Halo's, whatever size the desklet itself is
+        return square || !level ? 0 : Math.round(level * this.s);
     }
 
     // white letters or black ones: what is behind, with the glass's tint over it
